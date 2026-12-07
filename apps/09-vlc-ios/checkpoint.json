@@ -187,6 +187,19 @@
       "remaining_error": "keyword 'repeat' cannot be used as an identifier here (macro-generated, no source location)",
       "trigger": "Sources/App/iOS/AudioIntents.swift: enum PlaybackAttributes { case `repeat` } under @AppEnum(schema:)",
       "proposed_fix": "escape Swift keywords when the @AppEnum macro synthesises identifiers"
+    },
+    "asset_catalog_blocker": {
+      "run": 47913956875,
+      "pin": "xtool 9944ec859 / x86sim d4bf17790",
+      "build_variant": "default",
+      "icon_composer_errors": 0,
+      "asset_symbol_keyword_errors": 0,
+      "macro_errors": 0,
+      "crash": "Fatal error: PNG.PNG.LexingError.invalidSignature([56, 66, 80, 83, 0, 1, 0, 0])",
+      "offending_asset": "Resources/iOS/Images.xcassets/MovieController/MiniPlayer/playNextInQueue.imageset/playNextInQueue@2x.png",
+      "asset_magic": "8BPS (Photoshop), app-side mislabeled .png",
+      "issue": "ios-linux/xtool#74",
+      "likely_next": "SVG rasterisation in .icon bundles (rsvg-convert), cf. ios-linux/xtool#61"
     }
   },
   "positive_capabilities": [
@@ -216,6 +229,11 @@
         "repo": "ios-linux/xtool",
         "number": 55,
         "title": "actool: Icon Composer .icon fill automatic unsupported"
+      },
+      {
+        "repo": "ios-linux/xtool",
+        "number": 74,
+        "title": "actool fatal crash on mislabeled PNG (8BPS) asset"
       }
     ],
     "commented": [
