@@ -382,6 +382,8 @@ run_journeys() { # <tag> <device> <journeys> <output> <log>
   (
     export UI_TEST_TOKEN_SHA256=$(openssl dgst -sha256 < "$token_file" | awk '{print $NF}')
     export UI_TEST_TARGET=ios UI_TEST_IOS_BACKEND=x86sim UI_TEST_IOS_X86SIM=x86sim
+    # The x86sim backend only accepts local loopback or authenticated private HTTPS.
+    export UI_TEST_TRANSPORT=local
     export UI_TEST_DEVICE="$device" UI_TEST_STARTUP_TIMEOUT=600 UI_TEST_DURATION=120
     export UI_TEST_APP_IDS="$APP_BUNDLE_ID"
     export UI_TEST_APP_INSTALLS=$(/usr/bin/python3 -c 'import json,sys;print(json.dumps({sys.argv[1]:sys.argv[2]}))' "$APP_BUNDLE_ID" "$sim_app")
