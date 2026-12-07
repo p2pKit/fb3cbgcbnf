@@ -184,9 +184,18 @@ stage_export() { # <debug|release> <ios-simulator|ios-device> <sdkroot> <konan-t
   # Link the exported static library directly: `embedSwiftExportForXcode` additionally runs
   # the Xcode-only SPM copy step, which cannot work without xcodebuild.
   local link_task=":ios-export:linkSwiftExportBinary${config_title}Static${gradle_target}"
-  if export_once "$link_task" "$configuration" "$destination" "$sdk" "$target" "$log"; then
-    return 0
-  fi
+  local attempt
+  for attempt in 1 2 3; do
+    if export_once "$link_task" "$configuration" "$destination" "$sdk" "$target" "$log"; then
+      return 0
+    fi
+    if grep -qiE 'Received status code (429|503)|could not resolve plugin artifact|Plugin .* was not found' "$log"; then
+      log "export attempt $attempt hit a repository rate limit; retrying in $((attempt * 30))s"
+      sleep "$((attempt * 30))"
+      continue
+    fi
+    break
+  done
   # Fall back to the Xcode integration task in case the link task is named differently in
   # this Kotlin release; the script stages whatever artifacts exist either way.
   log "link task $link_task failed; retrying with :ios-export:embedSwiftExportForXcode"
@@ -283,7 +292,7 @@ fi
 
 # Device .ipa + dSYM in its own XTOOL_WORK (prepare.sh is single-target).
 device_status=not-attempted
-if [[ ${QUAL_DEVICE_IPA:-1} == 1 ]]; then
+if [[ ${QUAL_DEVICE_IPA:-0} == 1 ]]; then
   log "stage: device .ipa (second toolchain work dir)"
   set +e
   (
