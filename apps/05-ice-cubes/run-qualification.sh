@@ -122,6 +122,10 @@ group "preflight"
   ls "$SWIFT_SDK_BUNDLE" 2>/dev/null | sed 's/^/sdk: /'
   echo "SDKROOT_SIM=${SDKROOT_SIM:-} SDKROOT_IOS=${SDKROOT_IOS:-}"
   echo "PACKAGE_AGE_IDENTITY=${PACKAGE_AGE_IDENTITY:-<unset>} GH_TOKEN=${GH_TOKEN:-<unset>}"
+  # Provided by campaign-14app-runner (>= 057c9b5): Apple's simulator parts for x86sim. Never
+  # overridden or unset here — x86sim honours it unconditionally.
+  echo "X86SIM_APPLESIM=${X86SIM_APPLESIM:-<unset>}"
+  echo "X86SIM_DATA=${X86SIM_DATA:-<unset>} X86SIM_CACHE=${X86SIM_CACHE:-<unset>}"
 } | tee "$EVIDENCE_DIR/host.txt"
 endgroup
 
