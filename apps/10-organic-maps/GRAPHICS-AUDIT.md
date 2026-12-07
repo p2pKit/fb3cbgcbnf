@@ -93,6 +93,12 @@ path (PR #471) that installs Apple's *Windows* Metal Developer Tools and runs `m
 provisioning is manual, not integrated with `xtool sdk install`, and not covered by CI. The gap is
 tracked in <https://github.com/xtool-org/xtool/issues/494>.
 
+**Empirically confirmed (run `47728515010`).** On the pinned central runner the decrypted Xcode 27.2
+store, the slim SDK and `PATH` contain no `metal`, `metallib` or `xcrun`, and `xtool metal-toolchain`
+does not exist. The same run proves the native path works: C++23/ObjC++ compile and `ld64.lld` link to
+arm64 simulator Mach-O, and a CMake iOS build produces `libprobe.a`. Evidence:
+`evidence/phase-b-empirical/metal-probe.txt`, `native-probe.txt`, `cmake-probe.txt`.
+
 ## 5. Runtime translation path (informational, untested)
 
 The pinned `x86sim 0b82626e6` / `metal2vulkan e6a538c6b` executes Metal over Vulkan. Its own

@@ -1,0 +1,32 @@
+## C++23 compile
+In file included from /home/runner/work/_temp/campaign-private/work/probe-native/probe.cpp:1:
+In file included from /home/runner/work/_temp/campaign-private/config/swiftpm/swift-sdks/darwin.artifactbundle/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator.sdk/usr/include/c++/v1/string:594:
+In file included from /home/runner/work/_temp/campaign-private/config/swiftpm/swift-sdks/darwin.artifactbundle/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator.sdk/usr/include/c++/v1/__algorithm/max.h:12:
+In file included from /home/runner/work/_temp/campaign-private/config/swiftpm/swift-sdks/darwin.artifactbundle/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator.sdk/usr/include/c++/v1/__algorithm/comp.h:12:
+In file included from /home/runner/work/_temp/campaign-private/config/swiftpm/swift-sdks/darwin.artifactbundle/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator.sdk/usr/include/c++/v1/__config:15:
+/home/runner/work/_temp/campaign-private/config/swiftpm/swift-sdks/darwin.artifactbundle/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator.sdk/usr/include/c++/v1/__configuration/availability.h:204:4: warning: "The selected platform is no longer supported by libc++." [-W#warnings]
+  204 | #  warning "The selected platform is no longer supported by libc++."
+      |    ^
+1 warning generated.
+[cpp_exit=0]
+## Objective-C++ (ARC) compile
+In file included from /home/runner/work/_temp/campaign-private/work/probe-native/probe.mm:1:
+In file included from /home/runner/work/_temp/campaign-private/config/swiftpm/swift-sdks/darwin.artifactbundle/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator.sdk/System/Library/Frameworks/Foundation.framework/Headers/Foundation.h:6:
+In file included from /home/runner/work/_temp/campaign-private/config/swiftpm/swift-sdks/darwin.artifactbundle/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator.sdk/System/Library/Frameworks/CoreFoundation.framework/Headers/CoreFoundation.h:18:
+In file included from /home/runner/work/_temp/campaign-private/config/swiftpm/swift-sdks/darwin.artifactbundle/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator.sdk/usr/include/sys/types.h:78:
+In file included from /home/runner/work/_temp/campaign-private/config/swiftpm/swift-sdks/darwin.artifactbundle/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator.sdk/usr/include/machine/types.h:37:
+In file included from /home/runner/work/_temp/campaign-private/config/swiftpm/swift-sdks/darwin.artifactbundle/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator.sdk/usr/include/arm/types.h:49:
+In file included from /home/runner/work/_temp/campaign-private/config/swiftpm/swift-sdks/darwin.artifactbundle/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator.sdk/usr/include/arm/_types.h:16:
+In file included from /home/runner/work/_temp/campaign-private/config/swiftpm/swift-sdks/darwin.artifactbundle/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator.sdk/usr/include/sys/_types/_ptrdiff_t.h:41:
+In file included from /home/runner/work/_temp/campaign-private/config/swiftpm/swift-sdks/darwin.artifactbundle/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator.sdk/usr/include/c++/v1/stddef.h:30:
+In file included from /home/runner/work/_temp/campaign-private/config/swiftpm/swift-sdks/darwin.artifactbundle/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator.sdk/usr/include/c++/v1/__config:15:
+/home/runner/work/_temp/campaign-private/config/swiftpm/swift-sdks/darwin.artifactbundle/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator.sdk/usr/include/c++/v1/__configuration/availability.h:204:4: warning: "The selected platform is no longer supported by libc++." [-W#warnings]
+  204 | #  warning "The selected platform is no longer supported by libc++."
+      |    ^
+1 warning generated.
+[objcxx_exit=0]
+## Link shared library with ld64.lld
+[link_exit=0]
+/home/runner/work/_temp/campaign-private/work/probe-native/probe-objc.o:   Mach-O 64-bit arm64 object, flags:<|SUBSECTIONS_VIA_SYMBOLS>
+/home/runner/work/_temp/campaign-private/work/probe-native/probe.o:        Mach-O 64-bit arm64 object, flags:<|SUBSECTIONS_VIA_SYMBOLS>
+/home/runner/work/_temp/campaign-private/work/probe-native/libprobe.dylib: Mach-O 64-bit arm64 dynamically linked shared library, flags:<NOUNDEFS|DYLDLINK|TWOLEVEL|BINDS_TO_WEAK|NO_REEXPORTED_DYLIBS>

@@ -14,13 +14,15 @@
 
 | Dimension | Verdict | Basis |
 |---|---|---|
-| **Build** | **BLOCKED — external prerequisite and platform capability** | Repository secrets absent (verified twice). Independently, the app requires Apple's Metal shader compiler and an Xcode-workspace build; the pinned toolchain provides neither. |
-| **Runtime** | **NOT TESTED** | No `.app`/`.ipa` was produced; no install, launch or lifecycle was executed. |
+| **Build** | **BLOCKED — platform capability (empirically confirmed)** | On the pinned central runner: xtool 4af76c88 has no `--workspace`/`--scheme` flags and no Metal compiler; the 43-project app cannot be built. A SwiftPM app and native C++23/ObjC++/CMake probes do build. |
+| **Runtime** | **NOT TESTED** | No Organic Maps `.app`/`.ipa` was produced; no install, launch or lifecycle was executed. |
 | **Feature** | **NOT EXERCISED** | Feature inventory and a-priori testability recorded; gestures/search/routing/offline maps/simulated location remain unverified. |
 | **Overall** | **NOT QUALIFIED — build blocked** | A build is a precondition for every runtime and feature claim; without it no compatibility statement can be made. |
 
-No platform defect was filed: the blockers are missing campaign secrets plus documented toolchain
-capability gaps, not reproducible platform bugs that pass the 6-criterion rubric.
+No `p2pKit/fb3cbgcbnf` platform defect was filed: the blockers are toolchain capability gaps, not
+reproducible platform bugs that pass the 6-criterion rubric. Two upstream capability requests track
+them: [xtool#495](https://github.com/xtool-org/xtool/issues/495) and
+[xtool#494](https://github.com/xtool-org/xtool/issues/494).
 
 ## 2. What was actually executed
 
@@ -30,15 +32,16 @@ capability gaps, not reproducible platform bugs that pass the 6-criterion rubric
 | Full source inspection (build system, features, graphics) | Yes | This report and companions |
 | Machine extraction of the Xcode build graph | Yes | `scripts/extract_build_graph.py` → `evidence/build-graph.json` |
 | Static assertions (counts, Metal target, CI commands) | Yes | `scripts/static_audit.py` → `evidence/facts.json` |
-| Secret presence checks | Yes, twice | `gh secret list`, `gh api …/actions/secrets` |
-| Anonymous GHCR access probe | Yes (403) | `curl` token endpoint |
-| xtool 4af76c88 source capability audit | Yes | pinned source checkout |
-| x86sim 0b82626e6 Metal/docs audit | Yes | pinned source checkout |
-| Debug/Release simulator build, IPA, dSYM, tests | **No** | blocked (below) |
-| Simulator install / launch / gestures / UITA / metrics | **No** | no artifact |
+| Pinned xtool + slim SDK SwiftPM build (control) | **Yes — PASS** (47 s, `.app` produced) | Central runner run `47728515010` |
+| Exact xtool rejection of the 43-project workspace | **Yes — `Unknown option '--workspace'` / `'--scheme'`, exit 64** | `evidence/phase-b-empirical/om-workspace-attempt.log` |
+| Metal compiler probe in Xcode 27.2 store + SDK | **Yes — absent** | `evidence/phase-b-empirical/metal-probe.txt` |
+| Native C++23 + ObjC++ compile + `ld64.lld` link | **Yes — PASS** (Mach-O arm64) | `evidence/phase-b-empirical/native-probe.txt` |
+| CMake iOS simulator cross-compile | **Yes — PASS** (`libprobe.a`) | `evidence/phase-b-empirical/cmake-probe.txt` |
+| Organic Maps Debug/Release `.app`, IPA, dSYM, tests | **No** | blocked (below) |
+| Simulator install / launch / gestures / UITA / metrics | **No** | no Organic Maps artifact |
 
-All conclusions about runtime behaviour are therefore labelled *unverified*; nothing in this report
-claims a passing run.
+All conclusions about Organic Maps runtime behaviour are therefore labelled *unverified*; nothing in
+this report claims a passing Organic Maps run.
 
 ## 3. Phase A — source, feature and graphics audit (complete)
 
@@ -89,80 +92,80 @@ Objective-C++/Swift target with bidirectional bridging (`Bridging-Header.h` ↔ 
 
 ## 4. Phase B — build qualification
 
-### 4.1 Campaign prerequisite (the immediate blocker)
+### 4.1 Authorized centralized runner (shared credential blocker resolved)
 
-```
-$ gh secret list -R p2pKit/fb3cbgcbnf
-(no output)
-$ gh api repos/p2pKit/fb3cbgcbnf/actions/secrets
-{"total_count":0,"secrets":[]}
-$ gh variable list -R p2pKit/fb3cbgcbnf
-QUALIFICATION_COMPONENT_REGISTRY_REF  ghcr.io/ios-linux/qualification-xcode-27.2-27b52-arm64@sha256:af4642…  ...
-```
+Secrets are deliberately not stored in `p2pKit/fb3cbgcbnf`. Phase B–E runs on
+`ios-linux/ios-linux-qualification` via `campaign-14app-runner.yml` (`main`), which:
+checks out this branch, provisions pinned xtool `4af76c88`, x86sim `0b82626e6`, `actool`,
+`ui-test-actions@eb4aa11`, decrypts the Xcode 27.2/27B52 store, installs the slim SDK, exports
+`XTOOL_BIN`/`X86SIM_BIN`/`SDKROOT_SIM`/`SDKROOT_IOS`/`LLVM_HOME`/`EVIDENCE_DIR`, **unsets all
+secrets**, runs `apps/10-organic-maps/run-qualification.sh`, then wipes private SDK files and
+publishes `$EVIDENCE_DIR` as artifact `campaign-10-organic-maps-evidence`.
 
-The two required secrets are **not provisioned**:
+Run under qualification: **<https://github.com/ios-linux/ios-linux-qualification/actions/runs/47728515010>**
+(success, 3 m 46 s; artifact retained 7 days). Two earlier iterations
+(`47727369139`, `47727981089`) were probe-development runs and are superseded.
 
-| Secret | Purpose | State |
+### 4.2 Empirical build verification
+
+| Check | Result | Evidence |
 |---|---|---|
-| `IOS_LINUX_GHCR_TOKEN` | `read:packages` on `ios-linux` for the pinned xtool / x86sim / Xcode OCI images | **missing** |
-| `QUALIFICATION_COMPONENT_AGE_IDENTITY` | age identity that decrypts the Xcode 27.2 store | **missing** |
+| Pinned xtool identity | `xtool ios-linux-4af76c880729`, `--version` exit 0 | `evidence/phase-b-empirical/xtool-help.txt` |
+| Control: SwiftPM app via xtool + slim SDK | **PASS** — `ProbeApp.app` produced in 47 s (`Build complete!`) | `evidence/phase-b-empirical/spm-probe.log` |
+| Organic Maps workspace intake | **FAIL** — `Error: Unknown option '--workspace'` (exit 64) | `evidence/phase-b-empirical/om-workspace-attempt.log` |
+| Organic Maps scheme intake | **FAIL** — `Error: Unknown option '--scheme'` (exit 64) | `evidence/phase-b-empirical/om-scheme-attempt.log` |
+| Pinned tree at runtime | `389c466c…`; 43 `project.pbxproj`; 1 088 app source entries; metal-library target present | `evidence/phase-b-empirical/om-workspace-facts.txt` |
+| Metal compiler in Xcode 27.2 store | **ABSENT** — no `metal`/`metallib` file anywhere in `$XCODE_APP_DIR` | `evidence/phase-b-empirical/metal-probe.txt` |
+| Metal compiler in slim SDK / PATH | **ABSENT** — no `metal`, `metallib`, `xcrun`; no `metal-toolchain` subcommand | same |
+| C++23 compile, arm64 iOS simulator | **PASS** (warning: libc++ says selected platform unsupported) | `evidence/phase-b-empirical/native-probe.txt` |
+| Objective-C++ ARC compile | **PASS** | same |
+| `ld64.lld` link to arm64 Mach-O dylib | **PASS** | same |
+| CMake `CMAKE_SYSTEM_NAME=iOS` build | **PASS** — `libprobe.a` from C++23 + ObjC++ | `evidence/phase-b-empirical/cmake-probe.txt` |
+| actool | present, reports 27.0 (bundle 25098) | `evidence/phase-b-empirical` (resource-tools) |
 
-This is corroborated by an anonymous pull probe: `ghcr.io/v2/ios-linux/qualification-xtool-ci`
-returned **HTTP 403** for the pinned digest. Without these secrets the pinned baseline cannot even be
-provisioned, so no build command can run. The workflow (`build-qualification`) records this state and
-does not pretend otherwise. Actions run `47725885977` shows the Phase B job confirming
-`IOS_LINUX_GHCR_TOKEN=missing` and `QUALIFICATION_COMPONENT_AGE_IDENTITY=missing` while the Phase A
-job passed (<https://github.com/p2pKit/fb3cbgcbnf/actions/runs/47725885977>).
+The control build is decisive: xtool, the slim SDK, Swift, and the linker work on this runner; the
+failure is specific to **Organic Maps' project format and Metal library**, not a general toolchain
+breakage.
 
-### 4.2 Independent platform blockers (would persist after secrets are added)
+### 4.3 Platform blockers (confirmed empirically)
 
-Even with credentials, the pinned baseline cannot build this app:
+1. **No Xcode-project/workspace intake in the pinned revision.**
+   - `xtool dev build` exposes only `--configuration/--sign/--ipa/--triple/--receipt/--framework-only`
+     and signing options; `--workspace` and `--scheme` are rejected at argument parsing (exit 64).
+   - The pinned CLI has no build command that reads `*.xcodeproj`/`*.xcworkspace`; 43 projects and
+     72 targets cannot be expressed by a SwiftPM package, and no `Package.swift` exists.
+2. **No Metal shader compiler in the pinned revision.**
+   - The app emits a `com.apple.product-type.metal-library` product and loads
+     `shaders_metal.metallib` at runtime (`libs/shaders/metal_program_pool.mm:224-226`).
+   - The decrypted Xcode store contains no `metal`/`metallib`; neither does the slim SDK, and the
+     pinned CLI has no `metal-toolchain` command.
+   - Upstream CI installs the component explicitly (`xcodebuild -downloadComponent MetalToolchain`),
+     which has no Linux equivalent in the pinned build.
 
-1. **Apple Metal compiler is required and absent.**
-   - The app's `xcode/shaders/shaders.xcodeproj` contains target `shaders_metal` with product type
-     `com.apple.product-type.metal-library`; the `OMaps` target embeds `shaders_metal.metallib`.
-   - Upstream CI installs it explicitly (`xcodebuild -downloadComponent MetalToolchain`,
-     `xcrun metal -v`).
-   - Pinned xtool has **zero** occurrences of `metal`/`metallib` in sources or docs.
-   - `xtool sdk install --slim` copies only `…/usr/lib/{swift,swift_static,clang}` from the Xcode
-     toolchain (`Sources/XToolSupport/SDKBuilder.swift`, `SDKEntry.wanted`); `…/usr/bin` — where
-     `metal`/`metallib` live — is excluded.
-   - Metal is closed source; even a full Xcode payload provides macOS binaries with no Linux execution
-     path. No in-repo precompiled metallib or GLES-only target exists.
-2. **No Xcode-project build intake.**
-   - 43 projects / 72 targets cannot be expressed by `xtool dev build`, which builds a SwiftPM package
-     (`Sources/XToolSupport/DevCommand.swift`). The pinned CLI exposes only
-     `setup/auth/sdk/new/dev/ds/devices/install/uninstall/launch`.
-   - A SwiftPM wrapper cannot express a single mixed ObjC++/Swift app target with one bridging header,
-     30 interdependent Xcode static libraries, a generated `SwiftBridge.h`, and a Metal-library
-     product. A wrapper that compiled a stub would not be Organic Maps and was rejected rather than
-     faked.
-   - CMake cross-compilation builds the C++ core only; it produces no app shell, Swift UI, resources,
-     extensions or metallib, and the Xcode app does not consume CMake output.
+**Build verdict: BLOCKED (empirical).** A SwiftPM control app and native C++/ObjC++/CMake probes
+pass, but the actual 43-project Organic Maps app cannot be built because both required project and
+shader toolchains are absent from the pinned component.
 
-**Build verdict: BLOCKED.** Not a defect in Organic Maps and not a defect proven in the platform —
-a capability/prerequisite gap. The workflow encodes this as exit code 78 (EX_CONFIG) with the
-classification written to the job summary.
-
-**Upstream status (important nuance).** The `pre/2.x` development branch
-(`4f542c6d5a90f672366a0080a9f42d34b556a596`, release `2.0.0-beta.2`) does contain an unreleased
-Xcode/PIF build pipeline and a Metal-via-Wine toolchain (PR #471), which the pinned revision does
-not. The gaps are therefore tracked as capability requests against the pinned qualification
-component and the remaining unverified scope:
+**Upstream nuance.** The `pre/2.x` branch (`4f542c6d`, release `2.0.0-beta.2`) contains an unreleased
+Xcode/PIF pipeline and a Metal-via-Wine path (PR #471) that the pinned revision lacks. The remaining
+scope is tracked upstream:
 - <https://github.com/xtool-org/xtool/issues/495> — workspace/multi-target native project builds
 - <https://github.com/xtool-org/xtool/issues/494> — reproducible Metal toolchain provisioning
 
-### 4.3 Artifacts that were therefore not produced
+### 4.4 Artifacts that were therefore not produced
 
-Debug/Release simulator `.app`, ARM64 device `.ipa`/`.dSYM`, C++ unit test binaries and `OMapsTests`
-XCTest results. None is reported as passing or failing.
+Organic Maps Debug/Release simulator `.app`, ARM64 device `.ipa`/`.dSYM`, C++ unit test binaries and
+`OMapsTests` XCTest results. None is reported as passing or failing. (The SwiftPM control `.app` is a
+toolchain probe, not the application, and was not runtime-qualified.)
 
 ## 5. Phases C–E — runtime, UITA, performance
 
-**Not run — no installable artifact.** The workflow nevertheless contains the complete intended
-sequence, gated on `app_built == 'true'`:
+**Not run — no Organic Maps installable artifact.** x86sim was provisioned on the runner, but the
+iOS runtime was intentionally not fetched (`fetch_ios_runtime=false`) and only a SwiftPM control
+`.app` existed, so no application lifecycle, gesture, UITA journey or performance measurement was
+executed. The ready-to-run sequence (gated on a real Organic Maps `.app`) is:
 
-- provision pinned xtool/x86sim, fetch iOS 27.2 `24B8117`, boot 1x (`fast`) and 2x (`high`) devices;
+- `x86sim` boot in 1x (`fast`) and 2x (`high`) fidelity with iOS 27.2 `24B8117`;
 - `x86sim install` / `launch` / `terminate` / relaunch, `app-state`, `logs`, screenshots;
 - `x86sim location set 48.8584,2.2945` (documented parity with `simctl location`);
 - pan/pinch via `x86sim swipe`/`pinch`, plus the UITA journey
@@ -175,10 +178,12 @@ sequence, gated on `app_built == 'true'`:
 
 | Area | Verdict | Reason |
 |---|---|---|
-| Complex C++ compilation (1 158 `.cpp`, C++23, 23 submodules) | **NOT TESTED** | No build executed; CMake iOS support exists but does not build the app |
-| Objective-C++ interop (127 `.mm`, bridging header ↔ `SwiftBridge.h`) | **NOT TESTED** | Requires the Xcode app build |
-| Swift integration (412 files, frameworks, widget/Live Activity) | **NOT TESTED** | Requires the Xcode app build + extensions |
-| Graphics: Drape Metal | **BUILD-BLOCKED** | Requires Apple `metal`/`metallib`; runtime translation unverified |
+| Complex C++ compilation (1 158 `.cpp`, C++23) | **PASS (probe only)** | C++23 arm64-simulator compile + `ld64.lld` link succeeded; full 23-submodule core not built |
+| Objective-C++ compilation (127 `.mm`) | **PASS (probe only)** | ObjC++ ARC + Foundation link succeeded; app translation units not built |
+| CMake iOS cross-compilation | **PASS (probe only)** | `CMAKE_SYSTEM_NAME=iOS` configured and built `libprobe.a` (C++23 + ObjC++) |
+| Swift integration (412 files, frameworks, widget/Live Activity) | **PARTIAL** | xtool SwiftPM control app built; Organic Maps Swift/ObjC++ app and extensions not built |
+| Bridging header ↔ `SwiftBridge.h` | **NOT TESTED** | Requires the Xcode app build |
+| Graphics: Drape Metal | **BUILD-BLOCKED (confirmed)** | No `metal`/`metallib` in store/SDK/PATH; runtime translation unverified |
 | Graphics: OpenGL ES fallback | **NOT TESTED** | Non-default path; needs app preference + GLES driver |
 | Offline maps / download | **NOT TESTED** | Needs app + network download |
 | Gestures (pan/zoom/rotate) | **NOT TESTED** | Pan/zoom automatable; rotate not exposed by UITA |
@@ -189,19 +194,24 @@ sequence, gated on `app_built == 'true'`:
 
 ## 7. Issue filing
 
-No issue was opened. The 6-criterion rubric (`BASELINE.md §6`) is not satisfied: there is no
-reproduced runtime failure, no application-side error ruled out, and the root cause is a missing
-campaign secret plus documented toolchain capability gaps. `gh issue list -R p2pKit/fb3cbgcbnf`
-was empty at inspection time (duplicate check recorded by the workflow for future runs).
+No `p2pKit/fb3cbgcbnf` issue was opened: the 6-criterion rubric (`BASELINE.md §6`) is not satisfied —
+there is no reproduced runtime failure and the root cause is a toolchain capability gap, not a
+platform bug. Duplicate scan was empty. Two upstream capability requests track the gaps and are
+explicitly labelled non-runtime-bugs:
+- <https://github.com/xtool-org/xtool/issues/495> — Xcode workspace/multi-target native build support
+- <https://github.com/xtool-org/xtool/issues/494> — reproducible Metal toolchain provisioning
 
 ## 8. Confidence and limitations
 
-- **High confidence** in the build-graph, feature and graphics findings: they are machine-extracted
-  from the pinned tree, and `static_audit.py` asserts the counts (43/72/14/412/23) and fails on drift.
-- **High confidence** that the Metal compiler is absent from the pinned xtool: zero references in the
-  pinned source and an explicit slim-SDK allow-list that excludes `usr/bin`.
+- **High confidence** in the build-graph, feature and graphics findings: machine-extracted from the
+  pinned tree, with `static_audit.py` assertions (43/72/14/412/23) that fail on drift.
+- **High confidence** in the two build blockers: the central runner directly rejected `--workspace`
+  and `--scheme` (exit 64) and found no `metal`/`metallib`/`xcrun` in the Xcode store, slim SDK or
+  PATH, while the SwiftPM control app and native/CMake probes passed on the same machine.
 - **Unverified**: whether metal2vulkan would translate Organic Maps' metallib and render correctly;
-  whether the OpenGL ES fallback is viable on x86sim; all UI behaviour.
+  whether the OpenGL ES fallback is viable on x86sim; all application UI behaviour.
+- **Probe caveat**: the C++/ObjC++ probes emit a libc++ warning that the selected deployment target is
+  no longer supported; compilation and linking still succeed. This does not validate the full core.
 - The report deliberately contains no fabricated build, launch, screenshot or timing result.
 
 ## 9. Reproduction
@@ -214,8 +224,12 @@ git checkout 389c466cf6c90d229cf2256b011a822fe6f36cee
 python3 ../apps/10-organic-maps/scripts/extract_build_graph.py . ../evidence/build-graph.json
 python3 ../apps/10-organic-maps/scripts/static_audit.py . ../evidence
 
-# Phase B-E in GitHub Actions
-gh workflow run qualify-10-organic-maps.yml --ref agent-10-organic-maps
+# Phase B-E on the authorized centralized runner
+gh workflow run campaign-14app-runner.yml -R ios-linux/ios-linux-qualification --ref main \
+  -f agent_branch=agent-10-organic-maps -f app_slug=10-organic-maps \
+  -f script_relpath=apps/10-organic-maps/run-qualification.sh \
+  -f phase=build -f mode=both -f provision_x86sim=true \
+  -f fetch_ios_runtime=false -f extract_macos_sdk=false
 ```
 
 ## 10. Evidence index
@@ -225,10 +239,12 @@ gh workflow run qualify-10-organic-maps.yml --ref agent-10-organic-maps
 | `evidence/facts.json` | machine-checked source facts and assertions |
 | `evidence/build-graph.json` | 43 projects / 72 targets, product types, shell phases, digest |
 | `evidence/summary.md` | human-readable static audit |
+| `evidence/phase-b-empirical/` | sanitized central-runner logs: xtool rejection, Metal probe, native/CMake probes, control SwiftPM build |
+| `run-qualification.sh` | empirical Phase B–E script executed by the central runner |
 | `FEATURES.md` | 26-group feature inventory with source paths |
 | `GRAPHICS-AUDIT.md` | Metal/GLES API surface, shaders, toolchain gap |
 | `BUILD-ANALYSIS.md` | Xcode graph, submodules, three external-manifest options |
 | `manifest/` | declarative xtool manifest attempt (explicitly not buildable) |
 | `uitest/` | UITA journey + metrics collector |
 | `CHECKPOINT.md` | phase state and exact next actions |
-| `.github/workflows/qualify-10-organic-maps.yml` | static audit (runnable now) + gated build/runtime phases |
+| `.github/workflows/qualify-10-organic-maps.yml` | static audit + gated build/runtime phases |

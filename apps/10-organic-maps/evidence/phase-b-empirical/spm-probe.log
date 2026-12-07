@@ -1,0 +1,48 @@
+### xtool dev build (SwiftPM simulator probe)
+$ /home/runner/work/_temp/baseline-tools/bin/xtool dev build -c debug --triple arm64-apple-ios-simulator
+Planning...
+[LSP] Created .bsp/xtool.json for enhanced IDE support. You may
+      need to restart your editor for the change to take effect.
+      You can disable this with `skipLSP: true` in xtool.yml.
+Building for debugging...
+[Pre-planning 1 / 67]
+[Planning deferred tasks]
+[20 / 33] ProbeApp
+[29 / 141]
+[34 / 141]
+[41 / 141]
+[43 / 141]
+[44 / 141]
+[48 / 141]
+[51 / 141]
+[55 / 141]
+[59 / 141]
+[61 / 141]
+[68 / 141]
+[73 / 141]
+[77 / 141]
+[81 / 141]
+[83 / 141]
+[84 / 141]
+[91 / 141]
+[92 / 141]
+[97 / 141]
+[98 / 141]
+[99 / 141]
+[102 / 141]
+[103 / 141]
+[108 / 141]
+[109 / 141]
+[113 / 141]
+[114 / 141]
+[119 / 141]
+[124 / 141]
+[125 / 141]
+[126 / 141]
+[135 / 141] ProbeApp-App-product
+[136 / 141] ProbeApp
+[139 / 141] ProbeApp-App-product
+Build complete! (47.46 secs)
+Wrote to /home/runner/work/_temp/campaign-private/work/probe-spm/xtool/ProbeApp.app
+
+[exit=0]

@@ -1,0 +1,13 @@
+## Metal binaries inside the decrypted Xcode store
+
+## Metal binaries inside the xtool slim SDK bundle
+
+## PATH / CLI availability
+metal: not on PATH
+metallib: not on PATH
+xcrun: not on PATH
+
+## xtool metal-toolchain subcommand
+Error: 2 unexpected arguments: 'metal-toolchain', 'status'
+Usage: xtool <subcommand>
+  See 'xtool --help' for more information.

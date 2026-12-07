@@ -1,0 +1,7 @@
+### scheme attempt (no Package.swift)
+$ /home/runner/work/_temp/baseline-tools/bin/xtool dev build --scheme OMaps -c debug
+Error: Unknown option '--scheme'
+Usage: xtool dev build [--configuration <configuration>] [--sign] [--ipa] [--triple <triple>] [--receipt <receipt>] [--framework-only] [--signing-cert <signing-cert>] [--signing-key <signing-key>] [--provisioning-profile <provisioning-profile>] [--signing-entitlements <signing-entitlements>]
+  See 'xtool dev build --help' for more information.
+
+[exit=64]

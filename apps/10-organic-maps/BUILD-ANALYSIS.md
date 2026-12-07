@@ -129,6 +129,12 @@ still blocks; the remaining work is tracked in
 <https://github.com/xtool-org/xtool/issues/495> (workspace/native multi-target builds) and
 <https://github.com/xtool-org/xtool/issues/494> (Metal toolchain provisioning).
 
+**Empirically confirmed (central runner `47728515010`).** On the pinned component an xtool SwiftPM
+control app builds (`ProbeApp.app`, 47 s), while `xtool dev build --workspace …` and `--scheme …` are
+rejected as unknown options (exit 64) on the pinned 43-project Organic Maps tree. C++23/ObjC++ and
+CMake iOS simulator probes pass on the same runner. Sanitized logs are in
+`evidence/phase-b-empirical/`.
+
 ## 4. Unit tests
 
 | Suite | How upstream runs it | On pinned platform |
