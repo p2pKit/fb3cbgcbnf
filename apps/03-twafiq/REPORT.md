@@ -14,7 +14,7 @@ The private app is **not** run in the public centralized campaign runner; all so
 | Dimension | Verdict | Basis |
 |---|---|---|
 | **Build qualification** | **PARTIAL — Debug simulator PASS; Release simulator and device IPA not completed** | The Debug ARM64 simulator `.app` was built and structurally verified. Release simulator and arm64 iPhoneOS Release reached a successful Gradle compile, but the private 2 vCPU / 8 GB runner shut down during the xtool link even with a 16 GiB swapfile. |
-| **Runtime / install / launch** | **FAIL — reproducible launch crash** | After the disk and boot blockers were removed, the app installed and launched on both 1x and 2x. It then aborted (SIGABRT) after 57–61 s without presenting its first screen. The accessibility tree remained SpringBoard. |
+| **Runtime / install / launch** | **FAIL on the prior pinned stack; new-stack re-run pending** | On the prior pinned stack the app installed and launched on both 1x and 2x, then aborted (SIGABRT) after 57–61 s without presenting its first screen. A re-qualification on the `main@9081a38` platform stack was started but was still in simulator boot at handoff. |
 | **Functional UI** | **NOT EXECUTED** | The app UI never appeared; the 16-case suite could not start. |
 | **Performance / stability** | **NOT MEANINGFUL** | Cold/warm launch-to-ready timed out; 10/10 stability cycles failed; no FPS samples. |
 | **Overall** | **FAIL / INCOMPLETE** | The Debug app builds and installs, and the Kotlin/Native tests pass, but the app crashes at first Compose UI presentation on the pinned simulator. Release/device builds also remain incomplete on the private runner. |
@@ -97,7 +97,13 @@ differ). Branch head used: `9baa511`.
 32 suites / 290 tests, 0 failures, 0 errors, 0 skipped; Android debug APK
 assembled. This is not an iOS runtime result.
 
-## 4. Runtime result — reproducible launch crash
+## 4. Runtime result — reproducible launch crash (prior pinned stack)
+
+> **New-stack re-run:** the workflow was updated to the `main@9081a38` stack
+> (`xtool 9944ec859ee5`, `x86sim 92ccf0760…/170f631307…`, `actool 70171ac75…`)
+> and run `47927965173` was dispatched. On the private 2 vCPU runner it was still
+> in simulator boot/AOT at handoff, so no new-stack runtime verdict is claimed.
+> The evidence below is from the prior pinned stack.
 
 The qualification-only cleanup freed the disk (72 GB root: 36 GB free) and the
 pinned iOS 27.2 runtime downloaded, decrypted and unpacked successfully. The
