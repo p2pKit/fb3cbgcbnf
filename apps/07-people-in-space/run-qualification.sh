@@ -188,7 +188,32 @@ if ! stage_export debug ios-simulator "$SDKROOT_SIM" ios_simulator_arm64 "$b/swi
   die "Swift Export (Debug, simulator) failed"
 fi
 
-install -m644 "$APP_DIR/xtool.yml" "$app/xtool.yml"
+# Assemble the external manifest for this run: the repository copy plus the real Swift
+# Export artifacts discovered in the build tree (generated Swift sources, staged modules,
+# static archive). Nothing inside the app's own sources is touched.
+/usr/bin/python3 - "$APP_DIR/xtool.yml" "$app" "$app/.option-a/swift-export" <<'PY'
+import sys
+from pathlib import Path
+import yaml
+
+manifest_src, app_root, stage = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
+data = yaml.safe_load(manifest_src.read_text())
+host = data["host"]
+
+generated = sorted(p for p in (app_root / "ios-export/build").rglob("*.swift") if p.is_file())
+if generated:
+    host["sources"] = list(host.get("sources", [])) + [str(p) for p in generated]
+
+flags = ["-I", str(stage / "modules")]
+host["extraSwiftFlags"] = flags
+archive = stage / "libPeopleInSpaceShared.a"
+if archive.is_file():
+    host["extraLinkerFlags"] = [str(archive)]
+    host["linkedLibraries"] = [lib for lib in host.get("linkedLibraries", []) if lib != "sqlite3"] + ["sqlite3"]
+(Path(app_root) / "xtool.yml").write_text(yaml.safe_dump(data, sort_keys=False))
+print(f"manifest written: sources={len(host['sources'])} generated_swift={len(generated)} "
+      f"archive={archive.is_file()}")
+PY
 log "stage: xtool dev build (Debug, simulator)"
 ( cd "$app" && SDKROOT="$SDKROOT_SIM" xtool dev build --configuration debug \
     --triple arm64-apple-ios-simulator --receipt "$b/receipt-debug-sim.json" ) \
