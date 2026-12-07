@@ -286,6 +286,13 @@ error is gone and the same XIB advances to a single standard attribute,
 `<button enabled>` (see <https://github.com/ios-linux/xtool/issues/42#issuecomment-7475342145>).
 The 5-package matrix remains green (78/69/69/70/73 s).
 
+**x86sim `e042b1951c` (PR #73) + `librsvg2-bin`** fixes SVG rasterisation: the
+`Assets.xcassets` catalog (including `wikipedia-logo.svg`) compiles and the build
+reaches Swift code at 883/916 steps. It then stops on the first *language* blocker in
+this qualification — an Apple macro plugin:
+`external macro implementation type 'TipKitMacros.ParameterMacro' could not be found`
+(<https://github.com/ios-linux/xtool/issues/62>). Resource tooling is complete.
+
 **x86sim `217b6c9322` (PR #72)** fixes the cross-hierarchy constraint lookup: the
 `UqM-eZ-wld → BWO-2h-I64` error is gone and `WMFEditorToolbarExpandingView.xib`
 compiles with only cosmetic warnings. **Every XIB-level item raised in this
