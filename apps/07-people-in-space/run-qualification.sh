@@ -244,6 +244,7 @@ if [[ ${QUAL_LANE2:-1} == 1 && $QUAL_PHASE != runtime-only ]]; then
   lane2_export=$?
   set -e
   echo "swift_export_exit=$lane2_export" > "$build_ev/lane2-summary.txt"
+  lane2_status=failed
   if (( lane2_export == 0 )); then
     lane2_status=swift-export-produced
     # Feed the manifest and build the host with xtool.

@@ -1,0 +1,15 @@
+--- source set directories under common/src ---
+androidMain
+commonMain
+commonTest
+iOSMain
+jvmMain
+mingwX64Main
+nonWindowsMain
+nonWindowsTest
+wasmJsMain
+--- probes ---
+iosMain=absent
+iOSMain=present
+files_under_iOSMain=4
+host_fs_case_sensitive=yes

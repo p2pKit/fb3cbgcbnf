@@ -1,0 +1,4 @@
+jvm_test_exit=0
+TEST-dev.johnoreilly.common.viewmodel.UiStateFlowsTest.xml tests="5" skipped="0" failures="0" errors="0"
+TEST-dev.johnoreilly.peopleinspace.ui.ComposeMultiplatformUiTests.xml tests="3" skipped="0" failures="0" errors="0"
+TEST-dev.johnoreilly.peopleinspace.ui.ISSPositionUiTests.xml tests="5" skipped="0" failures="0" errors="0"

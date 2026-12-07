@@ -1,0 +1,22 @@
+app_repository=joreilly/PeopleInSpace
+app_commit=2db46a039837989b3a9337a56bab832318c05fa4
+kotlin_version=2.5.0-Beta2
+ios_min=18.0
+phase=build
+mode=both
+sdkroot_sim=/home/runner/work/_temp/campaign-private/config/swiftpm/swift-sdks/darwin.artifactbundle/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator.sdk
+sdkroot_ios=/home/runner/work/_temp/campaign-private/config/swiftpm/swift-sdks/darwin.artifactbundle/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk
+swift_sdk_bundle=/home/runner/work/_temp/campaign-private/config/swiftpm/swift-sdks/darwin.artifactbundle
+llvm_home=/usr/lib/llvm-20
+kotlin_linux_apple=/home/runner/work/ios-linux-qualification/ios-linux-qualification/integrations/kotlin-linux-apple
+xtool ios-linux-4af76c880729
+x86sim: unknown command --version
+usage: x86sim <command> [args]
+openjdk version "17.0.21.1" 2026-11-17
+OpenJDK Runtime Environment Temurin-17.0.21.1+2 (build 17.0.21.1+2)
+Swift version 6.4.3 (swift-6.4.3-RELEASE)
+Target: x86_64-unknown-linux-gnu
+Ubuntu clang version 20.1.2 (0ubuntu1~24.04.3)
+uikit_sim=present
+uikit_device=present
+ld64.lld

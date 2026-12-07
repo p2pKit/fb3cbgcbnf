@@ -1,0 +1,6 @@
+compile_ios_simulator_exit=1
+e: file:///home/runner/work/_temp/campaign-private/work/app/common/src/nonWindowsMain/kotlin/dev/johnoreilly/common/di/Koin.kt:62:10 The 'expect' declaration 'dev.johnoreilly.common.di.ContextWrapper' from '<nonWindowsMain> for Native' has no 'actual' declaration in module '<PeopleInSpace:common> for Native'.
+e: file:///home/runner/work/_temp/campaign-private/work/app/common/src/nonWindowsMain/kotlin/dev/johnoreilly/common/di/Koin.kt:65:10 The 'expect' declaration 'dev.johnoreilly.common.di.NativeModule' from '<nonWindowsMain> for Native' has no 'actual' declaration in module '<PeopleInSpace:common> for Native'.
+e: file:///home/runner/work/_temp/campaign-private/work/app/common/src/nonWindowsMain/kotlin/dev/johnoreilly/common/ui/ISSMapView.kt:8:10 The 'expect' declaration 'dev.johnoreilly.common.ui.ISSMapView' from '<nonWindowsMain> for Native' has no 'actual' declaration in module '<PeopleInSpace:common> for Native'.
+* What went wrong:
+BUILD FAILED in 1m 40s

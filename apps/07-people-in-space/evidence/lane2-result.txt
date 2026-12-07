@@ -1,0 +1,13 @@
+lane=platform-characterisation (not the existing-configuration verdict)
+status=not-attempted
+--- swift export ---
+* What went wrong:
+A problem was found with the configuration of task ':ios-export:copyDebugSPMIntermediates' (type 'CopySwiftExportIntermediatesForConsumer').
+Input file does not exist
+  In plugin 'org.jetbrains.kotlin.gradle.plugin.BuildMetricsPlugin_Decorated' type 'org.jetbrains.kotlin.gradle.plugin.mpp.apple.swiftexport.tasks.CopySwiftExportIntermediatesForConsumer' property 'library' specifies file '/home/runner/work/_temp/campaign-private/work/app/ios-export/build/MergedLibraries/iosSimulator/Debug/libShared.a' which doesn't exist
+--
+BUILD FAILED in 25s
+21 actionable tasks: 12 executed, 9 up-to-date
+embedSwiftExportForXcode failed (exit 1); see /home/runner/work/_temp/campaign-private/work/lane2/swift-export-logs/embedSwiftExportForXcode-debug.log
+swift_export_failure_class=other
+--- xtool build ---

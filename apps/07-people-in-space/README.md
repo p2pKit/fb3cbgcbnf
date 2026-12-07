@@ -10,6 +10,8 @@ Pinned application revision: `2db46a039837989b3a9337a56bab832318c05fa4`.
 | Path | Purpose |
 |---|---|
 | `REPORT.md` | Final verdicts: build, runtime, feature, overall |
+| `run-qualification.sh` | Phase B–E entry point for the central authorized runner |
+| `evidence/` | Sanitized receipts quoted in the report |
 | `CHECKPOINT.md` | Phase-by-phase state and the exact secret prerequisite |
 | `FEATURE_INVENTORY.md` | What the pinned iOS client actually contains (with source paths) |
 | `PROVENANCE.json` | Machine-readable pins, digests and the list of harness files |
@@ -24,10 +26,19 @@ Pinned application revision: `2db46a039837989b3a9337a56bab832318c05fa4`.
 
 ## How to run
 
-Push to `agent-07-people-in-space`, or dispatch the workflow on that branch. The jobs
-`preflight` and `linux-gradle` need no secrets. `build-option-a`, `runtime-sim` and
-`performance` need `IOS_LINUX_GHCR_TOKEN` and `QUALIFICATION_COMPONENT_AGE_IDENTITY`
-(see `CHECKPOINT.md`).
+Phase B–E run in the authorized central runner (all platform credentials live there):
+
+```bash
+gh workflow run campaign-14app-runner.yml -R ios-linux/ios-linux-qualification --ref main \
+  -f agent_branch=agent-07-people-in-space -f app_slug=07-people-in-space \
+  -f script_relpath=apps/07-people-in-space/run-qualification.sh \
+  -f phase=build -f mode=both -f provision_x86sim=true \
+  -f fetch_ios_runtime=false -f extract_macos_sdk=false
+```
+
+The in-repo workflow `.github/workflows/qualify-07-people-in-space.yml` is the secret-free
+evidence lane (pin/license/manifest validation, Kotlin/Native host probe, shared JVM tests);
+its secret-gated jobs mirror the central runner and stay skipped while secrets are absent.
 
 ## What is deliberately not done
 

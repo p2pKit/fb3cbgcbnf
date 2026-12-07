@@ -1,0 +1,16 @@
+diagnostic_only=1 (not a qualification result; app checkout unmodified)
+compile_with_iOSMain_exit=0
+swift_export_exit=1
+--- compile outcome ---
+BUILD SUCCESSFUL in 15s
+--- swift export outcome ---
+Reason: simulator tests require macOS
+Solution: To suppress this warning, add 'kotlin.native.ignoreDisabledTargets=true' to gradle.properties.
+
+--
+* What went wrong:
+Execution failed for task ':ios-export:embedSwiftExportForXcode' (registered by plugin 'org.jetbrains.kotlin.multiplatform').
+> Please run the embedSwiftExportForXcode task from Xcode ('SDK_NAME', 'CONFIGURATION', 'TARGET_BUILD_DIR', 'ARCHS' and 'FRAMEWORKS_FOLDER_PATH' not provided)
+--
+BUILD FAILED in 10s
+1 actionable task: 1 executed

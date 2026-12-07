@@ -1,0 +1,20 @@
+{
+  "app": "PeopleInSpace",
+  "app_commit": "2db46a039837989b3a9337a56bab832318c05fa4",
+  "build": {
+    "status": "blocked",
+    "reason": "Kotlin/Native Apple compilation cannot see the app's Apple source set: the repository ships common/src/iOSMain while Kotlin's default Apple source set directory is common/src/iosMain, which only resolves on a case-insensitive filesystem (macOS default). On Linux the iosMain actual declarations are absent, so :common:compileKotlinIosSimulatorArm64 fails with 'has no actual declaration'. Renaming the directory would modify application source, which is out of scope.",
+    "apple_compile_exit": 1,
+    "apple_source_set_discoverable_on_linux": false,
+    "kotlin_linux_apple_supported_for_pinned_kotlin": false,
+    "artifacts": []
+  },
+  "shared_logic": {
+    "jvm_test_exit": 0,
+    "receipt": "build/jvm-test-result.txt"
+  },
+  "runtime": {
+    "status": "not-executed"
+  },
+  "runtime_note": "no simulator .app was produced, so install/launch, functional UI and performance phases cannot run"
+}

@@ -7,6 +7,12 @@ name: Qualify 07 PeopleInSpace (KMP / Compose Multiplatform / SwiftUI)
 # external manifest apps/07-people-in-space/xtool.yml and the harness scripts are copied
 # into the pristine checkout, and every build input is pinned.
 #
+# EXECUTION PATH: Phase B-E are run through the authorized central runner
+# (ios-linux/ios-linux-qualification `.github/workflows/campaign-14app-runner.yml`), which
+# holds the platform credentials and invokes apps/07-people-in-space/run-qualification.sh.
+# The jobs below remain the secret-free evidence lane (preflight + linux-gradle) and the
+# in-repo equivalent of the gated build/runtime lanes.
+#
 # Job map
 #   preflight        source pin, license, manifest/script validation, secret probe      (no secrets)
 #   linux-gradle     empirical Kotlin/Native Apple-target availability + shared JVM tests (no secrets)
@@ -427,7 +433,10 @@ jobs:
           # The Linux-host Apple backend needs the KGP/Kotlin patch wrapper that runs
           # `gradlew` with the patched native-utils. It is not part of this repository's
           # baseline, so a run that reaches this step must supply it explicitly.
-          : "${XTOOL_NATIVE_TOOL:?XTOOL_NATIVE_TOOL (patched KGP wrapper for Linux-host Apple targets) must be provisioned by the run's integration checkout; see apps/07-people-in-space/CHECKPOINT.md}"
+          if [[ -z ${XTOOL_NATIVE_TOOL:-} ]]; then
+            echo "::error::XTOOL_NATIVE_TOOL (patched KGP wrapper for Linux-host Apple targets) must be provisioned by the integration checkout; see apps/07-people-in-space/CHECKPOINT.md"
+            exit 1
+          fi
           cd "$APP_DIR"
           export KONAN_DATA_DIR="$RUNNER_TEMP/konan"
           mkdir -p "$KONAN_DATA_DIR"
@@ -528,7 +537,7 @@ jobs:
             echo "::error::No simulator app was produced (the build job was blocked)"; exit 1; }
           mkdir -p "$RUNNER_TEMP/app"
           tar -xf "$RUNNER_TEMP/handoff/simulator-app.tar" -C "$RUNNER_TEMP/app"
-          app="$RUNNER_TEMP/app/$(ls "$RUNNER_TEMP/app" | head -1)"
+          app=$(find "$RUNNER_TEMP/app" -maxdepth 1 -name '*.app' -type d | head -1)
           test -d "$app"
           echo "APP_PATH=$app" >> "$GITHUB_ENV"
 
@@ -687,7 +696,9 @@ jobs:
           [[ -s "$RUNNER_TEMP/handoff/simulator-app.tar" ]] || { echo "::error::no app"; exit 1; }
           mkdir -p "$RUNNER_TEMP/app"
           tar -xf "$RUNNER_TEMP/handoff/simulator-app.tar" -C "$RUNNER_TEMP/app"
-          echo "APP_PATH=$RUNNER_TEMP/app/$(ls "$RUNNER_TEMP/app" | head -1)" >> "$GITHUB_ENV"
+          app=$(find "$RUNNER_TEMP/app" -maxdepth 1 -name '*.app' -type d | head -1)
+          test -d "$app"
+          echo "APP_PATH=$app" >> "$GITHUB_ENV"
 
       - uses: actions/checkout@v4
         with:
