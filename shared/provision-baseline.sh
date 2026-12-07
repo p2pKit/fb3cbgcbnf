@@ -3,6 +3,7 @@
 # Provisions pinned xtool, x86sim, and (optionally) actool into $RUNNER_TEMP/baseline-tools.
 set -euo pipefail
 umask 077
+here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 
 XTOOL_IMAGE_DEFAULT="ghcr.io/ios-linux/qualification-xtool-ci@sha256:e9eaeab04f49fa45c46b7910070188e0c0c53434b5cf6ceed425fdd1ceef4986"
 XTOOL_REV_REQUIRED="4af76c8807293861beb9fe948b781477ec3d35bf"
@@ -35,7 +36,7 @@ oras pull "$XTOOL_IMAGE" --output "$tools/xtool"
 (
   cd "$tools/xtool"
   grep -Ex '[a-f0-9]{64}  xtool-x86_64.AppImage' SHA256SUMS | sha256sum -c -
-  offset=$(python3 "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/provenance/appimage-offset.py" xtool-x86_64.AppImage)
+  offset=$(python3 "$here/provenance/appimage-offset.py" xtool-x86_64.AppImage)
   unsquashfs -offset "$offset" -d extracted xtool-x86_64.AppImage >/dev/null
   rm xtool-x86_64.AppImage
 )

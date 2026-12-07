@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 
 destination=$1
 [[ "$PACKAGE_REGISTRY_REF" =~ ^ghcr\.io/ios-linux/(qualification-xcode-[0-9a-z._-]+|qualification-components-[0-9]+)@sha256:[0-9a-f]{64}$ ]]
@@ -22,7 +23,7 @@ package=${PACKAGE_REGISTRY_REF#ghcr.io/ios-linux/}
 test "$(gh api "orgs/ios-linux/packages/container/${package%@*}" --jq .visibility)" = private
 # Resolve the helper scripts next to this file so the provisioner works from any checkout
 # layout (e.g. the in-repo lane where the campaign tree lives under .qualification/).
-setup="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+setup="$here"
 bash "$setup/qualification-age.sh" "$work/tools"
 printf '%s' "$GH_TOKEN" | oras login --registry-config "$work/registry.json" \
   --username "$GITHUB_ACTOR" --password-stdin ghcr.io
