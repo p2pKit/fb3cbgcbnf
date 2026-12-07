@@ -14,10 +14,15 @@ GitHub-hosted runners.
 | Phase | Result |
 |---|---|
 | A — source & feature inspection | **complete** |
-| B — build qualification | **blocked** — Apple SDK secrets not provisioned (see below) *and* no Linux build entry point for a CocoaPods `.xcworkspace` app |
-| C — runtime (x86sim install/launch/lifecycle) | not started (needs a `.app`) |
-| D — UI/feature tests (UITA) | not started (needs a `.app`) |
-| E — 1x/2x performance & stability | not started (needs a `.app`) |
+| B — build qualification | **executed on the centralized pinned runner; BLOCKED on 3 reproduced causes** (xtool#26 ObjC `-resource-dir`, xtool#34 missing `genstrings`, xtool#16 workspace/CocoaPods entry point) + one application-side case-sensitivity bug |
+| C — runtime (x86sim install/launch/lifecycle) | not reached (no `.app`) |
+| D — UI/feature tests (UITA) | not reached |
+| E — 1x/2x performance & stability | not reached |
+
+Build progress achieved: Apple Swift Build (`x86sim tool xcodebuild`) parsed `VLC.xcworkspace`
+and compiled **543** translation units (all CocoaPods targets included) before failing in the
+app's `Generate Localized Strings` phase. Positive controls: a Swift-only `xtool.yml` v2 app and
+a SwiftPM app that links/embeds VLCKit both build (`rc=0`).
 
 Read [`REPORT.md`](./REPORT.md) for the verdicts and
 [`BUILD-SYSTEM-AUDIT.md`](./BUILD-SYSTEM-AUDIT.md) for the blocker analysis.
@@ -53,16 +58,22 @@ runs four jobs on push to `agent-09-vlc-ios`:
 4. `runtime` — runs only if a `.app` was produced; boots one device at 1x fidelity with the
    runtime on `/mnt`, installs/launches, captures evidence.
 
-### Blocking prerequisite for Phase B
+### How Phase B is executed now
 
-Both repository secrets must exist in `p2pKit/fb3cbgcbnf`:
+Credentials are supplied centrally: `campaign-14app-runner.yml` in
+`ios-linux/ios-linux-qualification` checks out this branch, provisions the pinned toolchain and
+the decrypted Xcode 27.2 slim SDK, unsets all secrets, then runs
+`apps/09-vlc-ios/run-qualification.sh` and uploads `campaign-09-vlc-ios-evidence`.
 
-```
-QUALIFICATION_COMPONENT_AGE_IDENTITY   # age identity for the encrypted Xcode 27.2 OCI package
-IOS_LINUX_GHCR_TOKEN                   # read:packages on ghcr.io/ios-linux
-```
+### Reported blockers (upstream)
 
-`vars.QUALIFICATION_COMPONENT_REGISTRY_REF` is already configured.
+| Issue | Subject |
+|---|---|
+| [ios-linux/xtool#26](https://github.com/ios-linux/xtool/issues/26#issuecomment-7470684529) | v2 ObjC compile lacks `-resource-dir` (root cause proven by experiment) |
+| [ios-linux/xtool#34](https://github.com/ios-linux/xtool/issues/34) | Apple `genstrings` absent from the pinned toolchain |
+| [ios-linux/xtool#21](https://github.com/ios-linux/xtool/issues/21) | manifest keys silently ignored (`prefixHeader`, `scriptPhases`) |
+| [ios-linux/xtool#16](https://github.com/ios-linux/xtool/issues/16#issuecomment-7469577481) | workspace/`.xcodeproj` + CocoaPods build entry point (VLC evidence added) |
+| [ios-linux/xtool#20](https://github.com/ios-linux/xtool/issues/20#issuecomment-7469576961) | ObjC pass header search (VLC evidence added) |
 
 ## Local reproduction (inspection only — never a build)
 

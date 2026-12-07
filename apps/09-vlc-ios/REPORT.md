@@ -1,11 +1,12 @@
-# VLC for iOS — Qualification Report
+# VLC for iOS — Qualification Report (final)
 
 **Agent:** 09 (independent, read-only)
-**Application:** VLC for iOS — `https://github.com/videolan/vlc-ios` (public mirror of `code.videolan.org/videolan/vlc-ios`)
-**Pinned revision:** `7d44018ecc91962a4a46e0cdc0703bfe518b7ce5` (`master`, fetched 2026-12-07)
-**License:** GPLv2-or-later / MPLv2 (`COPYING`), public, no private dependency or credential needed to read the source
-**Platform baseline:** `xtool 4af76c8807293861beb9fe948b781477ec3d35bf`, `x86sim 0b82626e615b3f3547b6d52e8d2c9a41e78e8391`, `metal2vulkan e6a538c6b`, `ui-test-actions eb4aa1116513de6228b23a599782a7a2c2e16f41`, Xcode `27.2 / 27B52`, iOS Simulator `24B8117`, Swift `6.4.3`, LLVM/Clang `20`, free `ubuntu-24.04` GitHub-hosted runner
-**CI runs:** [qualify-09-vlc-ios #47725774628](https://github.com/p2pKit/fb3cbgcbnf/actions/runs/47725774628) (first Phase A push) and [#47726213496](https://github.com/p2pKit/fb3cbgcbnf/actions/runs/47726213496) (final report commit) — both `preflight` + `phase-a` green; `build`/`runtime` skipped by design because the SDK secrets are absent.
+**Application:** VLC for iOS — `https://github.com/videolan/vlc-ios` (mirror of `code.videolan.org/videolan/vlc-ios`)
+**Pinned revision:** `7d44018ecc91962a4a46e0cdc0703bfe518b7ce5` (`master`)
+**License:** GPLv2-or-later / MPLv2 (`COPYING`) — public, no private dependency
+**Platform baseline:** `xtool 4af76c88`, `x86sim 0b82626e6`, `metal2vulkan e6a538c6b`,
+`ui-test-actions eb4aa111`, Xcode `27.2 / 27B52` slim SDK, Swift `6.4.3`, clang/ld64.lld `20.1.2`,
+iOS Simulator `24B8117`, free `ubuntu-24.04` GitHub-hosted runners only, zero local builds.
 
 ---
 
@@ -13,253 +14,219 @@
 
 | Dimension | Verdict | Basis |
 |---|---|---|
-| **Build** | **BLOCKED** | Two independent blockers: (1) the Apple SDK cannot be provisioned because `QUALIFICATION_COMPONENT_AGE_IDENTITY` and `IOS_LINUX_GHCR_TOKEN` are not configured in `p2pKit/fb3cbgcbnf`; (2) structurally, `VLC-iOS` is a CocoaPods `.xcworkspace`/`.xcodeproj` app with a prefix header and 13 script phases — there is no Linux build entry point (`xcodebuild` absent, no `Package.swift`), and the pinned `xtool` manifest schema cannot express the project faithfully. |
-| **Runtime** | **NOT EVALUATED** | No `.app` was produced, so `x86sim` install/launch/lifecycle could not be exercised. |
-| **Feature** | **STATICALLY ASSESSED, NOT RUNTIME-VERIFIED** | Complete source-level inventory of the multimedia path, playback controls, seeking, subtitles, local files, streaming and renderers; every runtime checkpoint is defined but unexecuted. |
-| **Overall** | **BLOCKED (no defect confirmed, no issue filed)** | VLC for iOS cannot be qualified on this baseline until the Apple SDK is provisioned **and** a supported build entry point exists for CocoaPods/Xcode projects. |
+| **Build** | **BLOCKED (3 independent causes, all reproduced)** | (1) `xtool` v2 ObjC compile lacks `-resource-dir` → every `.m` importing UIKit/Foundation fails (ios-linux/xtool#26); (2) the pinned toolchain does not ship Apple `genstrings`, which VLC's own `Generate Localized Strings` phase requires (ios-linux/xtool#34); (3) the project cannot be driven by `xtool` at all (workspace/pbxproj/CocoaPods — ios-linux/xtool#16). |
+| **Runtime** | **NOT REACHED** | No installable `.app` was produced. The x86sim workspace build compiled **543** translation units (all pods included) and died in a shell script phase before linking. |
+| **Feature** | **STATIC INVENTORY COMPLETE; runtime untested** | Multimedia path fully mapped (VLCKit binary probe, load commands, 218 ObjC + 267 Swift sources); 14 feature checkpoints defined; none executed. |
+| **Overall** | **BLOCKED — 3 platform defects confirmed and reported; no application verdict possible** | Positive controls prove the toolchain *can* build Swift/SwiftPM apps and embed VLCKit; the failures are specific and reported upstream. |
 
-No platform defect was filed: `BASELINE.md` §6 requires a reproduced failure with logs and an identified responsible component, and no build ever reached a runnable state.
-
----
-
-## 2. What actually ran
-
-Everything below executed on GitHub-hosted `ubuntu-24.04` in the pinned environment; **no local builds, tests or simulators** were run, per campaign policy.
-
-| Job | Result | Evidence |
-|---|---|---|
-| `preflight` | success, 3–5 s | secret/variable presence table; missing: `QUALIFICATION_COMPONENT_AGE_IDENTITY`, `IOS_LINUX_GHCR_TOKEN` |
-| `phase-a` | success, 30–36 s (two runs) | pinned checkout verified (`7d44018e…`), static audit, VLCKit artifact probe, 10 ffmpeg fixtures with verified checksums, driver self-check |
-| `build` | **skipped** (`needs.preflight.outputs.sdk_secrets == 'true'` was false) | — |
-| `runtime` | **skipped** (`needs.build.outputs.app_ready == 'true'` was false) | — |
-
-Artifact: `vlc-ios-phase-a` (`phase-a-audit.json`, `vlckit-artifact-probe.json`, `uitest-self-check.json`, `fixtures/`).
+Issue accounting: **2 filed, 3 comments on existing issues, 0 application-side issues** (the
+`Buildsystem/tools` case bug is application-side and is documented here, not filed).
 
 ---
 
-## 3. Phase A — source and feature inspection
+## 2. What was executed (all on the centralized pinned runner)
 
-### 3.1 Shape of the project (verified at the pinned SHA)
+| Step | Command | rc | wall | cpu | peak RSS | Evidence |
+|---|---|---|---|---|---|---|
+| App, xtool entry point | `xtool dev build` | 1 | 0.02 s | 0.02 s | 46 MB | `Error: Could not find Package.swift in this directory.` |
+| CocoaPods | `pod install` (1.16.2, Ruby 3.2.3) | **0** | 30.4 s | 13.1 s | 170 MB | `Pods.xcodeproj` created, **86 targets** |
+| VLCKit resolve | `swift package resolve` (binaryTarget 946 MB) | **0** | 85.5 s | 91.3 s | 1877 MB | `.build/artifacts/vlckit/VLCKit/VLCKit.xcframework` |
+| Probe A: ObjC+Swift+VLCKit xcframework via `xtool.yml` v2 | `xtool dev build --triple arm64-apple-ios-simulator` | 1 | 1.1–4.2 s | 0.6 s | 131 MB | SDK module-map error (below) |
+| Probe A + Darwin clang `-resource-dir` | same + `CCC_OVERRIDE_OPTIONS` | 1 | 57.8 s | 54.8 s | 1676 MB | ObjC compiles; stops on a probe-side Swift error ⇒ **root cause isolated** |
+| Probe B: prefix header + script phase + extension keys | `xtool dev build` | 1 | 0.09 s | 0.09 s | 130 MB | `#error "prefix header was not applied"` ⇒ key silently ignored |
+| Probe C: SwiftPM remote dynamic **binaryTarget** (VLCKit) | `xtool dev build` | **0** | 62.2 s | 71.9 s | 1003 MB | `.app` **with** `Frameworks/VLCKit.framework`, links `@rpath/VLCKit.framework/VLCKit` |
+| Probe E: Swift-only v2 control app | `xtool dev build` | **0** | 8.6 s | 8.4 s | 730 MB | `SwiftProbe.app` |
+| Workspace: `xcodebuild -list` | `x86sim tool xcodebuild -list -workspace VLC.xcworkspace` | **0** | — | — | — | parsed workspace, listed **86 pod schemes** |
+| Workspace build | `xcodebuild -scheme VLC-iOS-no-watch -sdk iphonesimulator … ENABLE_DEBUG_DYLIB=NO` | 65 | — | — | — | **543 compile commands succeeded**; failed in `Generate Localized Strings` (`genstrings` missing) |
+| Tool probe | `find <SDK> <Xcode.app> /usr/lib/llvm-20 -name genstrings` | — | — | — | — | **absent** |
 
-| Item | Value |
-|---|---|
-| Tracked files | 2 213 |
-| Swift / Objective-C / headers | 267 / 218 / 228 (0 `.mm`, 0 `.c`) |
-| Storyboards / XIBs | 2 / 33 |
-| Localizations | 113 `.lproj`, 387 `.strings`, 25 MB `Resources/` |
-| Asset catalogs | 5 trees |
-| Native targets | 10 — apps: `VLC-iOS`, `VLC-iOS-no-watch`, `VLC-tvOS`, `VLC-watchOS`, `VLC-visionOS`; extensions: `VLC-ShareExtension`, `MediaLibraryWidgetExtension`, `TopShelf`; tests: `VLC-iOSTests`, `VLC-iOSUITests`, `VLC-iOS-Screenshots` |
-| Build system | `VLC.xcworkspace` (+ `Pods/Pods.xcodeproj`), `VLC.xcodeproj`, CocoaPods 1.16.2, SwiftPM |
-| Script build phases | 13 (`Generate Localized Strings`, `Run SwiftLint`, 4 × `[CP]`, `Embed Watch Content`, `Embed Foundation Extensions`, `Embed ExtensionKit Extensions`) |
-| Deployment target | iOS 15.0 |
-| Bundle id | `com.example.vlc-ios` |
+Runs (pinned runner, all green or with the failures above):
+[47728925566](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47728925566) ·
+[47730079590](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47730079590) ·
+[47731178669](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47731178669) ·
+[47732429486](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47732429486) ·
+[47733783606](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47733783606) ·
+[47734897620](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47734897620) ·
+[47736464422](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47736464422) ·
+[47738686062](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47738686062)
 
-### 3.2 The multimedia engine is a closed binary
-
-`VLC-iOS` consumes **VLCKit 4.0.0-a27** as a SwiftPM `binaryTarget`
-(`b6c74182c7b73b497b0072ac6730a290508881ec`). Instead of downloading the 946 MB archive,
-`scripts/probe-vlckit.py` read its ZIP central directory and the simulator slice's Mach-O
-load commands over HTTP range requests (`evidence/vlckit-artifact-probe.json`):
-
-| Property | Value |
-|---|---|
-| Archive | 946 104 876 bytes, 3.04 GB uncompressed, 991 entries |
-| Slices | `ios-arm64`, `ios-arm64_x86_64-simulator`, tvOS/watchOS/visionOS/macOS |
-| Simulator slice | fat **x86_64 + arm64**; `MH_DYLIB`; 103.5 MB; `LC_BUILD_VERSION` = iOSSimulator, **minos 15.0.0**, SDK 26.2.0 |
-| Linked frameworks | `AVFoundation`, `AVKit`, `VideoToolbox`, `CoreMedia`, `CoreVideo`, `AudioToolbox`, `AVFAudio`, `OpenGLES`, `Metal`, `CoreImage`, `CoreText`, `CoreGraphics`, `QuartzCore`, `CFNetwork`, `Security`, `UIKit` |
-| Second engine | VLCMediaLibraryKit 0.15.0-b4 (`c02223bb…`) for the SQLite media library |
-
-Consequence: decode (`VideoToolbox`/avcodec inside the blob), audio output
-(`AudioToolbox`/`AVFAudio` AudioUnits) and video output (`OpenGLES` **or** `Metal`) all depend
-on the emulated simulator implementing these subsystems — they cannot be compiled or
-substituted in this repository.
-
-### 3.3 Feature areas inventoried
-
-* **Playback** — `VLCPlaybackService.m` (2 982 lines) façade over `VLCMediaPlayer`/`VLCMediaListPlayer`; video UI in `VideoPlayerViewController.swift` (2 258 lines) with scrub bar, speed, sleep timer, A-B repeat, bookmarks, equalizer (`VLCAudioEqualizer`), video filters (`VLCAdjustFilter`), audio/subtitle delay, PiP, external display.
-* **Seeking** — `seekBy`, `position`, deferred position restore, scrub bar accessibility id `videoPlayerScrubBar`.
-* **Subtitles** — text-track enumeration/selection (`textTracks`), external subtitle injection via `kVLCSettingSubtitlesFilePath`, OpenSubtitles/OSO fetchers, per-media delay persistence.
-* **Local files** — `UIFileSharingEnabled`, `LSSupportsOpeningDocumentsInPlace`, document picker, share extension, library scan; files land in the app container `Documents/`.
-* **Streaming** — HTTP(S)/HLS/DASH, RTSP, MMS, RTMP, UDP/RTP, SMB, SFTP, FTP via URL schemes and "Open network stream"; UPnP/DLNA/Plex/SMB browsing; downloads.
-* **Renderers** — `VLCRendererDiscovererManager` enumerates `VLCRendererDiscoverer.list()` (Chromecast + UPnP) and only starts when `NWPathMonitor` reports `.wifi`/`.wiredEthernet` with a gateway.
-* **Wi-Fi sharing** — embedded `CocoaHTTPServer` upload page, QR code, WebSocket player control.
-* **Platform surfaces** — App Intents (12 files), WidgetKit extension, CarPlay scene, AlarmKit radio alarm, LocalAuthentication passcode gate, `MPRemoteCommandCenter`/`MPNowPlayingInfoCenter`.
-
-Full detail, file references and a 14-row feature matrix (F-01…F-14) are in
-[`PHASE-A-FEATURE-INVENTORY.md`](./PHASE-A-FEATURE-INVENTORY.md).
+Artifact per run: `campaign-09-vlc-ios-evidence` (logs, per-step `meta/*.json` metrics, probe
+manifests under `probe/`, `phase-b-empirical.json`).
 
 ---
 
-## 4. Build verdict — BLOCKED
+## 3. Confirmed platform defects (filed upstream)
 
-### 4.1 Blocker 1: the Apple SDK cannot be provisioned (primary, immediate)
+### 3.1 ios-linux/xtool#26 — ObjC pass has no `-resource-dir` (VLC comment with root cause)
 
-`gh secret list -R p2pKit/fb3cbgcbnf` is **empty**; only
-`vars.QUALIFICATION_COMPONENT_REGISTRY_REF` is set
-(`ghcr.io/ios-linux/qualification-xcode-27.2-27b52-arm64@sha256:af4642ca…`).
-
-Without these two repository secrets nothing can compile for Apple:
+Any `.m` importing UIKit/Foundation fails:
 
 ```
-QUALIFICATION_COMPONENT_AGE_IDENTITY   # age identity that decrypts the Xcode 27.2 OCI package
-IOS_LINUX_GHCR_TOKEN                   # read:packages on ghcr.io/ios-linux
+DarwinFoundation1.modulemap:306:8: error: module '_c_standard_library_obsolete'
+  requires feature 'found_incompatible_headers__check_search_paths'
+/usr/lib/llvm-20/lib/clang/20/include/float.h:36:17: note: submodule ... implicitly imported here
+fatal error: could not build module '_Builtin_float' / '_DarwinFoundation1'
 ```
 
-The failure points are explicit in the shared provisioners:
-`shared/provision-baseline.sh` line 34 (`: "${GH_TOKEN:?…}"`) and
-`shared/setup/receive-xcode-registry.sh` line 6 (`: "${PACKAGE_AGE_IDENTITY:?…}"`).
-The workflow therefore detects the condition in `preflight`, runs the entire Phase A
-evidence path, and skips `build`/`runtime` with a warning annotation instead of failing
-opaquely. This is the exact prerequisite to unblock: **provision those two secrets.**
+Root cause proven by a one-variable experiment: injecting the Darwin Clang resource dir via
+`CCC_OVERRIDE_OPTIONS=+-resource-dir=…/XcodeDefault.xctoolchain/usr/lib/swift/clang` makes the
+errors vanish and the ObjC units compile. `Sources/PackLib/OriginalHostCompiler.swift` passes
+`-resource-dir` in `baseCompilerFlags` (Swift) and `buildClangLinkArguments` (link) but **not**
+in `compileObjCSource`. Fix is one line.
 
-### 4.2 Blocker 2: no Linux build entry point (structural, survives secrets)
+### 3.2 ios-linux/xtool#34 — Apple `genstrings` absent from the toolchain (filed by this agent)
 
-Even with the SDK provisioned, `VLC-iOS` has nothing for Linux to build:
+After 543 successful compiles, the app's own script phase fails:
 
-* **No `Package.swift`** anywhere in the tree — `xtool dev build` has no graph to plan.
-* **`xcodebuild` does not exist on Linux**, and the project's only entry point is
-  `xcodebuild -workspace VLC.xcworkspace -scheme VLC-iOS …` (exactly what upstream's
-  `Buildsystem/gitlab-ci.yml` runs on macOS runners).
-* **CocoaPods integration is mandatory**: 7 pods + 8 transitive, `use_modular_headers!`, a
-  `post_install` hook rewriting `ARCHS`/`ARCHS`/`SUPPORTED_PLATFORMS`, and `[CP]` script
-  phases wired into the app target through `Pods/Pods.xcodeproj` (generated, `.gitignore`d).
-* **Prefix header** `Sources/Headers/VLC-iOS-Prefix-Header.pch` plus a bridging header and
-  `gnu++20`/`libc++`/`GCC_ENABLE_CPP_EXCEPTIONS` per configuration.
-* **Six SwiftPM source packages** (`CocoaHTTPServer`, `InAppSettingsKit`, `GRKArrayDiff`,
-  `MarqueeLabel`, `OBSlider`, `XKKeychain`, `pCloudSDKSwift`) resolved by `xcodebuild`'s
-  SwiftPM integration, plus VLCKit/VLCMediaLibraryKit binary packages.
-* **113 localizations**, 892 asset entries, 33 XIBs, 3 embedded extensions, WatchKit and
-  ExtensionKit embedding, `AppIntents` metadata, and two XCTest bundles with test hosts.
+```
+FileNotFoundError: [Errno 2] No such file or directory: 'genstrings'
+error: Run custom shell script 'Generate Localized Strings' failed:
+** BUILD FAILED **
+```
 
-**External-manifest feasibility (pinned `xtool` v2 schema, verified field by field in
-`Sources/PackLib/PackSchema.swift`):** the schema can express sources, asset catalogs,
-storyboards, strings, Info.plist, entitlements, prebuilt `.xcframework`s and a shallow
-`extensions[]` list — but it has **no** field for a prefix header, per-configuration
-Objective-C/C++ settings, CocoaPods products, SwiftPM source packages, script phases, WatchKit
-embedding, or XCTest hosts. `Sources/PackLib/XcodePacker.swift` only *generates* a throwaway
-project from a SwiftPM plan (host-side); it never consumes an existing `project.pbxproj`.
+`command -v genstrings` → absent; a depth-8 search of the Swift SDK bundle, `Xcode.app` and
+`/usr/lib/llvm-20` → absent. VLC's `Buildsystem/Tools/update_strings.py` shells out to it, and
+the phase runs on every build (dependency analysis unchecked).
 
-Therefore a faithful Linux build would require re-describing an 812 KB project while
-inventing replacements for the PCH, the pods and the script phases — i.e. modifying
-app-owned build configuration, which the campaign forbids. The honest classification is
-**blocked by unsupported build system**, not "failed build". The annotated record is
-[`manifests/xtool-09-vlc-ios.yml`](./manifests/xtool-09-vlc-ios.yml) (explicitly marked
-non-runnable; it was never executed and no claim of success is made anywhere).
+### 3.3 ios-linux/xtool#21 — manifest keys are silently ignored (filed by this agent)
 
-### 4.3 Disk budget (recorded for whoever unblocks this)
+`host.prefixHeader` and `host.scriptPhases` are not v2 schema fields, yet a manifest declaring
+them decodes and builds. A probe whose `.m` contains
+`#error "prefix header was not applied to this translation unit"` proves the PCH was dropped;
+no diagnostic mentions the key. For VLC — which relies on
+`Sources/Headers/VLC-iOS-Prefix-Header.pch` for essentially every TU — silent acceptance is a
+miscompilation hazard.
 
-0.95 GB VLCKit zip → ~3.0 GB extracted; multi-GB decrypted Xcode store; ~0.4 GB CocoaPods;
-on the runtime phase the simulator needs ~27 GB steady / ~45 GB peak, which the hosted
-runner's ~14 GB root filesystem cannot hold (`x86sim` docs: "on GitHub's hosted runners
-`/mnt` has the room, the home directory does not"). The workflow therefore puts simulator
-data on `/mnt` (`X86SIM_DATA=/mnt/x86sim`).
+### 3.4 Corroborating comments on existing issues
+
+* **ios-linux/xtool#16** (workspace/pbxproj builds): VLC's 10 targets, 812 KB pbxproj,
+  workspace→`Pods.xcodeproj`, `Error: Could not find Package.swift`, plus the positive fact that
+  `pod install` works on Linux (86 targets) — i.e. this is purely a build-entry-point gap.
+* **ios-linux/xtool#20** (ObjC header search): VLC reproduction of the same pass failing on a
+  plain UIKit file, pointing at #26 as the canonical module-map issue.
+* **p2pKit/fb3cbgcbnf#1** (`x86sim xcodebuild -target` ignored) is relevant: our workspace
+  attempt therefore used `-scheme`.
 
 ---
 
-## 5. Runtime verdict — NOT EVALUATED
+## 4. Application-side blocker (not filed — application defect)
 
-No `.app` exists, so `x86sim` install/launch/lifecycle, UITA interaction, and the 1x/2x
-performance runs could not be performed. The workflow's `runtime` job is written and gated on
-`build.outputs.app_ready`, so it will run unchanged once a `.app` is produced.
+`VLC-iOS` build phases call `Buildsystem/tools/update_strings.py` (lowercase `tools`) while the
+repository ships `Buildsystem/Tools/`. macOS APFS is case-insensitive, Linux ext4 is not:
 
-Six runtime checkpoints were derived from the source and linkage evidence and are pre-registered
-so that results (when obtainable) are attributable:
+```
+python3: can't open file '.../Buildsystem/tools/update_strings.py': [Errno 2] No such file or directory
+error: Run custom shell script 'Generate Localized Strings' failed:
+```
 
-| ID | Risk | How it will be decided |
+With a case-compat symlink in the disposable copy (recorded as
+`app_case_accommodation: symlink Buildsystem/tools -> Tools`, no source change), the phase
+advanced to the `genstrings` gap above. Upstream fix: rename the directory reference (or the
+script phase path) for case-sensitive filesystems.
+
+---
+
+## 5. Positive capabilities proven on this baseline
+
+These matter for the campaign because they localise the failure to specific constructs:
+
+1. **Swift-only app through `xtool.yml` v2** builds and assembles (`SwiftProbe.app`, rc=0).
+2. **SwiftPM app with a remote dynamic binaryTarget** builds: VLCKit 4.0.0-a27 was resolved
+   (946 MB, checksum-verified by SwiftPM), linked (`@rpath/VLCKit.framework/VLCKit`) and
+   **embedded** into a 100 MB `.app` — so binary xcframeworks and their slice selection work.
+3. **CocoaPods runs on Linux**: `pod install` rc=0, 30 s, producing an 86-target
+   `Pods.xcodeproj`; those pod targets then compiled under Swift Build.
+4. **Swift Build workspace support** (`x86sim tool xcodebuild`): parses `VLC.xcworkspace`,
+   lists 86 pod schemes, and compiles 543 units of the real project — the only build failures
+   are the two reported above plus the app's own case bug.
+
+---
+
+## 6. Source-verified but **unexecuted** gaps (deliberately not filed)
+
+Per campaign Section 6 these need a reproduced failure before becoming issues; each is
+recorded here with its code anchor so a future run can test it directly.
+
+| Gap | Code anchor | Why not filed |
 |---|---|---|
-| R-01 | `UIRequiredDeviceCapabilities = ['armv7']` in `Resources/iOS/Info.plist` may make an emulated arm64/x86_64 install fail | `x86sim install` result + install log |
-| R-02 | Video output needs OpenGL ES or Metal (`VLCKit` links both); `metal2vulkan`/lavapipe must serve VLC's vout | first frame non-black at 1x and 2x, plus vout log lines |
-| R-03 | Audio output uses AudioToolbox/AVFAudio AudioUnits, not `AVAudioPlayer` | AudioUnit initialisation in log; non-zero audio timeline |
-| R-04 | `NWPathMonitor` must report `.wifi`/`.wiredEthernet`; otherwise renderer discovery silently never starts | renderer button state + `VLCRendererDiscoverer` log lines |
-| R-05 | `NSLocalNetworkUsageDescription` triggers the local-network prompt before discovery works | UITA alert handling on first launch |
-| R-06 | 27 GB runtime + 1 GB VLCKit on a 14 GB root filesystem | `df` before/after; data dir on `/mnt` |
-
-These are **pre-registered expectations, not findings**. None is claimed as a platform defect.
+| **Prefix header (`GCC_PREFIX_HEADER`)** not expressible | `PackSchema.swift:102-133` (no `prefixHeader`); `OriginalHostCompiler.swift:271-301` | Empirically reproduced *as* the silent-key defect → filed as #21, not as a separate feature issue |
+| **Script-phase model** absent (`PBXShellScriptBuildPhase`) | `PackSchema.swift:228` (`preLinkTasks` only, Gradle); no phase type in the tree | The app's phase ran fine under Swift Build; only the missing tool (`genstrings`) failed → #34 |
+| **Extensions / WatchKit / ExtensionKit embedding** in the v2 path | `Planner.swift:92-114` (SwiftPM products only); zero `extensions` references in `OriginalHostBuildOperation`/`BundleAssembler`; zero ExtensionKit/WatchKit hits | Not exercised: the build stops before linking/embedding |
+| **XCTest bundles / test hosts / `.xctestrun`** | zero hits for `xctestrun`, `TEST_HOST`, `BUNDLE_LOADER`, `.xctest`; XCTest only copied into the SDK (`SDKBuilder.swift:708-737`) | Not exercised: no `.app` to host tests; UI-test target additionally needs a driver |
+| **Non-iOS destinations** (tvOS/watchOS/visionOS) | `AppleBuildDestination.swift:7-10` (iOS only); `XCFrameworkSlice.swift:35` hardcodes `"ios"` | Indirectly confirmed: the `VLC-iOS` scheme (embeds watch app) failed with `Unable to find sdk 'watchos'` because the slim store ships only iOS SDKs — the no-watch scheme was used instead |
+| **Build-setting macro expansion** limited to 7 vars; entitlements not expanded | `BundleAssembler.swift:663-672` (var list), `:746-773` (entitlements, no expansion) | Not exercised: the build stops before signing |
+| **App Intents metadata** (`Metadata.appintents`) never generated | zero AppIntents hits in `Sources/` | Not exercised: runtime-only effect |
+| **`.xib` compilation** | `NativeResourceCompiler.swift:32-45` accepts only `.storyboard` | **Not filed on purpose**: `ibtool` exists and does compile XIBs under Swift Build (see upstream #30, where a specific XIB construct fails) — my earlier source-only reading was too strong |
+| **CocoaPods / pbxproj as a build input for `xtool`** | zero CocoaPods hits; `XcodeProject` used only to *emit* projects (`XcodePacker.swift:224`) | Covered by #16 (commented with VLC evidence) |
 
 ---
 
-## 6. Feature verdict — statically assessed, not runtime-verified
+## 7. Pre-registered runtime risks (still unverified — no `.app`)
 
-| Feature under test | Static assessment | Runtime status |
+| ID | Risk | Decision procedure once an app exists |
 |---|---|---|
-| F-01 Launch + tab UI | Standard UIKit scene manifest (`VLCAppSceneDelegate`, CarPlay/external-display roles) | not run |
-| F-02 H.264/AAC decode + display | VideoToolbox + GL/Metal inside VLCKit | not run |
-| F-03 HEVC decode | same path, `hvc1` fixture ready | not run |
-| F-04 VP9/WebM software decode | CPU-bound avcodec inside VLCKit; heaviest at 2x | not run |
-| F-05 Multi-track MKV | `textTracks`/`videoTracks`/`audioTracks` selection present | not run |
-| F-06 Play/pause | accessibility id `playPause` | not run |
-| F-07 Seeking | `seekBy`/`position` + `videoPlayerScrubBar` | not run |
-| F-08 Subtitles | text tracks, external SRT injection, OpenSubtitles fetchers (network) | not run |
-| F-09 Local files | `UIFileSharingEnabled` + Documents scan; driver copies fixtures into the container | not run |
-| F-10 Local HTTP stream | URL schemes + `VLCMedia(url:)`; loopback server in the driver | not run |
-| F-11 Audio-only (FLAC/MP3) | audio player UI + `MPNowPlayingInfoCenter`, background mode `audio` | not run |
-| F-12 Renderer discovery | `VLCRendererDiscoverer` gated on network path type (R-04) | not run |
-| F-13 Wi-Fi sharing server | embedded CocoaHTTPServer + QR + WebSocket | not run |
-| F-14 Lifecycle | background audio/fetch/processing declared | not run |
+| R-01 | `UIRequiredDeviceCapabilities = ['armv7']` in `Resources/iOS/Info.plist` may block install on arm64/x86_64 simulators | `x86sim install` result + install log |
+| R-02 | Video output needs OpenGL ES or Metal; VLCKit links both (measured from its load commands) | first non-black frame at 1x and 2x; vout log lines |
+| R-03 | Audio output uses AudioToolbox/AVFAudio AudioUnits, not `AVAudioPlayer` | AudioUnit init in log; non-zero audio timeline |
+| R-04 | Renderer discovery (`VLCRendererDiscovererManager`) requires `NWPathMonitor` to report `.wifi`/`.wiredEthernet` | renderer list state + discoverer logs |
+| R-05 | `NSLocalNetworkUsageDescription` triggers the local-network prompt before discovery works | UI driver handles the alert; capture |
+| R-06 | 27 GB runtime + 1 GB VLCKit on the runner (observed: 90 GB free on `/`, `/mnt` **not** writable) | keep runtime on the workflow's chosen data dir; record `df` |
 
-Delivered test assets for these rows: `scripts/make-media-fixtures.sh` (real run produced
-6 s H.264 522 KB, HEVC 383 KB, VP9 370 KB, multi-track MKV 512 KB, FLAC/MP3/WAV, SRTs — all
-checksummed and ≤ 2 MB) and `scripts/uitest-vlc-ios.py` (UITA + `x86sim` driver covering
-launch, local-file playback, position advance, pause/resume, track panel, subtitles, stream
-server, lifecycle probe; action names are discovered from `capabilities` rather than assumed).
+Media fixtures for F-01…F-14 are generated and checksum-verified in CI
+(`evidence/fixtures`: H.264 522 KB, HEVC 383 KB, VP9 370 KB, multi-track MKV 512 KB, FLAC/MP3/WAV, SRTs).
 
 ---
 
-## 7. Issue filing — none
+## 8. Feature inventory status
 
-All six `BASELINE.md` criteria were applied and none can be satisfied:
-
-1. **Reliably reproduced** — nothing failed that belongs to the platform; no build was attempted to completion.
-2. **Relevant logs** — the only logs are "SDK secrets missing" (a campaign configuration state, not a platform bug) and static analysis.
-3. **App-side/harness errors ruled out** — n/a.
-4. **Compared with baseline/minimal repro** — n/a.
-5. **Responsible component identified** — none of `xtool`, `x86sim`, `metal2vulkan`, `ui-test-actions` produced a failure.
-6. **Duplicate check** — performed (`gh issue list -R p2pKit/fb3cbgcbnf`), but vacuous without a confirmed defect.
-
-The `xcodebuild`-less build system is a **documented platform limitation** in `BASELINE.md` §4
-("`.xcodeproj`/`.xcworkspace` projects require … OR must be honestly documented as blocked"), not
-a defect to report.
+Complete (see [`PHASE-A-FEATURE-INVENTORY.md`](./PHASE-A-FEATURE-INVENTORY.md)): playback façade
+(`VLCPlaybackService.m`, 2 982 lines), video UI (`VideoPlayerViewController.swift`, 2 258 lines),
+track/subtitle selection and OpenSubtitles fetchers, local-file sharing, network/streaming stack
+(HTTP/HLS/RTSP/MMS/RTMP/UDP/SMB/SFTP/FTP + UPnP/Plex discovery), renderer discovery, Wi-Fi sharing
+HTTP server + WebSocket control, App Intents/WidgetKit/CarPlay/AlarmKit surfaces, and a
+14-row test matrix. None of the 14 runtime checkpoints has been executed.
 
 ---
 
-## 8. Reproduce / continue
+## 9. Reproduce
 
 ```bash
-# Phase A only (no secrets needed; runs in CI on push to agent-09-vlc-ios)
-gh workflow run qualify-09-vlc-ios --ref agent-09-vlc-ios     # after the file is on the default branch
-gh run watch
-
-# local inspection (no builds, no simulator)
-bash apps/09-vlc-ios/scripts/audit-static.sh <clean vlc-ios checkout> evidence/phase-a-audit.json
-python3 apps/09-vlc-ios/scripts/probe-vlckit.py --output evidence/vlckit-artifact-probe.json
-bash apps/09-vlc-ios/scripts/make-media-fixtures.sh evidence/fixtures
+# central runner (credentials stay in the runner, unset before the script runs)
+gh workflow run campaign-14app-runner.yml -R ios-linux/ios-linux-qualification --ref main \
+  -f agent_branch=agent-09-vlc-ios -f app_slug=09-vlc-ios \
+  -f script_relpath=apps/09-vlc-ios/run-qualification.sh \
+  -f phase=all -f mode=1x -f provision_x86sim=true -f fetch_ios_runtime=true
 ```
 
-**To move past BLOCKED:**
-
-1. Add the two repository secrets (`QUALIFICATION_COMPONENT_AGE_IDENTITY`, `IOS_LINUX_GHCR_TOKEN`) — the `build` job then runs, provisions pinned `xtool` + the slim Apple SDK, and records xcodebuild/Pod/`xtool` attempts as evidence.
-2. Provide a supported build entry point for CocoaPods/Xcode-project apps (real `project.pbxproj` + CocoaPods support in `xtool`, or an upstream `Package.swift`). Without it, expectation is a documented structural block rather than a `.app`.
-3. On the first `.app`, the `runtime` job and `scripts/uitest-vlc-ios.py` execute the F-01…F-14 matrix unchanged at 1x, then 2x for R-02/R-06 measurements.
+`apps/09-vlc-ios/run-qualification.sh` performs, in order: toolchain verification; pinned
+checkout; `xtool dev build` on the app; CocoaPods install; SwiftPM resolve of VLCKit; probes
+A–E; and the Swift Build workspace build with the `VLC-iOS-no-watch` scheme, followed by device
+install/launch/capture when a `.app` exists.
 
 ---
 
-## Appendix A — evidence files
+## 10. Next steps (in dependency order)
 
-| File | Content |
+1. **ios-linux/xtool#26** — add `-resource-dir` to `compileObjCSource`; this unblocks every
+   ObjC-containing v2 build (one line, verified by experiment).
+2. **ios-linux/xtool#34** — ship `genstrings`; this unblocks VLC's localization phase and any
+   legacy ObjC app that regenerates strings during the build.
+3. **Upstream app fix** — case-correct `Buildsystem/tools` (or the script-phase path) so the
+   phase can run on case-sensitive filesystems at all.
+4. **ios-linux/xtool#16** — workspace/pbxproj entry point (or continue via `x86sim tool
+   xcodebuild`, which already compiles 543 units); with #34 fixed the `.app` should link, after
+   which Phases C–E (install, launch, playback matrix, 1x/2x) run unchanged through the
+   existing device steps in the script.
+5. Re-run with `fetch_ios_runtime=true` to execute F-01…F-14 and R-01…R-06.
+
+---
+
+## Appendix — artifacts
+
+| Path | Content |
 |---|---|
 | `evidence/phase-a-audit.json` | pinned SHA, structural checks, counts, targets, dependency pins |
-| `evidence/vlckit-4.0.0-a27-probe.json`, `evidence/vlckit-artifact-probe.json` | VLCKit artifact size, slices, fat header, `LC_BUILD_VERSION`, dylib list |
-| `evidence/fixtures/` (CI artifact) | generated media + `SHA256SUMS` + `fixture-report.txt` |
-| `evidence/uitest-self-check.json` | driver contract check (11 accessibility ids, fixtures present) |
-| `checkpoint.json` | machine-readable phase state, risks, verdicts |
-| CI run `47725774628` | `preflight` + `phase-a` logs and the `vlc-ios-phase-a` artifact |
-
-## Appendix B — pinned inputs used for every claim
-
-* Application: `videolan/vlc-ios` @ `7d44018ecc91962a4a46e0cdc0703bfe518b7ce5`
-* VLCKit: `4.0.0-a27` / `b6c74182c7b73b497b0072ac6730a290508881ec`, artifact
-  `VLCKit-4.0-20261203-1741.zip` (`sha256 0b64fb30…`), probed read-only
-* `xtool` schema: `ios-linux/xtool@4af76c88` `Sources/PackLib/PackSchema.swift`,
-  `Planner.swift`, `XcodePacker.swift`, `OriginalHostCompiler.swift`
-* `x86sim` CI contract: `ios-linux/x86sim@0b82626e6` `docs/CI.md`, `docs/USAGE.md`
-* `ui-test-actions@eb4aa111…`: `docs/clients.md` verb surface, `examples/ios.yml`
+| `evidence/vlckit-4.0.0-a27-probe.json` | VLCKit artifact: 946 104 876 B, 3.04 GB uncompressed, slices, minos 15.0, 24 linked dylibs |
+| `evidence/fixtures/` (CI) | generated media + `SHA256SUMS` + `fixture-report.txt` |
+| CI artifact `campaign-09-vlc-ios-evidence` | per-run logs, `meta/*.json` (wall/cpu/RSS per step), probe manifests, `phase-b-empirical.json` |
+| `issues/` | published issue bodies (#21, #34), comments (#16, #20, #26), and this analysis |

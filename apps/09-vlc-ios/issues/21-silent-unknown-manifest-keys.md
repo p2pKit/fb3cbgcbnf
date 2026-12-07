@@ -98,3 +98,4 @@ a miscompilation hazard.
 #16 workspace/xcodeproj builds, #17 KMP Swift Export, #18 extension debug dylib aliasing,
 #19 AppIntents phrases, #20 ObjC pass header search. None covers manifest key validation; this
 does not duplicate #20, which is about flags on a supported construct.
+
