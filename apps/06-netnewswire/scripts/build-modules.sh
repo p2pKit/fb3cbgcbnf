@@ -283,8 +283,15 @@ done < <(find "$probe_app" "$probe/out" "$probe/.build" -maxdepth 6 -type d -nam
 	printf 'resources=%s\n' "$(find "$res" -maxdepth 1 -printf '%f\n' | sort | tr '\n' ' ')"
 	printf 'modules=%s\n' "$(find "$stage/modules" -maxdepth 1 -printf '%f\n' | sort | tr '\n' ' ')"
 	for name in RSCore Account RSParser; do
-		llvm-nm -gU "$stage/frameworks/$name.framework/$name" > "$stage/logs/$name-symbols.txt" 2>&1 || true
-		llvm-otool -L "$stage/frameworks/$name.framework/$name" > "$stage/logs/$name-dylibs.txt" 2>&1 || true
+		bin="$stage/frameworks/$name.framework/$name"
+		{
+			printf 'staged_size=%s\n' "$(stat -c %s "$bin" 2>/dev/null || echo missing)"
+			command -v llvm-nm-20 || true
+			command -v llvm-objdump-20 || true
+			llvm-nm-20 --defined-only --extern-only "$bin" 2>&1 | head -n 40 || true
+			llvm-objdump-20 --macho --syms "$bin" 2>&1 | head -n 40 || true
+		} > "$stage/logs/$name-symbols.txt"
+		llvm-otool -L "$bin" > "$stage/logs/$name-dylibs.txt" 2>&1 || true
 	done
 	printf 'probe_app=%s\n' "$probe_app"
 } > "$stage/logs/stage.txt"
