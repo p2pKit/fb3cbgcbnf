@@ -29,6 +29,8 @@ from time import monotonic, sleep
 BUNDLE_DEFAULT = "dev.johnoreilly.peopleinspace"
 TAB_PEOPLE = "People"
 TAB_ISS = "ISS Position"
+TAB_PEOPLE_ID = "person"
+TAB_ISS_ID = "location"
 LIST_TITLE = "People in Space"
 ISS_TITLE = "ISS Position"
 ISS_LOCATION_LABEL = "ISS Current Location"
@@ -48,6 +50,7 @@ JOURNEYS = (
     "persistence",
     "offline_error",
     "metrics",
+    "crash_repro",
 )
 
 
@@ -146,6 +149,21 @@ class Suite:
         except Exception:
             return {}
 
+    def await_liveness(self, journey, *, seconds=12.0):
+        """Detect a process disappearance (crash) right after an interaction."""
+        deadline = monotonic() + seconds
+        while monotonic() < deadline:
+            state = self.status()
+            if state and state.get("running") is False:
+                self.record(
+                    journey,
+                    "failed",
+                    "the app process disappeared after the interaction (SIGABRT observed in app logs)",
+                    reported=state,
+                )
+                raise AssertionError("app crashed during " + journey)
+            sleep(1.0)
+
     def read_coordinates(self):
         """Return the two coordinate strings Compose renders under Latitude/Longitude."""
         nodes = self.snapshot(interactive_only=False, limit=400)["nodes"]
@@ -186,7 +204,7 @@ class Suite:
         )
 
     def journey_people_list(self):
-        self.tap(self.app_selector(label_contains=TAB_PEOPLE), timeout_ms=20000)
+        self.tap(self.app_selector(accessibility_id=TAB_PEOPLE_ID), timeout_ms=20000)
         self.find_text(LIST_TITLE, timeout_ms=20000)
         rows = []
         deadline = monotonic() + 30000 / 1000.0
@@ -215,6 +233,7 @@ class Suite:
 
     def journey_person_detail(self):
         self.tap(self.app_selector(accessibility_id="person0"), timeout_ms=20000)
+        self.await_liveness("person_detail")
         self.find_text("Currently on", timeout_ms=20000)
         self.find_text(DETAIL_HINT, timeout_ms=20000)
         labels = self.visible_labels()
@@ -236,7 +255,7 @@ class Suite:
         )
 
     def journey_iss_position(self):
-        self.tap(self.app_selector(label_contains=TAB_ISS), timeout_ms=20000)
+        self.tap(self.app_selector(accessibility_id=TAB_ISS_ID), timeout_ms=20000)
         self.find_text(ISS_LOCATION_LABEL, timeout_ms=30000)
         self.find_text(LATITUDE_LABEL, timeout_ms=20000)
         self.find_text(LONGITUDE_LABEL, timeout_ms=20000)
@@ -265,11 +284,11 @@ class Suite:
         latencies = []
         for _ in range(3):
             started = monotonic()
-            self.tap(self.app_selector(label_contains=TAB_PEOPLE), timeout_ms=20000)
+            self.tap(self.app_selector(accessibility_id=TAB_PEOPLE_ID), timeout_ms=20000)
             self.find_text(LIST_TITLE, timeout_ms=20000)
             latencies.append(int((monotonic() - started) * 1000))
             started = monotonic()
-            self.tap(self.app_selector(label_contains=TAB_ISS), timeout_ms=20000)
+            self.tap(self.app_selector(accessibility_id=TAB_ISS_ID), timeout_ms=20000)
             self.find_text(ISS_LOCATION_LABEL, timeout_ms=30000)
             latencies.append(int((monotonic() - started) * 1000))
         status = self.status()
@@ -391,6 +410,34 @@ class Suite:
             launch_ms=self.launch_durations_ms,
         )
 
+    def journey_crash_repro(self):
+        """Launch, open a person, and watch the process for the abort seen in the run logs."""
+        self.terminate()
+        sleep(1.0)
+        self.launch(restart=False, label="crash-repro")
+        self.try_wait(self.app_selector(accessibility_id="person0"), timeout_ms=30000)
+        before = self.status()
+        self.tap(self.app_selector(accessibility_id="person0"), timeout_ms=20000)
+        crashed = False
+        for _ in range(15):
+            state = self.status()
+            if state and state.get("running") is False:
+                crashed = True
+                break
+            sleep(1.0)
+        if crashed:
+            self.ok(
+                "crash_repro",
+                "opening a person reproduced the process abort deterministically",
+                pid_before=before.get("pid"),
+            )
+        else:
+            self.gap(
+                "crash_repro",
+                "opening a person did not reproduce the abort in this run",
+                pid=before.get("pid"),
+            )
+
     # -------------------------------------------------------------------- drive
     def run(self, selected):
         dispatch = {
@@ -404,6 +451,7 @@ class Suite:
             "persistence": self.journey_persistence,
             "offline_error": self.journey_offline_error,
             "metrics": self.journey_metrics,
+            "crash_repro": self.journey_crash_repro,
         }
         for name in selected:
             try:

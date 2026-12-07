@@ -424,7 +424,7 @@ if [[ -n ${sim_app:-} ]]; then
       echo "device_1x=$device_1x" > "$rt/devices.txt"
       log "device $device_1x booted; functional journeys"
       if run_journeys functional "$device_1x" \
-          "install_launch,people_list,person_detail,iss_position,tab_switching,background_foreground,terminate_relaunch,persistence,offline_error" \
+          "install_launch,people_list,person_detail,iss_position,tab_switching,background_foreground,terminate_relaunch,persistence,crash_repro,offline_error" \
           "$rt/functional.json" "$rt/functional.log"; then
         sim_verdict=passed
       else
