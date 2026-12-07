@@ -32,7 +32,8 @@ iOS Simulator `24B8117`, free `ubuntu-24.04` runners only, zero local builds, ze
 | 47736464422 | past the case bug | `genstrings` absent (platform) → filed **#34** |
 | **47742725195** | **563 build commands, 473 `CompileC`, 10 `CompileXIB`; `genstrings` phase passes** | `ibtool`: `error: the color space displayP3 isn't one SweetPad's ibtool compiles yet` |
 | 47745380503 → 47751364297 | **device booted, probe `.app` installed and launched (pid 3104, 2 039 MB RSS, 22 s)** | probe aborted with `SIGABRT` (console not yet captured); `x86sim start`/snapshot flow now correct |
-| 47753843165, 47754386806 | *no script execution* | **provisioner regression** after the `xtool a2809ec34` / `x86sim afeb2c074` baseline bump: dies right after `xtool-x86_64.AppImage: OK` (§9) |
+| 47753843165, 47754386806 | *no script execution* | provisioner regression during the `xtool a2809ec34` rollout: died right after `xtool-x86_64.AppImage: OK` (since fixed by the runner pin `2aa80ec`) |
+| **47759903293 / 47764001367** (pin `xtool d3a10c399`, `2aa80ec`) | **probe `.app` installed (rc=0) and launched (pid 3667); `#38` verified fixed** | probe aborts early with `SIGABRT` (§5); job exits 1 only in the runner's cleanup (`rm: cannot remove …/x86sim/cache/a64prefix-vlc09`, root-owned JIT cache) |
 
 Measured steps (latest run, `meta/*.json` in the artifact): pod install rc=0 / 30 s / 170 MB RSS;
 VLCKit resolve rc=0 / 85 s / 1.9 GB RSS; Swift Build workspace build rc=65 at the XIB stage;
@@ -44,7 +45,8 @@ Swift-only control app rc=0; SwiftPM+VLCKit app rc=0 (100 MB, `Frameworks/VLCKit
 
 | Issue | State | Detail |
 |---|---|---|
-| [ios-linux/xtool#38](https://github.com/ios-linux/xtool/issues/38) | **filed** | SwiftPM path copies `$(…)` in the host `Info.plist` literally, overriding `CFBundleExecutable`; the resulting `.app` is refused by `x86sim install` (`its executable "$(EXECUTABLE_NAME)" … is missing or not a Mach-O`). Repro kept in `probe-infoplist/`. |
+| [ios-linux/xtool#38](https://github.com/ios-linux/xtool/issues/38#issuecomment-7474454975) | **fixed, verified** | On pin `xtool d3a10c399` the macro probe's built plist reads `CFBundleExecutable = 'VLCKitMacroProbe'`, `CFBundleIdentifier = 'com.example.macroprobe'`, versions `1.0.0`/`1`; `unexpanded references: []`; install succeeds. (Originally: `its executable "$(EXECUTABLE_NAME)" … is missing or not a Mach-O`.) |
+| ~~filed~~ | | | SwiftPM path copies `$(…)` in the host `Info.plist` literally, overriding `CFBundleExecutable`; the resulting `.app` is refused by `x86sim install` (`its executable "$(EXECUTABLE_NAME)" … is missing or not a Mach-O`). Repro kept in `probe-infoplist/`. |
 | [ios-linux/xtool#34](https://github.com/ios-linux/xtool/issues/34#issuecomment-7471186383) | **fixed, verified** | `command -v genstrings` → `/home/runner/work/_temp/baseline-tools/bin/genstrings`; the `Generate Localized Strings` phase passes; only the informational "runs every build" note remains. |
 | [ios-linux/xtool#30](https://github.com/ios-linux/xtool/issues/30#issuecomment-7471186884) | **open — current blocker** | `displayP3` color space unsupported by SweetPad `ibtool`. Affects 6 IB files: `VLCFirstStepsBaseViewController.xib` (fails first), `VLCDonationNagScreenViewController.xib`, `VLCEmptyLibraryView.xib`, `MovieCollectionViewCell.xib`, both launch storyboards. Comment includes the exact `ibtool` invocation, the XIB attribute, scope and acceptance criteria. |
 | [ios-linux/xtool#26](https://github.com/ios-linux/xtool/issues/26#issuecomment-7470684529) | open (xtool v2 path) | ObjC pass lacks `-resource-dir`; root cause proven by a one-variable experiment (injecting the Darwin Clang resource dir makes the module errors vanish). Does **not** affect the Swift Build `xcodebuild` path used here. |
@@ -74,7 +76,34 @@ linkable `.app`.
 
 ---
 
-## 5. Runtime stage — implemented, awaiting an `.app`
+## 5. Runtime stage — executed with a VLCKit-linked probe
+
+The device stage works end to end: `x86sim device create/start` (named `vlc09`, iPhone 17 Pro,
+402×874 pt), springboard reached, `.app` installed (`rc=0`), launched (`pid 3667`), app-state,
+os_log and crash records collected, screenshots taken, device shut down and deleted.
+
+**Runtime observation (probe, not an app verdict).** The probe that links and embeds VLCKit
+4.0.0-a27 starts and then aborts after a few seconds, reproducibly across three runs
+(pids 3104, 3511, 3667):
+
+```
+app-state: com.example.vlckitspmprobe (VLCKit Probe): installed, not running
+           last exit: SIGABRT
+SIGABRT (code -6) … abort → libarm64jit.so → guest pthread thunk
+os_log:    "Using ~iphone resources"
+           "main bundle CFBundle … VLCKitProbeLib.app> (executable, loaded) getting handle …"
+           (no application log line follows)
+```
+
+os_log ends at the main-bundle handle, before `didFinishLaunching`; the process had reached
+~2 GB RSS while loading. This is consistent with an early failure while bringing up the 100 MB
+dynamic VLCKit framework (its dependencies include VideoToolbox, AudioToolbox, OpenGLES,
+Metal), but the current evidence does not attribute it. Next step would be a loader/dyld-level
+trace (`x86sim log stream`, `DYLD_PRINT_LIBRARIES`) on the same probe.
+
+### Awaiting the real application
+
+
 
 `run-qualification.sh` stage 13 now uses the new `x86sim` CLI end to end:
 
@@ -125,7 +154,19 @@ Wi-Fi sharing server, App Intents/WidgetKit/CarPlay/AlarmKit. Matrix F-01…F-14
 
 ---
 
-## 7. Runner regression (blocked runs after 05:08 UTC)
+## 7. Runner cleanup regression (after a successful script)
+
+On the current pin the script completes (`=== 11. verdict ===`, evidence written) but the
+workflow exits 1 in its cleanup:
+
+```
+rm: cannot remove '/home/runner/work/_temp/campaign-private/x86sim/cache/a64prefix-vlc09/…'
+```
+
+The device's JIT cache contains files the runner user cannot delete. The script now shuts the
+device down **and** deletes it (`x86sim device delete vlc09 --stop`) before exiting, as a
+mitigation; the runner side may still need `sudo` in its wipe step.
+
 
 The baseline bump to `xtool a2809ec34` / `x86sim afeb2c074`
 (images `…xtool-ci@sha256:03658d6c…`, `…x86sim-ci@sha256:6701bb36…`) made

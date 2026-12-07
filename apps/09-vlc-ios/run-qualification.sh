@@ -851,6 +851,9 @@ else
   timeout 60 "${X[@]}" --phone "$DEV" shutdown 2>&1 | tail -2 \
     || timeout 60 "${X[@]}" stop "$DEV" 2>&1 | tail -2 || true
   sleep 3
+  # Delete the device (its JIT cache under the runner's private dir can hold files the
+  # runner user cannot remove later, which fails the workflow's cleanup step).
+  timeout 120 "${X[@]}" device delete "$DEV" --stop 2>&1 | tail -3 || true
 fi
 
 # =============================================================================

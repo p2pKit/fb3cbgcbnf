@@ -117,12 +117,22 @@
     "genstrings": "present at /home/runner/work/_temp/baseline-tools/bin/genstrings (fix verified)",
     "probe_runtime": {
       "install_rc": 0,
-      "launch_rc": 0,
-      "pid": 3104,
-      "rss_mb": 2039,
-      "alive_s": 22,
-      "outcome": "SIGABRT (translator backtrace); console capture pending",
-      "note": "probe app links/embeds VLCKit 4.0.0-a27; not an app verdict"
+      "launch_pid": 3667,
+      "outcome": "SIGABRT before didFinishLaunching",
+      "oslog_tail": "main bundle ... (executable, loaded) getting handle",
+      "reproduced_runs": [
+        47751364297,
+        47759903293,
+        47764001367
+      ],
+      "note": "probe app embedding VLCKit 4.0.0-a27; not an application verdict"
+    },
+    "infoplist_expansion_38": {
+      "build_rc": 0,
+      "CFBundleExecutable": "VLCKitMacroProbe",
+      "CFBundleIdentifier": "com.example.macroprobe",
+      "unexpanded_references": [],
+      "verdict": "fixed and verified on xtool d3a10c399"
     }
   },
   "positive_capabilities": [
@@ -154,7 +164,8 @@
       20,
       26,
       30,
-      34
+      34,
+      38
     ]
   },
   "unfiled_source_verified_gaps": [
@@ -183,13 +194,7 @@
   },
   "runtime_risks_note": "device stage implemented (create/start/wait home/install/launch/snapshot/tap/screenshot/recordVideo); not executed because no .app",
   "runner_blocker": {
-    "since": "2026-12-07T05:08Z",
-    "baseline": "xtool a2809ec34 / x86sim afeb2c074",
-    "symptom": "provisioning exits 1 immediately after 'xtool-x86_64.AppImage: OK' (AppImage offset/unsquashfs step)",
-    "runs": [
-      47753843165,
-      47754386806
-    ],
-    "last_good_run": 47751364297
+    "resolved": "provisioner AppImage unpack regression fixed by runner pin 2aa80ec",
+    "open": "cleanup step cannot remove root-owned x86sim JIT cache under campaign-private"
   }
 }
