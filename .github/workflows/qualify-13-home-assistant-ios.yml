@@ -43,8 +43,6 @@ env:
   UITA_REV: eb4aa1116513de6228b23a599782a7a2c2e16f41
   XCODE_REF: ${{ vars.QUALIFICATION_COMPONENT_REGISTRY_REF }}
   IOS_RUNTIME: 24B8117
-  X86SIM_DATA: ${{ runner.temp }}/x86sim-data
-  X86SIM_CACHE: ${{ runner.temp }}/x86sim-cache
 
 jobs:
   # ---------------------------------------------------------------------------
@@ -469,6 +467,8 @@ jobs:
           x86sim tool --wrappers "$RUNNER_TEMP/xcodebin"
           echo "$RUNNER_TEMP/xcodebin" >> "$GITHUB_PATH"
           export X86SIM_CI_DIR="${X86SIM_CI_DIR:-$RUNNER_TEMP/simulator}"
+          export X86SIM_DATA="$RUNNER_TEMP/x86sim-data" X86SIM_CACHE="$RUNNER_TEMP/x86sim-cache"
+          mkdir -p "$X86SIM_DATA" "$X86SIM_CACHE"
           bash .deps/x86sim/ci/x86sim-ci.sh prepare
 
       - name: Boot one simulator
@@ -593,6 +593,8 @@ jobs:
         run: |
           set -euo pipefail
           export X86SIM_CI_DIR="${X86SIM_CI_DIR:-$RUNNER_TEMP/simulator}"
+          export X86SIM_DATA="$RUNNER_TEMP/x86sim-data" X86SIM_CACHE="$RUNNER_TEMP/x86sim-cache"
+          mkdir -p "$X86SIM_DATA" "$X86SIM_CACHE"
           bash .deps/x86sim/ci/x86sim-ci.sh prepare
           bash .deps/x86sim/ci/x86sim-ci.sh boot 1
           device=$(grep -m1 '^device=' "$GITHUB_OUTPUT" | cut -d= -f2-)
