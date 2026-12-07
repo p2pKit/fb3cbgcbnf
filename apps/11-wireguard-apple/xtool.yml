@@ -103,6 +103,21 @@ host:
     - Sources/WireGuardApp/zh-Hans.lproj/Localizable.strings
     - Sources/WireGuardApp/zh-Hant.lproj/Localizable.strings
 
+  # Newer pinned xtool passes these to the C/ObjC pass directly (9ce1fa468 added
+  # headerSearchPaths/extraObjCFlags; the earlier pin had neither and needed a PATH-level clang shim).
+  # -fno-implicit-module-maps keeps `#include "x25519.h"` textual: the adjacent module.modulemap
+  # would otherwise make clang build the app's non-self-contained umbrella module (see
+  # scripts/prepare-bridging-header.sh for the measured failure).
+  headerSearchPaths:
+    - Sources/WireGuardApp/ZipArchive/3rdparty/minizip
+    - Sources/Shared/Logging
+    - Sources/WireGuardKitC
+    - Sources/WireGuardKitGo
+    - Sources/WireGuardApp/UI/macOS/View
+    - build/go
+  extraObjCFlags:
+    - -fno-implicit-module-maps
+
   linkedFrameworks:
     - UIKit
     - NetworkExtension

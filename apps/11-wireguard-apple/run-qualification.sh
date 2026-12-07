@@ -174,41 +174,13 @@ PY
 run_step "go: toolchain" "$LOGS/go.log" need_go
 
 # ------------------------------------------------------------------------------------------
-# 3. clang shim: give xtool's C/ObjC compile the SDK's clang resource directory
+# 3. (removed) PATH-level clang shim
 # ------------------------------------------------------------------------------------------
-# xtool compiles the app's C sources with `clang` resolved from PATH and passes only
-# `-target/-isysroot/-fmodules` (PackLib/OriginalHostCompiler.compileObjCSource). Apple's SDK
-# module maps refuse to build when the *host* clang builtin headers are on the search path:
-#     DarwinFoundation1.modulemap:306:8: error: module '_c_standard_library_obsolete' requires
-#     feature 'found_incompatible_headers__check_search_paths'
-# The Swift side is unaffected because xtool passes the SDK's clang resource dir to the importer
-# and the linker. This shim provides the same resource dir to the C compiler through PATH.
-STEP=clang-shim
-make_clang_shim() {
-  local bundle="${SWIFT_SDK_BUNDLE:-}"
-  [[ -n "$bundle" && -d "$bundle" ]] || { info "SWIFT_SDK_BUNDLE unset; keeping host clang"; return 0; }
-  local res="" d
-  for d in "$bundle/usr/lib/swift/clang" "$bundle"/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/*; do
-    if [[ -f "$d/lib/darwin/libclang_rt.iossim.a" ]]; then res="$d"; break; fi
-  done
-  if [[ -z "$res" ]]; then record SKIP "clang shim: SDK clang resource dir" "not found under $bundle"; return 0; fi
-  local real; real=$(command -v clang-20 || command -v clang)
-  mkdir -p "$WORK_DIR/shim"
-  {
-    echo '#!/usr/bin/env bash'
-    # -resource-dir: Apple SDK module maps reject the host clang's builtin headers.
-    # -fno-implicit-module-maps: Sources/WireGuardKitC/module.modulemap would otherwise turn every
-    #   `#include "x25519.h"`/`"key.h"` inside that directory into an implicit module build of the
-    #   module's umbrella header, which is not self-contained (see prepare-bridging-header.sh).
-    #   The Swift importer is unaffected: it runs in-process and never goes through this wrapper.
-    echo "exec $real -resource-dir $res -fno-implicit-module-maps \"\$@\""
-  } > "$WORK_DIR/shim/clang"
-  chmod 755 "$WORK_DIR/shim/clang"
-  export PATH="$WORK_DIR/shim:$PATH"
-  echo "clang -> $real -resource-dir $res -fno-implicit-module-maps" > "$EVID/clang-shim.txt"
-  record PASS "clang shim: SDK clang resource dir" "$res"
-}
-make_clang_shim
+# The first pinned xtool (4af76c88) compiled C/ObjC with a bare `clang` from PATH and no
+# `-resource-dir`, which made Apple's SDK module maps refuse the host's builtin headers. The
+# campaign runner's rebuilt pin (xtool 9ce1fa468) passes `-resource-dir` and also resolves clang by
+# absolute path, so the shim is obsolete; the equivalent settings now live in xtool.yml
+# (`headerSearchPaths`, `extraObjCFlags`) where they are visible to review.
 
 # ------------------------------------------------------------------------------------------
 # 4. Application checkout (pinned, pristine) + harness manifest
