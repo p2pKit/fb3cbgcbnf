@@ -282,6 +282,8 @@ build_phase() {
     if [[ -n "$app" ]]; then
       record PASS "build: Release .app produced" "$(du -sh "$app" | cut -f1)"
       cp -a "$app" "$BUILD/WireGuard-release.app"
+      local sdsym; sdsym=$(find "$APP_TREE/xtool" -maxdepth 1 -name '*.dSYM' -type d | head -n1)
+      [[ -n "$sdsym" ]] && cp -a "$sdsym" "$BUILD/WireGuard-sim-release.app.dSYM" || true
       # The *app* target carries no Go symbols at this commit (the adapter + libwg-go.a belong to
       # WireGuardNetworkExtensioniOS), so the generated header is validated where it is observable:
       # the value compiled into SettingsTableViewController and shown in the Settings screen. The
@@ -513,6 +515,23 @@ runtime_phase() {
     record FINDING "runtime: launch console reports a trap" \
       "$(grep -m1 -iE "fatal error|precondition|unexpectedly found nil|Swift runtime failure|UIApplicationSceneManifest" "$RT/console-launch.txt" | cut -c1-180)"
   fi
+  if grep -qiE "SIGTRAP|guest exception" "$RT/console-launch.txt" 2>/dev/null; then
+    STEP=crash
+    say "LLDB: backtrace of the launch trap"
+    local lldb_args=(debug --launch --batch -o continue -o "thread backtrace all" -o "register read pc")
+    if [[ -d "$BUILD/WireGuard-sim-release.app.dSYM" ]]; then
+      lldb_args+=(--symbols "$BUILD/WireGuard-sim-release.app.dSYM")
+    fi
+    timeout 300 "$X86SIM_BIN" --phone "$device" "${lldb_args[@]}" "$BUNDLE_ID" \
+      > "$RT/lldb-trap.txt" 2>&1 || true
+    if grep -qE "frame #[0-9]+:" "$RT/lldb-trap.txt" 2>/dev/null; then
+      record FAIL "runtime: launch trap (LLDB backtrace captured)" \
+        "$(grep -m1 -E "frame #0:" "$RT/lldb-trap.txt" | cut -c1-150) -> runtime/lldb-trap.txt"
+    else
+      record FINDING "runtime: launch trap (no LLDB backtrace)" "see runtime/lldb-trap.txt"
+    fi
+  fi
+
   "$X86SIM_BIN" --phone "$device" launch "$BUNDLE_ID" > "$LOGS/launch.log" 2>&1
   if [[ $? -eq 0 ]]; then record PASS "runtime: launch" "$BUNDLE_ID"; else record FAIL "runtime: launch" "see logs/launch.log"; fi
   sleep 5
