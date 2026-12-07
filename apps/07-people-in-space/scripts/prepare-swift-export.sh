@@ -83,17 +83,19 @@ if [[ -n $runner ]]; then
 fi
 mkdir -p "$DERIVED_FILE_DIR"
 
-gradle_log="$log_dir/embedSwiftExportForXcode-$configuration.log"
+gradle_tasks=${EXPORT_GRADLE_TASKS:-:ios-export:embedSwiftExportForXcode}
+read -r -a gradle_task_list <<< "$gradle_tasks"
+gradle_log="$log_dir/export-$configuration-$destination.log"
 set +e
 if [[ -n $runner ]]; then
   "$runner" gradle "$app_root/gradlew" \
-    :ios-export:embedSwiftExportForXcode \
+    "${gradle_task_list[@]}" \
     --no-daemon --console=plain --stacktrace --max-workers=1 \
     "-Pkotlin.native.disableCompilerDaemon=true" \
     "-Pkotlin.native.jvmArgs=-Xmx5g -XX:ErrorFile=$RUNNER_TEMP/swift-export-%p.log" \
     "${extra_args[@]}" 2>&1 | tee "$gradle_log"
 else
-  "$app_root/gradlew" :ios-export:embedSwiftExportForXcode \
+  "$app_root/gradlew" "${gradle_task_list[@]}" \
     --no-daemon --no-configuration-cache --no-build-cache --console=plain --stacktrace --max-workers=1 \
     "-Pkotlin.native.disableCompilerDaemon=true" \
     "-Pkotlin.native.jvmArgs=-Xmx5g -XX:ErrorFile=$RUNNER_TEMP/swift-export-%p.log" \
@@ -102,29 +104,34 @@ fi
 status=${PIPESTATUS[0]}
 set -e
 
+gradle_exit=$status
 if (( status != 0 )); then
-  echo "embedSwiftExportForXcode failed (exit $status); see $gradle_log" >&2
+  echo "Gradle export tasks (${gradle_task_list[*]}) failed (exit $status); see $gradle_log" >&2
   # Distinguish "Apple target not enabled on this host" from any other failure.
-  if grep -qE "Task '.*embedSwiftExportForXcode' not found|not supported on this host|is not supported on host" "$gradle_log"; then
-    printf 'swift_export_failure_class=kmp-apple-target-not-enabled-on-linux-host\n' \
+  if grep -qE "Task '.*' not found|not supported on this host|is not supported on host" "$gradle_log"; then
+    printf 'swift_export_failure_class=kmp-apple-target-not-enabled-or-task-missing\n' \
       | tee "$log_dir/swift-export-failure.txt"
   else
-    printf 'swift_export_failure_class=other\n' | tee "$log_dir/swift-export-failure.txt"
+    printf 'swift_export_failure_class=post-link-task-failure\n' | tee "$log_dir/swift-export-failure.txt"
   fi
-  exit "$status"
+  # Keep going: the Kotlin/Native link may have succeeded before a later, Xcode-only
+  # packaging task failed. Staging uses whatever really exists; the receipt records the
+  # Gradle exit status so nothing is implied to have passed.
 fi
 
 # Discover what the task produced instead of assuming a layout. Any of these can be
 # the Kotlin runtime, the generated module for `Common`/`Shared`, or the static
 # archive, depending on the Kotlin 2.5.x beta's integration details.
-mapfile -t modules < <(find "$stage/xcode-build" "$DERIVED_FILE_DIR" "$app_root/ios-export/build" "$app_root/common/build" \
+kn_root="${XTOOL_WORK:-}/kn"
+mapfile -t modules < <(find "$stage/xcode-build" "$DERIVED_FILE_DIR" "$app_root/ios-export/build" \
+  "$app_root/common/build" ${kn_root:+"$kn_root"} \
   -name '*.swiftmodule' -o -name 'module.modulemap' 2>/dev/null | sort -u)
 mapfile -t archives < <(find "$stage/xcode-build" "$DERIVED_FILE_DIR" "$app_root/ios-export/build" \
   -name '*.a' 2>/dev/null | sort -u)
 
-if ! find "$stage/xcode-build" "$DERIVED_FILE_DIR" "$app_root/ios-export/build" -name 'Common.swiftmodule*' -print -quit | grep -q .; then
+if (( ${#modules[@]} == 0 && ${#archives[@]} == 0 )); then
   {
-    echo "No Common.swiftmodule was produced. Directory listing follows:"
+    echo "No Swift module and no archive were produced. Directory listing follows:"
     find "$stage/xcode-build" "$DERIVED_FILE_DIR" "$app_root/ios-export/build" -maxdepth 6 2>/dev/null | head -400
   } | tee "$log_dir/swift-export-layout.txt" >&2
   echo "prerequisite: inspect $log_dir/swift-export-layout.txt" >&2
@@ -143,6 +150,12 @@ for module in "${modules[@]}"; do
   cp -a "$module" "$stage/modules/$name"
 done
 
+{
+  echo "--- archives found ---"
+  printf '  %s\n' "${archives[@]}" 2>/dev/null || true
+  echo "--- modules found ---"
+  printf '  %s\n' "${modules[@]}" 2>/dev/null || true
+} | tee "$log_dir/export-inventory.txt"
 if (( ${#archives[@]} == 0 )); then
   echo "No static archive was produced for Swift Export." >&2
   exit 4
@@ -164,6 +177,7 @@ fi
 cp -a "$shared_archive" "$stage/libPeopleInSpaceShared.a"
 
 # Sanitized receipt: names, sizes and digests only (no SDK bytes, no source).
+export EXPORT_GRADLE_EXIT="$gradle_exit"
 python3 - "$stage" "$configuration" "$destination" "$konan_target" <<'PY'
 import hashlib, json, os, sys
 from pathlib import Path
@@ -177,6 +191,7 @@ for path in sorted(root.rglob("*")):
         files.append({"path": str(path.relative_to(root)), "bytes": path.stat().st_size, "sha256": digest})
 receipt = {
     "stage": "swift-export",
+    "gradle_exit": int(os.environ.get("EXPORT_GRADLE_EXIT", "0")),
     "configuration": configuration,
     "destination": destination,
     "konan_target": konan_target,

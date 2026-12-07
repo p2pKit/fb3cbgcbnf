@@ -149,8 +149,8 @@ set -e
 } > "$b/existing-config-probe.txt"
 
 # ------------------------------------------------------- 5. Swift Export + app build
-stage_export() { # <debug|release> <ios-simulator|ios-device> <sdkroot> <konan-target> <log>
-  local configuration=$1 destination=$2 sdk=$3 target=$4 log=$5
+export_once() { # <tasks> <configuration> <destination> <sdkroot> <konan-target> <log>
+  local tasks=$1 configuration=$2 destination=$3 sdk=$4 target=$5 log=$6
   (
     cd "$app"
     SDKROOT="$sdk" XTOOL_KONAN_TARGET="$target" XTOOL_WORK="$xwork" \
@@ -158,10 +158,28 @@ stage_export() { # <debug|release> <ios-simulator|ios-device> <sdkroot> <konan-t
     KOTLIN_VERSION="$KOTLIN_VERSION" XTOOL_INPUT_DIGEST="campaign-07" \
     XTOOL_CASE_INSENSITIVE_SOURCESETS=1 \
     XTOOL_NATIVE_TOOL="$KOTLIN_LINUX_APPLE/scripts/native-tool" \
+    EXPORT_GRADLE_TASKS="$tasks" \
     RUNNER_TEMP="$WORK_DIR/export-$configuration-$destination" \
     bash "$APP_DIR/scripts/prepare-swift-export.sh" "$configuration" "$destination" \
       -Pkotlin.disableSwiftPMImport=true -Pkotlin.apple.xcodeCompatibility.nowarn=true
   ) > "$log" 2>&1
+}
+
+stage_export() { # <debug|release> <ios-simulator|ios-device> <sdkroot> <konan-target> <log>
+  local configuration=$1 destination=$2 sdk=$3 target=$4 log=$5
+  local config_title=$([[ $configuration == debug ]] && echo Debug || echo Release)
+  local gradle_target=$([[ $target == ios_arm64 ]] && echo IosArm64 || echo IosSimulatorArm64)
+  # Link the exported static library directly: `embedSwiftExportForXcode` additionally runs
+  # the Xcode-only SPM copy step, which cannot work without xcodebuild.
+  local link_task=":ios-export:linkSwiftExportBinary${config_title}Static${gradle_target}"
+  if export_once "$link_task" "$configuration" "$destination" "$sdk" "$target" "$log"; then
+    return 0
+  fi
+  # Fall back to the Xcode integration task in case the link task is named differently in
+  # this Kotlin release; the script stages whatever artifacts exist either way.
+  log "link task $link_task failed; retrying with :ios-export:embedSwiftExportForXcode"
+  export_once ":ios-export:embedSwiftExportForXcode" "$configuration" "$destination" \
+    "$sdk" "$target" "${log%.log}-embed.log"
 }
 
 log "stage: Swift Export (Debug, simulator)"
@@ -223,6 +241,7 @@ if [[ ${QUAL_DEVICE_IPA:-1} == 1 ]]; then
       KOTLIN_VERSION="$KOTLIN_VERSION" XTOOL_INPUT_DIGEST="campaign-07" \
       XTOOL_CASE_INSENSITIVE_SOURCESETS=1 \
       XTOOL_NATIVE_TOOL="$KOTLIN_LINUX_APPLE/scripts/native-tool" \
+      EXPORT_GRADLE_TASKS=":ios-export:linkSwiftExportBinaryReleaseStaticIosArm64" \
       RUNNER_TEMP="$WORK_DIR/export-release-device" \
       bash "$APP_DIR/scripts/prepare-swift-export.sh" release ios-device \
         -Pkotlin.disableSwiftPMImport=true -Pkotlin.apple.xcodeCompatibility.nowarn=true &&
