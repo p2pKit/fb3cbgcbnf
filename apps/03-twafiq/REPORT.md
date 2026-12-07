@@ -46,7 +46,8 @@ met without an Apple build and runtime execution.
   App Intents, camera/BLE/NFC/Face ID. The iOS surface is the standard KMP +
   Compose path the pinned toolchain targets.
 - **Inventory:** 14 Gradle modules, 71 Kotlin files (~27.2k lines), 27 test files
-  and 279 `@Test` functions (22 `commonTest`, 5 `jvmTest`).
+  and 279 source `@Test` annotations (22 `commonTest`, 5 `jvmTest`); the
+  JVM/Android-host run executed 290 tests (32 suites).
 
 See [`FEATURE-INVENTORY.md`](./FEATURE-INVENTORY.md) for the sanitized map.
 
@@ -69,7 +70,7 @@ The isolated branch adds only qualification scaffolding; no app file changes:
 
 The isolated branch head used for the final probe is
 `3d0d6f1f61f30d8180d06b83535a4ba1c6af3213`. The build driver refuses to run
-unless every app-owned path is byte-identical to the pinned commit (`git diff --quiet $APP_SOURCE_COMMIT -- . ':(exclude).qualification' ':(exclude).github'`).
+unless every app-owned path is byte-identical to the pinned commit (`git diff --quiet $APP_SOURCE_COMMIT -- . ':(exclude).qualification' ':(exclude).github/workflows/qualify-ios-linux-campaign.yml'`).
 The manifest is copied to `xtool.yml` only inside the disposable checkout.
 
 ## 2a. Partial, secret-free evidence (not an iOS build)
