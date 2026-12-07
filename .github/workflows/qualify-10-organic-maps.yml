@@ -1,0 +1,391 @@
+# Independent, read-only qualification of Organic Maps (iOS) on the pinned
+# Linux Apple toolchain: xtool 4af76c88 + x86sim 0b82626e6 + metal2vulkan e6a538c6b
+# + ui-test-actions eb4aa1116513de6228b23a599782a7a2c2e16f41.
+#
+# Nothing outside apps/10-organic-maps/ is modified and the application repository
+# is only ever read. Secret values are never printed: only presence booleans.
+#
+# Result classes used below:
+#   PASS     - executed and met the expectation
+#   BLOCKED  - a required platform capability/secret is absent (evidence recorded)
+#   SKIPPED  - prerequisite job produced no artifact, so the phase cannot run
+#
+# Exit code 78 (EX_CONFIG) marks an evidence-backed platform BLOCKED result,
+# deliberately distinct from a build/test failure.
+
+name: qualify-10-organic-maps
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['agent-10-organic-maps']
+    paths:
+      - 'apps/10-organic-maps/**'
+      - '.github/workflows/qualify-10-organic-maps.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qualify-10-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  APP_REPO: https://github.com/organicmaps/organicmaps.git
+  APP_SHA: 389c466cf6c90d229cf2256b011a822fe6f36cee
+  XTOOL_REF: ghcr.io/ios-linux/qualification-xtool-ci@sha256:e9eaeab04f49fa45c46b7910070188e0c0c53434b5cf6ceed425fdd1ceef4986
+  X86SIM_REF: ghcr.io/ios-linux/qualification-x86sim-ci@sha256:2cd682e3532d7c21f5faffdb31a145eac6675aa6723c2478936f03e57c27cd0f
+  X86SIM_SHA: 0b82626e615b3f3547b6d52e8d2c9a41e78e8391
+  RUNTIME_BUILD: 24B8117
+  UITA_SHA: eb4aa1116513de6228b23a599782a7a2c2e16f41
+  APP_BUNDLE_ID: app.organicmaps.debug
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Phase A - source, feature and graphics audit. Needs no secrets.
+  # ---------------------------------------------------------------------------
+  static-audit:
+    name: Phase A - source, feature and graphics audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Record runner and baseline identity
+        run: |
+          mkdir -p evidence/phase-a
+          {
+            echo "runner_os=$(lsb_release -ds 2>/dev/null || uname -a)"
+            echo "kernel=$(uname -r)"
+            echo "cpu=$(nproc) vcpu"
+            echo "mem_kib=$(awk '/MemTotal/{print $2}' /proc/meminfo)"
+            echo "app_repo=$APP_REPO"
+            echo "app_sha=$APP_SHA"
+            echo "xtool_ref=$XTOOL_REF"
+            echo "x86sim_ref=$X86SIM_REF"
+            echo "runtime=$RUNTIME_BUILD"
+            echo "event=${GITHUB_EVENT_NAME}"
+          } | tee evidence/phase-a/environment.txt
+
+      - name: Fetch the pinned application tree (sparse, read-only)
+        run: |
+          set -euo pipefail
+          git clone --quiet --filter=blob:none --no-checkout --depth 1 \
+            "$APP_REPO" "$RUNNER_TEMP/organicmaps"
+          cd "$RUNNER_TEMP/organicmaps"
+          git sparse-checkout init --cone
+          git sparse-checkout set iphone libs xcode cmake .github
+          git checkout --quiet "$APP_SHA"
+          test "$(git rev-parse HEAD)" = "$APP_SHA"
+          git rev-parse HEAD | tee "$GITHUB_WORKSPACE/evidence/phase-a/app-revision.txt"
+          git log -1 --format='%H%n%ci%n%s' | tee "$GITHUB_WORKSPACE/evidence/phase-a/app-commit.txt"
+
+      - name: Static feature / graphics / build audit
+        run: |
+          set -euo pipefail
+          python3 apps/10-organic-maps/scripts/extract_build_graph.py \
+            "$RUNNER_TEMP/organicmaps" apps/10-organic-maps/evidence/build-graph.json
+          python3 apps/10-organic-maps/scripts/static_audit.py \
+            "$RUNNER_TEMP/organicmaps" apps/10-organic-maps/evidence
+
+      - name: Publish audit summary
+        run: |
+          {
+            echo "## Phase A - Organic Maps static audit"
+            echo
+            echo '```'
+            cat apps/10-organic-maps/evidence/summary.md
+            echo '```'
+            echo
+            echo "Build graph: \`apps/10-organic-maps/evidence/build-graph.json\`"
+            echo "Build analysis: \`apps/10-organic-maps/BUILD-ANALYSIS.md\`"
+            echo "Graphics audit: \`apps/10-organic-maps/GRAPHICS-AUDIT.md\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Duplicate platform-issue scan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue list -R "${GITHUB_REPOSITORY}" --state all --limit 100 \
+            --json number,title,labels > evidence/phase-a/existing-issues.json
+          python3 - <<'PY'
+          import json, pathlib
+          issues = json.load(open('evidence/phase-a/existing-issues.json'))
+          hits = [i for i in issues if 'organic' in i['title'].lower()]
+          pathlib.Path('evidence/phase-a/duplicate-scan.txt').write_text(
+              f"total_issues={len(issues)}\norganic_maps_matches={len(hits)}\n" +
+              "\n".join(f"#{i['number']} {i['title']}" for i in hits) + "\n")
+          print(pathlib.Path('evidence/phase-a/duplicate-scan.txt').read_text())
+          PY
+
+      - name: Upload Phase A evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: organic-maps-phase-a
+          path: |
+            apps/10-organic-maps/evidence
+            apps/10-organic-maps/*.md
+          if-no-files-found: error
+          retention-days: 30
+
+  # ---------------------------------------------------------------------------
+  # Phase B - build qualification. Gated on the two repository secrets.
+  # ---------------------------------------------------------------------------
+  build-qualification:
+    name: Phase B - build qualification
+    needs: static-audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    outputs:
+      app_built: ${{ steps.classify.outputs.app_built }}
+      app_path: ${{ steps.classify.outputs.app_path }}
+      prereq: ${{ steps.prereq.outputs.state }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check required repository secrets (presence only)
+        id: prereq
+        env:
+          GHCR_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+          AGE_IDENTITY: ${{ secrets.QUALIFICATION_COMPONENT_AGE_IDENTITY }}
+        run: |
+          set -euo pipefail
+          mkdir -p evidence/phase-b
+          ghcr=$([ -n "$GHCR_TOKEN" ] && echo present || echo missing)
+          age=$([ -n "$AGE_IDENTITY" ] && echo present || echo missing)
+          echo "IOS_LINUX_GHCR_TOKEN=$ghcr" | tee evidence/phase-b/secrets.txt
+          echo "QUALIFICATION_COMPONENT_AGE_IDENTITY=$age" | tee -a evidence/phase-b/secrets.txt
+          if [ "$ghcr" = present ] && [ "$age" = present ]; then
+            echo "state=ready" >> "$GITHUB_OUTPUT"
+          else
+            echo "state=missing" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Phase B - BLOCKED (repository secrets not provisioned)"
+              echo
+              echo "| Secret | State |"
+              echo "|---|---|"
+              echo "| \`IOS_LINUX_GHCR_TOKEN\` | $ghcr |"
+              echo "| \`QUALIFICATION_COMPONENT_AGE_IDENTITY\` | $age |"
+              echo
+              echo "Required by \`shared/provision-baseline.sh\` (private GHCR pulls of the pinned"
+              echo "xtool/x86sim/Xcode images) and \`shared/setup/receive-xcode-registry.sh\`"
+              echo "(age decryption of the Xcode 27.2 store). No build step was attempted."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Provision host toolchains
+        if: steps.prereq.outputs.state == 'ready'
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            curl jq unzip squashfs-tools python3
+          arch=$(uname -m); case "$arch" in x86_64) oras_arch=amd64 ;; aarch64) oras_arch=arm64 ;; esac
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/bin/oras.tar.gz" \
+            "https://github.com/oras-project/oras/releases/download/v1.4.0/oras_1.4.0_linux_${oras_arch}.tar.gz"
+          tar -xzf "$RUNNER_TEMP/bin/oras.tar.gz" -C "$RUNNER_TEMP/bin" oras
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          bash shared/setup/x86sim-userns.sh
+          bash shared/setup/darwin-llvm.sh
+          bash shared/setup/swift-linux.sh
+
+      - name: Vendor pinned x86sim CI helper
+        if: steps.prereq.outputs.state == 'ready'
+        run: |
+          set -euo pipefail
+          git clone --quiet --filter=blob:none https://github.com/ios-linux/x86sim.git .deps/x86sim
+          git -C .deps/x86sim checkout --quiet "$X86SIM_SHA"
+          test "$(git -C .deps/x86sim rev-parse HEAD)" = "$X86SIM_SHA"
+
+      - name: Provision pinned xtool / x86sim images
+        if: steps.prereq.outputs.state == 'ready'
+        env:
+          GH_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+        run: |
+          set -euo pipefail
+          bash shared/provision-baseline.sh full 2>&1 | tee evidence/phase-b/provision.txt
+          xtool --help > evidence/phase-b/xtool-help.txt 2>&1 || true
+          xtool dev build --help > evidence/phase-b/xtool-dev-build-help.txt 2>&1 || true
+
+      - name: Receive and install the pinned Xcode 27.2 SDK
+        if: steps.prereq.outputs.state == 'ready'
+        env:
+          GH_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+          PACKAGE_REGISTRY_REF: ${{ vars.QUALIFICATION_COMPONENT_REGISTRY_REF }}
+          PACKAGE_AGE_IDENTITY: ${{ secrets.QUALIFICATION_COMPONENT_AGE_IDENTITY }}
+        run: |
+          set -euo pipefail
+          store="$RUNNER_TEMP/xcode-store"
+          bash shared/setup/receive-xcode-registry.sh "$store" \
+            2>&1 | tee evidence/phase-b/receive-xcode.txt
+          unzip -q "$store/artifact.zip" -d "$RUNNER_TEMP/xcode-unpacked"
+          xcode_app=$(find "$RUNNER_TEMP/xcode-unpacked" -maxdepth 2 -name '*.app' -type d | head -1)
+          echo "xcode_app=$xcode_app" | tee -a evidence/phase-b/receive-xcode.txt
+          xtool sdk install --slim "$xcode_app" 2>&1 | tee evidence/phase-b/sdk-install.txt
+
+      - name: Probe the Metal shader toolchain and project-build intake
+        if: steps.prereq.outputs.state == 'ready'
+        id: probe
+        run: |
+          set -euo pipefail
+          out=evidence/phase-b/toolchain-probe.txt
+          {
+            echo "## Build intake"
+            xtool --help || true
+            echo
+            echo "## Metal compiler probes"
+            command -v metal || echo "metal: not found"
+            command -v metallib || echo "metallib: not found"
+            command -v xcrun || echo "xcrun: not found"
+            (xcrun --find metal || true) 2>&1
+            echo
+            echo "## SDK tree search for a Metal compiler"
+            find "$HOME/.local/share/xtool" "$RUNNER_TEMP/baseline-tools" \
+              -name metal -o -name metallib 2>/dev/null | head -20
+          } | tee "$out"
+          if command -v metal >/dev/null 2>&1 || find "$HOME/.local/share/xtool" -name metallib 2>/dev/null | grep -q .; then
+            echo "metal_compiler=present" >> "$GITHUB_OUTPUT"
+          else
+            echo "metal_compiler=absent" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Classify build result
+        if: steps.prereq.outputs.state == 'ready'
+        id: classify
+        env:
+          METAL: ${{ steps.probe.outputs.metal_compiler }}
+        run: |
+          set -euo pipefail
+          echo "app_built=false" >> "$GITHUB_OUTPUT"
+          echo "app_path=" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Phase B - BLOCKED by platform capability"
+            echo
+            echo "| Requirement | Evidence | State |"
+            echo "|---|---|---|"
+            echo "| Apple Metal shader compiler (\`metal\`/\`metallib\`) | \`evidence/phase-b/toolchain-probe.txt\` | $METAL |"
+            echo "| \`xcodebuild\`-compatible project build (43 projects / 72 targets) | \`evidence/phase-b/xtool-help.txt\` | absent in pinned xtool |"
+            echo
+            echo "Organic Maps emits a \`com.apple.product-type.metal-library\` product"
+            echo "(\`shaders_metal.metallib\`) that the app loads at runtime; the pinned toolchain"
+            echo "has no Metal front end and no Xcode-project build command. No \`.app\`, \`.ipa\`"
+            echo "or \`.dSYM\` was produced (a fabricated stub was explicitly rejected)."
+            echo "See \`apps/10-organic-maps/BUILD-ANALYSIS.md\`."
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit 78
+
+      - name: Upload Phase B evidence
+        if: always() && steps.prereq.outputs.state == 'ready'
+        uses: actions/upload-artifact@v4
+        with:
+          name: organic-maps-phase-b
+          path: evidence/phase-b
+          if-no-files-found: error
+          retention-days: 30
+
+  # ---------------------------------------------------------------------------
+  # Phases C-E - runtime, UI automation and performance. Only meaningful when
+  # Phase B produced an installable simulator app.
+  # ---------------------------------------------------------------------------
+  runtime-qualification:
+    name: Phases C-E - runtime, UITA and performance
+    needs: build-qualification
+    if: needs.build-qualification.outputs.app_built == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      APP_PATH: ${{ needs.build-qualification.outputs.app_path }}
+      BUNDLE_ID: app.organicmaps.debug
+      OM_EVIDENCE: ${{ github.workspace }}/evidence/runtime
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Prepare simulator host
+        env:
+          GH_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$OM_EVIDENCE"
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            curl jq unzip squashfs-tools python3 autoconf automake libtool \
+            libcurl4-openssl-dev libssl-dev libusb-1.0-0-dev liblzma-dev poppler-utils
+          arch=$(uname -m); case "$arch" in x86_64) oras_arch=amd64 ;; aarch64) oras_arch=arm64 ;; esac
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/bin/oras.tar.gz" \
+            "https://github.com/oras-project/oras/releases/download/v1.4.0/oras_1.4.0_linux_${oras_arch}.tar.gz"
+          tar -xzf "$RUNNER_TEMP/bin/oras.tar.gz" -C "$RUNNER_TEMP/bin" oras
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          bash shared/setup/x86sim-userns.sh
+          bash shared/setup/x86sim-libimobiledevice.sh
+          git clone --quiet --filter=blob:none https://github.com/ios-linux/x86sim.git .deps/x86sim
+          git -C .deps/x86sim checkout --quiet "$X86SIM_SHA"
+          bash shared/provision-baseline.sh full 2>&1 | tee "$OM_EVIDENCE/provision.txt"
+
+      - name: Boot 1x and 2x devices, install and first launch
+        run: |
+          set -euo pipefail
+          bash shared/setup/x86sim-fetch-runtime.sh "$OM_EVIDENCE" "$RUNTIME_BUILD"
+          for mode in 1x 2x; do
+            if [ "$mode" = 2x ]; then export X86SIM_CI_FIDELITY=high; else export X86SIM_CI_FIDELITY=fast; fi
+            bash .deps/x86sim/ci/x86sim-ci.sh prepare
+            bash .deps/x86sim/ci/x86sim-ci.sh boot 1
+            x86sim install "$APP_PATH" | tee "$OM_EVIDENCE/install-$mode.txt"
+            x86sim location set 48.8584,2.2945 | tee "$OM_EVIDENCE/location-$mode.txt"
+            x86sim launch "$BUNDLE_ID"
+            sleep 20
+            x86sim screenshot "$OM_EVIDENCE/$mode-launch.png"
+            x86sim app-state "$BUNDLE_ID" | tee "$OM_EVIDENCE/$mode-app-state.txt"
+            x86sim logs "$BUNDLE_ID" > "$OM_EVIDENCE/$mode-first-launch.log" 2>&1 || true
+            x86sim listapps --json > "$OM_EVIDENCE/$mode-listapps.json"
+          done
+
+      - name: Phase C - lifecycle and gesture smoke (x86sim native input)
+        run: |
+          set -euo pipefail
+          x86sim terminate "$BUNDLE_ID" || true
+          x86sim launch "$BUNDLE_ID"
+          sleep 5
+          x86sim swipe 200 500 200 200 300 | tee "$OM_EVIDENCE/gesture-pan.txt"
+          x86sim pinch 200 400 320 520 | tee "$OM_EVIDENCE/gesture-zoom.txt"
+          x86sim screenshot "$OM_EVIDENCE/gesture-after.png"
+          x86sim app-state "$BUNDLE_ID" | tee "$OM_EVIDENCE/gesture-app-state.txt"
+          x86sim terminate "$BUNDLE_ID" || true
+
+      - name: Phase D - UITA journey (requires a live UITA session)
+        env:
+          UITA_URL: ${{ secrets.OM_UITA_URL }}
+          UITA_TOKEN: ${{ secrets.OM_UITA_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$OM_EVIDENCE/uitest"
+          x86sim install "$APP_PATH"
+          if [ -z "${UITA_URL:-}" ] || [ -z "${UITA_TOKEN:-}" ]; then
+            echo "uita_session=not-provided" | tee "$OM_EVIDENCE/uitest/status.txt"
+            echo "::warning::No UITA session URL/token (OM_UITA_URL/OM_UITA_TOKEN); the journey script is provided but was not executed."
+            exit 0
+          fi
+          python3 apps/10-organic-maps/uitest/qualify_organic_maps.py | tee "$OM_EVIDENCE/uitest/journey.json"
+
+      - name: Phase E - 1x / 2x metrics and stability
+        run: |
+          set -euo pipefail
+          python3 apps/10-organic-maps/uitest/measure_modes.py \
+            --evidence "$OM_EVIDENCE" --modes 1x 2x | tee "$OM_EVIDENCE/metrics.txt"
+
+      - name: Upload runtime evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: organic-maps-runtime
+          path: evidence/runtime
+          if-no-files-found: warn
+          retention-days: 30

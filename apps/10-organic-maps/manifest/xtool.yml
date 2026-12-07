@@ -1,0 +1,24 @@
+version: 1
+# External, non-invasive manifest attempt for Organic Maps (iOS).
+#
+# NOT A WORKING APP BUILD.  Organic Maps is built by a 43-project Xcode
+# workspace; this file only records the bundle metadata an xtool SwiftPM
+# product would need.  There is intentionally no Package.swift: a wrapper that
+# compiled a stub would not be Organic Maps, and the real app cannot be
+# expressed as SwiftPM targets (single-language targets, 30 Xcode static
+# libraries, an Objective-C++/Swift bridging header, and a Metal-library
+# product the pinned toolchain cannot compile).
+#
+# See ../BUILD-ANALYSIS.md and ./README.md.
+bundleID: app.organicmaps.debug
+product: OrganicMaps
+# App extensions declared by iphone/Maps/Maps.xcodeproj (Widget + Live Activity).
+extensions:
+  - product: OMapsWidgetExtension
+    infoPath: iphone/Maps/OMapsWidgetExtension/Info.plist
+# Resource groups the real target compiles (actool / ibtool are supported by the
+# pinned baseline; the Metal library product is not).
+resources:
+  - iphone/Maps/Resources
+  - iphone/Maps/UI/LaunchScreen.storyboard
+  - iphone/Maps/UI/Main.storyboard

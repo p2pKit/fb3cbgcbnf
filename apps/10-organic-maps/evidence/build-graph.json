@@ -1,0 +1,852 @@
+{
+ "digest": "d4f3084a40573ccb4e677865535aace30374aced9f22c257e3b294bff6ff6930",
+ "native_target_count": 72,
+ "product_types": [
+  "com.apple.product-type.app-extension",
+  "com.apple.product-type.application",
+  "com.apple.product-type.bundle.unit-test",
+  "com.apple.product-type.framework",
+  "com.apple.product-type.library.static",
+  "com.apple.product-type.metal-library",
+  "com.apple.product-type.tool"
+ ],
+ "project_count": 43,
+ "projects": [
+  {
+   "configurations": [
+    "Debug",
+    "Release"
+   ],
+   "path": "iphone/Chart/Chart.xcodeproj/project.pbxproj",
+   "shell_scripts": [],
+   "source_build_files": 28,
+   "targets": [
+    {
+     "name": "Chart",
+     "product_type": "com.apple.product-type.framework",
+     "shell_script_phases": 0
+    }
+   ]
+  },
+  {
+   "configurations": [
+    "Debug",
+    "Release"
+   ],
+   "path": "iphone/CoreApi/CoreApi.xcodeproj/project.pbxproj",
+   "shell_scripts": [],
+   "source_build_files": 90,
+   "targets": [
+    {
+     "name": "CoreApi",
+     "product_type": "com.apple.product-type.framework",
+     "shell_script_phases": 0
+    }
+   ]
+  },
+  {
+   "configurations": [
+    "Debug",
+    "Release"
+   ],
+   "path": "iphone/Maps/Maps.xcodeproj/project.pbxproj",
+   "shell_scripts": [],
+   "source_build_files": 1088,
+   "targets": [
+    {
+     "name": "OMaps",
+     "product_type": "com.apple.product-type.application",
+     "shell_script_phases": 0
+    },
+    {
+     "name": "OMapsTests",
+     "product_type": "com.apple.product-type.bundle.unit-test",
+     "shell_script_phases": 0
+    },
+    {
+     "name": "OMapsWidgetExtension",
+     "product_type": "com.apple.product-type.app-extension",
+     "shell_script_phases": 0
+    }
+   ]
+  },
+  {
+   "configurations": [
+    "Debug",
+    "Release"
+   ],
+   "path": "xcode/base/base.xcodeproj/project.pbxproj",
+   "shell_scripts": [],
+   "source_build_files": 154,
+   "targets": [
+    {
+     "name": "base_tests",
+     "product_type": "com.apple.product-type.application",
+     "shell_script_phases": 0
+    },
+    {
+     "name": "base",
+     "product_type": "com.apple.product-type.library.static",
+     "shell_script_phases": 0
+    }
+   ]
+  },
+  {
+   "configurations": [
+    "Debug",
+    "Release"
+   ],
+   "path": "xcode/bsdiff/bsdiff.xcodeproj/project.pbxproj",
+   "shell_scripts": [],
+   "source_build_files": 6,
+   "targets": [
+    {
+     "name": "bsdiff",
+     "product_type": "com.apple.product-type.library.static",
+     "shell_script_phases": 0
+    }
+   ]
+  },
+  {
+   "configurations": [
+    "Debug",
+    "Release"
+   ],
+   "path": "xcode/coding/coding.xcodeproj/project.pbxproj",
+   "shell_scripts": [],
+   "source_build_files": 152,
+   "targets": [
+    {
+     "name": "coding_tests",
+     "product_type": "com.apple.product-type.application",
+     "shell_script_phases": 0
+    },
+    {
+     "name": "coding",
+     "product_type": "com.apple.product-type.library.static",
+     "shell_script_phases": 0
+    }
+   ]
+  },
+  {
+   "configurations": [
+    "Debug",
+    "Release"
+   ],
+   "path": "xcode/descriptions/descriptions.xcodeproj/project.pbxproj",
+   "shell_scripts": [],
+   "source_build_files": 2,
+   "targets": [
+    {
+     "name": "descriptions",
+     "product_type": "com.apple.product-type.library.static",
+     "shell_script_phases": 0
+    }
+   ]
+  },
+  {
+   "configurations": [
+    "Debug",
+    "Release"
+   ],
+   "path": "xcode/drape/drape.xcodeproj/project.pbxproj",
+   "shell_scripts": [],
+   "source_build_files": 134,
+   "targets": [
+    {
+     "name": "drape",
+     "product_type": "com.apple.product-type.library.static",
+     "shell_script_phases": 0
+    }
+   ]
+  },
+  {
+   "configurations": [
+    "Debug",
+    "Release"
+   ],
+   "path": "xcode/drape_frontend/drape_frontend.xcodeproj/project.pbxproj",
+   "shell_scripts": [],
+   "source_build_files": 186,
+   "targets": [
+    {
+     "name": "drape_frontend",
+     "product_type": "com.apple.product-type.library.static",
+     "shell_script_phases": 0
+    }
+   ]
+  },
+  {
+   "configurations": [
+    "Debug",
+    "Release"
+   ],
+   "path": "xcode/editor/editor.xcodeproj/project.pbxproj",
+   "shell_scripts": [],
+   "source_build_files": 54,
+   "targets": [
+    {
+     "name": "editor",
+     "product_type": "com.apple.product-type.library.static",
+     "shell_script_phases": 0
+    },
+    {
+     "name": "editor_tests",
+     "product_type": "com.apple.product-type.application",
+     "shell_script_phases": 0
+    },
+    {
+     "name": "editor_tests_support",
+     "product_type": "com.apple.product-type.library.static",
+     "shell_script_phases": 0
+    }
+   ]
+  },
+  {
+   "configurations": [
+    "Debug",
+    "Release"
+   ],
+   "path": "xcode/expat/expat.xcodeproj/project.pbxproj",
+   "shell_scripts": [],
+   "source_build_files": 14,
+   "targets": [
+    {
+     "name": "expat",
+     "product_type": "com.apple.product-type.library.static",
+     "shell_script_phases": 0
+    }
+   ]
+  },
+  {
+   "configurations": [
+    "Debug",
+    "Release"
+   ],
+   "path": "xcode/freetype/freetype.xcodeproj/project.pbxproj",
+   "shell_scripts": [],
+   "source_build_files": 78,
+   "targets": [
+    {
+     "name": "freetype",
+     "product_type": "com.apple.product-type.library.static",
+     "shell_script_phases": 0
+    }
+   ]
+  },
+  {
+   "configurations": [
+    "Debug",
+    "Release"
+   ],
+   "path": "xcode/ge0/ge0.xcodeproj/project.pbxproj",
+   "shell_scripts": [],
+   "source_build_files": 14,
+   "targets": [
+    {
+     "name": "ge0_tests",
+     "product_type": "com.apple.product-type.application",
+     "shell_script_phases": 0
+    },
+    {
+     "name": "ge0",
+     "product_type": "com.apple.product-type.library.static",
+     "shell_script_phases": 0
+    }
+   ]
+  },
+  {
+   "configurations": [
+    "Debug",
+    "Release"
+   ],
+   "path": "xcode/generator/generator.xcodeproj/project.pbxproj",
+   "shell_scripts": [],
+   "source_build_files": 220,
+   "targets": [
+    {
+     "name": "generator",
+     "product_type": "com.apple.product-type.library.static",
+     "shell_script_phases": 0
+    },
+    {
+     "name": "generator_tests_support",
+     "product_type": "com.apple.product-type.library.static",
+     "shell_script_phases": 0
+    },
+    {
+     "name": "generator_tool",
+     "product_type": "com.apple.product-type.tool",
+     "shell_script_phases": 0
+    }
+   ]
+  },
+  {
+   "configurations": [
+    "Debug",
+    "Release"
+   ],
+   "path": "xcode/geometry/geometry.xcodeproj/project.pbxproj",
+   "shell_scripts": [],
+   "source_build_files": 130,
+   "targets": [
+    {
+     "name": "geometry_tests",
+     "product_type": "com.apple.product-type.application",
+     "shell_script_phases": 0
+    },
+    {
+     "name": "geometry",
+     "product_type": "com.apple.product-type.library.static",
+     "shell_script_phases": 0
+    }
+   ]
+  },
+  {
+   "configurations": [
+    "Debug",
+    "Release"
+   ],
+   "path": "xcode/gflags/gflags.xcodeproj/project.pbxproj",
+   "shell_scripts": [],
+   "source_build_files": 8,
+   "targets": [
+    {
+     "name": "gflags",
+     "product_type": "com.apple.product-type.library.static",
+     "shell_script_phases": 0
+    }
+   ]
+  },
+  {
+   "configurations": [
+    "Debug",
+    "Release"
+   ],
+   "path": "xcode/harfbuzz/harfbuzz.xcodeproj/project.pbxproj",
+   "shell_scripts": [],
+   "source_build_files": 2,
+   "targets": [
+    {
+     "name": "harfbuzz",
+     "product_type": "com.apple.product-type.library.static",
+     "shell_script_phases": 0
+    }
+   ]
+  },
+  {
+   "configurations": [
+    "Debug",
+    "Release"
+   ],
+   "path": "xcode/icu/icu.xcodeproj/project.pbxproj",
+   "shell_scripts": [],
+   "source_build_files": 234,
+   "targets": [
+    {
+     "name": "icu",
+     "product_type": "com.apple.product-type.library.static",
+     "shell_script_phases": 0
+    }
+   ]
+  },
+  {
+   "configurations": [
+    "Debug",
+    "Release"
+   ],
+   "path": "xcode/indexer/indexer.xcodeproj/project.pbxproj",
+   "shell_scripts": [],
+   "source_build_files": 172,
+   "targets": [
+    {
+     "name": "indexer_tests",
+     "product_type": "com.apple.product-type.application",
+     "shell_script_phases": 0
+    },
+    {
+     "name": "indexer",
+     "product_type": "com.apple.product-type.library.static",
+     "shell_script_phases": 0
+    }
+   ]
+  },
+  {
+   "configurations": [
+    "Debug",
+    "Release"
+   ],
+   "path": "xcode/kml/kml.xcodeproj/project.pbxproj",
+   "shell_scripts": [],
+   "source_build_files": 28,
+   "targets": [
+    {
+     "name": "kml",
+     "product_type": "com.apple.product-type.library.static",
+     "shell_script_phases": 0
+    },
+    {
+     "name": "kml_tests",
+     "product_type": "com.apple.product-type.application",
+     "shell_script_phases": 0
+    }
+   ]
+  },
+  {
+   "configurations": [
+    "Debug",
+    "Release"
+   ],
+   "path": "xcode/map/map.xcodeproj/project.pbxproj",
+   "shell_scripts": [],
+   "source_build_files": 116,
+   "targets": [
+    {
+     "name": "map_integration_tests",
+     "product_type": "com.apple.product-type.application",
+     "shell_script_phases": 0
+    },
+    {
+     "name": "map_tests",
+     "product_type": "com.apple.product-type.application",
+     "shell_script_phases": 0
+    },
+    {
+     "name": "map",
+     "product_type": "com.apple.product-type.library.static",
+     "shell_script_phases": 0
+    }
+   ]
+  },
+  {
+   "configurations": [
+    "Debug",
+    "Release"
+   ],
+   "path": "xcode/minizip/minizip.xcodeproj/project.pbxproj",
+   "shell_scripts": [],
+   "source_build_files": 4,
+   "targets": [
+    {
+     "name": "minizip",
+     "product_type": "com.apple.product-type.framework",
+     "shell_script_phases": 0
+    }
+   ]
+  },
+  {
+   "configurations": [
+    "Debug",
+    "Release"
+   ],
+   "path": "xcode/mwm_diff/mwm_diff.xcodeproj/project.pbxproj",
+   "shell_scripts": [],
+   "source_build_files": 2,
+   "targets": [
+    {
+     "name": "mwm_diff",
+     "product_type": "com.apple.product-type.library.static",
+     "shell_script_phases": 0
+    }
+   ]
+  },
+  {
+   "configurations": [
+    "Debug",
+    "Release"
+   ],
+   "path": "xcode/open_location_code/open_location_code.xcodeproj/project.pbxproj",
+   "shell_scripts": [],
+   "source_build_files": 4,
+   "targets": [
+    {
+     "name": "open_location_code",
+     "product_type": "com.apple.product-type.library.static",
+     "shell_script_phases": 0
+    }
+   ]
+  },
+  {
+   "configurations": [
+    "Debug",
+    "Release"
+   ],
+   "path": "xcode/opening_hours/opening_hours.xcodeproj/project.pbxproj",
+   "shell_scripts": [],
+   "source_build_files": 4,
+   "targets": [
+    {
+     "name": "opening_hours",
+     "product_type": "com.apple.product-type.library.static",
+     "shell_script_phases": 0
+    }
+   ]
+  },
+  {
+   "configurations": [
+    "Debug",
+    "Release"
+   ],
+   "path": "xcode/openlr/openlr.xcodeproj/project.pbxproj",
+   "shell_scripts": [],
+   "source_build_files": 28,
+   "targets": [
+    {
+     "name": "openlr",
+     "product_type": "com.apple.product-type.library.static",
+     "shell_script_phases": 0
+    }
+   ]
+  },
+  {
+   "configurations": [
+    "Debug",
+    "Release"
+   ],
+   "path": "xcode/platform/platform.xcodeproj/project.pbxproj",
+   "shell_scripts": [],
+   "source_build_files": 146,
+   "targets": [
+    {
+     "name": "platform_tests_support",
+     "product_type": "com.apple.product-type.library.static",
+     "shell_script_phases": 0
+    },
+    {
+     "name": "platform",
+     "product_type": "com.apple.product-type.library.static",
+     "shell_script_phases": 0
+    },
+    {
+     "name": "platform_tests",
+     "product_type": "com.apple.product-type.application",
+     "shell_script_phases": 0
+    }
+   ]
+  },
+  {
+   "configurations": [
+    "Debug",
+    "Release"
+   ],
+   "path": "xcode/pugixml/pugixml.xcodeproj/project.pbxproj",
+   "shell_scripts": [],
+   "source_build_files": 2,
+   "targets": [
+    {
+     "name": "pugixml",
+     "product_type": "com.apple.product-type.library.static",
+     "shell_script_phases": 0
+    }
+   ]
+  },
+  {
+   "configurations": [
+    "Debug",
+    "Release"
+   ],
+   "path": "xcode/routing/routing.xcodeproj/project.pbxproj",
+   "shell_scripts": [],
+   "source_build_files": 274,
+   "targets": [
+    {
+     "name": "routing_benchmarks",
+     "product_type": "com.apple.product-type.application",
+     "shell_script_phases": 0
+    },
+    {
+     "name": "routing_tests",
+     "product_type": "com.apple.product-type.application",
+     "shell_script_phases": 0
+    },
+    {
+     "name": "routing",
+     "product_type": "com.apple.product-type.library.static",
+     "shell_script_phases": 0
+    },
+    {
+     "name": "routing_integration_tests",
+     "product_type": "com.apple.product-type.application",
+     "shell_script_phases": 0
+    }
+   ]
+  },
+  {
+   "configurations": [
+    "Debug",
+    "Release"
+   ],
+   "path": "xcode/routing_common/routing_common.xcodeproj/project.pbxproj",
+   "shell_scripts": [],
+   "source_build_files": 16,
+   "targets": [
+    {
+     "name": "routing_common",
+     "product_type": "com.apple.product-type.library.static",
+     "shell_script_phases": 0
+    },
+    {
+     "name": "routing_common_tests",
+     "product_type": "com.apple.product-type.application",
+     "shell_script_phases": 0
+    }
+   ]
+  },
+  {
+   "configurations": [
+    "Debug",
+    "Release"
+   ],
+   "path": "xcode/search/search.xcodeproj/project.pbxproj",
+   "shell_scripts": [],
+   "source_build_files": 218,
+   "targets": [
+    {
+     "name": "search_integration_tests",
+     "product_type": "com.apple.product-type.application",
+     "shell_script_phases": 0
+    },
+    {
+     "name": "search_tests",
+     "product_type": "com.apple.product-type.application",
+     "shell_script_phases": 0
+    },
+    {
+     "name": "search",
+     "product_type": "com.apple.product-type.library.static",
+     "shell_script_phases": 0
+    },
+    {
+     "name": "search_tests_support",
+     "product_type": "com.apple.product-type.library.static",
+     "shell_script_phases": 0
+    }
+   ]
+  },
+  {
+   "configurations": [
+    "Debug",
+    "Release"
+   ],
+   "path": "xcode/shaders/shaders.xcodeproj/project.pbxproj",
+   "shell_scripts": [
+    "# Without this check shaders library is always rebuilt in XCode 13.\\n# See https://stackoverflow.com/a/69481200/1209392\\nif [ $ACTION != \\\"indexbuild\\\" ]; then\\npython3 ${OMIM_ROOT}/libs/shaders/gl_shaders_preprocessor.py ${OMIM_ROOT}/libs/shaders/GL shader_index.txt programs.hpp shaders_lib.glsl ${OMIM_ROOT}/libs/shaders gl_shaders\\nfi\\n"
+   ],
+   "source_build_files": 56,
+   "targets": [
+    {
+     "name": "shaders",
+     "product_type": "com.apple.product-type.library.static",
+     "shell_script_phases": 0
+    },
+    {
+     "name": "shaders_tests",
+     "product_type": "com.apple.product-type.application",
+     "shell_script_phases": 0
+    },
+    {
+     "name": "shaders_metal",
+     "product_type": "com.apple.product-type.metal-library",
+     "shell_script_phases": 0
+    }
+   ]
+  },
+  {
+   "configurations": [
+    "Debug",
+    "Release"
+   ],
+   "path": "xcode/sperr/sperr.xcodeproj/project.pbxproj",
+   "shell_scripts": [],
+   "source_build_files": 30,
+   "targets": [
+    {
+     "name": "sperr",
+     "product_type": "com.apple.product-type.library.static",
+     "shell_script_phases": 0
+    }
+   ]
+  },
+  {
+   "configurations": [
+    "Debug",
+    "Release"
+   ],
+   "path": "xcode/stb_image/stb_image.xcodeproj/project.pbxproj",
+   "shell_scripts": [],
+   "source_build_files": 2,
+   "targets": [
+    {
+     "name": "stb_image",
+     "product_type": "com.apple.product-type.library.static",
+     "shell_script_phases": 0
+    }
+   ]
+  },
+  {
+   "configurations": [
+    "Debug",
+    "Release"
+   ],
+   "path": "xcode/storage/storage.xcodeproj/project.pbxproj",
+   "shell_scripts": [],
+   "source_build_files": 80,
+   "targets": [
+    {
+     "name": "storage",
+     "product_type": "com.apple.product-type.library.static",
+     "shell_script_phases": 0
+    },
+    {
+     "name": "storage_tests",
+     "product_type": "com.apple.product-type.application",
+     "shell_script_phases": 0
+    },
+    {
+     "name": "storage_integration_tests",
+     "product_type": "com.apple.product-type.application",
+     "shell_script_phases": 0
+    }
+   ]
+  },
+  {
+   "configurations": [
+    "Debug",
+    "Release"
+   ],
+   "path": "xcode/succinct/succinct.xcodeproj/project.pbxproj",
+   "shell_scripts": [],
+   "source_build_files": 4,
+   "targets": [
+    {
+     "name": "succinct",
+     "product_type": "com.apple.product-type.library.static",
+     "shell_script_phases": 0
+    }
+   ]
+  },
+  {
+   "configurations": [
+    "Debug",
+    "Release"
+   ],
+   "path": "xcode/terrain/terrain.xcodeproj/project.pbxproj",
+   "shell_scripts": [],
+   "source_build_files": 24,
+   "targets": [
+    {
+     "name": "terrain",
+     "product_type": "com.apple.product-type.library.static",
+     "shell_script_phases": 0
+    }
+   ]
+  },
+  {
+   "configurations": [
+    "Debug",
+    "Release"
+   ],
+   "path": "xcode/tess2/tess2.xcodeproj/project.pbxproj",
+   "shell_scripts": [],
+   "source_build_files": 14,
+   "targets": [
+    {
+     "name": "tess2",
+     "product_type": "com.apple.product-type.library.static",
+     "shell_script_phases": 0
+    }
+   ]
+  },
+  {
+   "configurations": [
+    "Debug",
+    "Release"
+   ],
+   "path": "xcode/timezone/timezone.xcodeproj/project.pbxproj",
+   "shell_scripts": [],
+   "source_build_files": 4,
+   "targets": [
+    {
+     "name": "timezone",
+     "product_type": "com.apple.product-type.library.static",
+     "shell_script_phases": 0
+    }
+   ]
+  },
+  {
+   "configurations": [
+    "Debug",
+    "Release"
+   ],
+   "path": "xcode/tracking/tracking.xcodeproj/project.pbxproj",
+   "shell_scripts": [],
+   "source_build_files": 22,
+   "targets": [
+    {
+     "name": "tracking",
+     "product_type": "com.apple.product-type.library.static",
+     "shell_script_phases": 0
+    },
+    {
+     "name": "tracking_tests",
+     "product_type": "com.apple.product-type.application",
+     "shell_script_phases": 0
+    }
+   ]
+  },
+  {
+   "configurations": [
+    "Debug",
+    "Release"
+   ],
+   "path": "xcode/traffic/traffic.xcodeproj/project.pbxproj",
+   "shell_scripts": [],
+   "source_build_files": 10,
+   "targets": [
+    {
+     "name": "traffic",
+     "product_type": "com.apple.product-type.library.static",
+     "shell_script_phases": 0
+    },
+    {
+     "name": "traffic_tests",
+     "product_type": "com.apple.product-type.application",
+     "shell_script_phases": 0
+    }
+   ]
+  },
+  {
+   "configurations": [
+    "Debug",
+    "Release"
+   ],
+   "path": "xcode/transit/transit.xcodeproj/project.pbxproj",
+   "shell_scripts": [],
+   "source_build_files": 4,
+   "targets": [
+    {
+     "name": "transit",
+     "product_type": "com.apple.product-type.library.static",
+     "shell_script_phases": 0
+    }
+   ]
+  },
+  {
+   "configurations": [
+    "Debug",
+    "Release"
+   ],
+   "path": "xcode/vulkan_wrapper/vulkan_wrapper.xcodeproj/project.pbxproj",
+   "shell_scripts": [],
+   "source_build_files": 2,
+   "targets": [
+    {
+     "name": "vulkan_wrapper",
+     "product_type": "com.apple.product-type.library.static",
+     "shell_script_phases": 0
+    }
+   ]
+  }
+ ],
+ "schema": 1
+}
