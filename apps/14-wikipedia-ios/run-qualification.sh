@@ -202,7 +202,9 @@ fi
 # 4. Runtime: x86sim pool, harness install, SPM tests, UITA session
 # ---------------------------------------------------------------------------
 log "x86sim runtime"
-export X86SIM_CI_DIR="$WORK_DIR/x86sim-ci"
+# Reuse the runner's own pinned installation instead of re-installing: it lives
+# next to the x86sim wrapper it exported as X86SIM_BIN.
+export X86SIM_CI_DIR="${X86SIM_CI_DIR:-$RUNNER_TEMP/baseline-tools/simulator}"
 export X86SIM_CI_FIDELITY=fast
 if [[ "$QUAL_MODE" == "2x" ]]; then export X86SIM_CI_FIDELITY=high; fi
 # Share the runtime/cache location with the runner's optional prefetch
@@ -212,7 +214,8 @@ record "x86sim_data=${X86SIM_DATA:-$HOME/.local/share/x86sim}"
 df -h / "$HOME" 2>/dev/null | tee -a "$EVIDENCE_DIR/disk.txt" || true
 
 X86SIM_CI="$GITHUB_WORKSPACE/.deps/x86sim/ci/x86sim-ci.sh"
-run_capped x86sim-install 300 bash "$X86SIM_CI" install installed
+record "x86sim_ci_dir=$X86SIM_CI_DIR"
+test -x "$X86SIM_CI_DIR/bin/x86sim" && record "x86sim_ci_bin=ok" || record "x86sim_ci_bin=missing"
 run_capped x86sim-prepare 3600 bash "$X86SIM_CI" prepare
 run_capped x86sim-boot 1200 bash "$X86SIM_CI" boot 1
 

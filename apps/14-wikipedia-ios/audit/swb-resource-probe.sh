@@ -25,6 +25,7 @@ probe() {
 import PackageDescription
 let package = Package(
     name: "Probe",
+    defaultLocalization: "en",
     platforms: [.iOS(.v17)],
     products: [.library(name: "Probe", targets: ["Probe"])],
     targets: [
