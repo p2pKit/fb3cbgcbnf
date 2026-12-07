@@ -1,0 +1,10 @@
+clone-app	passed	8	exit 0
+pin-app	passed	0	84edcaad60d8507ff41fc28b2f40649eeccb5d72
+swiftbuild-setup	passed	4	
+xcodebuild-present	passed	0	/home/runner/work/_temp/campaign-private/work/xcodebin/xcodebuild
+xcodebuild-list	passed	2	
+resolve-packages	passed	0	
+build-debug-configured	failed	84	exit 65
+build-debug-override	failed	55	exit 65
+build-release-sim	skipped	0	no time budget left
+build-device-release	failed	56	exit 65

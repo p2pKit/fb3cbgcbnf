@@ -1,0 +1,444 @@
+Command line invocation:
+    /Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild -project HomeAssistant.xcodeproj -scheme App-Debug -configuration Debug -sdk iphonesimulator -destination "generic/platform=iOS Simulator" -derivedDataPath /home/runner/work/_temp/campaign-private/work/dd-debug CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= build
+
+Build settings from command line:
+    CODE_SIGNING_ALLOWED = NO
+    CODE_SIGNING_REQUIRED = NO
+    CODE_SIGN_IDENTITY = 
+    SDKROOT = iphonesimulator27.2
+
+xcodebuild: synthesizing missing packageProductDependencies from Frameworks productRef entries in HomeAssistant.xcodeproj/project.pbxproj (restored after build)
+xcodebuild: pruning watchOS companion target dependencies in HomeAssistant.xcodeproj/project.pbxproj because WatchOS SDK is not installed (restored after build)
+ComputePackagePrebuildTargetDependencyGraph
+
+Prepare packages
+
+CreateBuildRequest
+
+SendProjectDescription
+
+CreateBuildOperation
+
+ComputeTargetDependencyGraph
+note: Building targets in dependency order
+note: Target dependency graph (116 targets)
+    Target 'App' in project 'HomeAssistant'
+        ➜ Explicit dependency on target 'Shared-iOS' in project 'HomeAssistant'
+        ➜ Explicit dependency on target 'Extensions-Intents' in project 'HomeAssistant'
+        ➜ Explicit dependency on target 'Extensions-NotificationContent' in project 'HomeAssistant'
+        ➜ Explicit dependency on target 'Extensions-NotificationService' in project 'HomeAssistant'
+        ➜ Explicit dependency on target 'Extensions-Share' in project 'HomeAssistant'
+        ➜ Explicit dependency on target 'Extensions-Widgets' in project 'HomeAssistant'
+        ➜ Explicit dependency on target 'Extensions-PushProvider' in project 'HomeAssistant'
+        ➜ Explicit dependency on target 'Extensions-Matter' in project 'HomeAssistant'
+        ➜ Explicit dependency on target 'PromiseKitDynamic-product' in project 'PromiseKitDynamic'
+        ➜ Explicit dependency on target 'HAKit-product' in project 'HAKit'
+        ➜ Explicit dependency on target 'SFSafeSymbols-product' in project 'SFSafeSymbols'
+        ➜ Explicit dependency on target 'KeychainAccess-product' in project 'KeychainAccess'
+        ➜ Explicit dependency on target 'Alamofire-product' in project 'Alamofire'
+        ➜ Explicit dependency on target 'CallbackURLKit-product' in project 'CallbackURLKit'
+        ➜ Explicit dependency on target 'ImproviOS-product' in project 'Improv-iOS'
+        ➜ Explicit dependency on target 'FirebaseMessaging-product' in project 'Firebase'
+        ➜ Explicit dependency on target 'SharedPush-product' in project 'SharedPush'
+        ➜ Explicit dependency on target 'WebRTC-product' in project 'WebRTC'
+        ➜ Explicit dependency on target 'HAWatchComplications-product' in project 'HAWatchComplications'
+    Target 'FirebaseMessaging-product' in project 'Firebase'
+        ➜ Explicit dependency on target 'FirebaseMessaging' in project 'Firebase'
+        ➜ Explicit dependency on target 'Firebase_FirebaseMessaging' in project 'Firebase'
+        ➜ Explicit dependency on target 'Firebase' in project 'Firebase'
+        ➜ Explicit dependency on target 'FirebaseCoreInternal' in project 'Firebase'
+        ➜ Explicit dependency on target 'FirebaseCore' in project 'Firebase'
+        ➜ Explicit dependency on target 'FirebaseInstallations' in project 'Firebase'
+        ➜ Explicit dependency on target 'GULNSData-product' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GULEnvironment-product' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GULLogger-product' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'FBLPromises-product' in project 'Promises'
+        ➜ Explicit dependency on target 'GULUserDefaults-product' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GULAppDelegateSwizzler-product' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GULReachability-product' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GoogleDataTransport-product' in project 'GoogleDataTransport'
+        ➜ Explicit dependency on target 'nanopb-product' in project 'nanopb'
+    Target 'FirebaseMessaging' in project 'Firebase'
+        ➜ Explicit dependency on target 'Firebase_FirebaseMessaging' in project 'Firebase'
+        ➜ Explicit dependency on target 'Firebase' in project 'Firebase'
+        ➜ Explicit dependency on target 'FirebaseCoreInternal' in project 'Firebase'
+        ➜ Explicit dependency on target 'FirebaseCore' in project 'Firebase'
+        ➜ Explicit dependency on target 'FirebaseInstallations' in project 'Firebase'
+        ➜ Explicit dependency on target 'GULNSData-product' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GULEnvironment-product' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GULLogger-product' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'FBLPromises-product' in project 'Promises'
+        ➜ Explicit dependency on target 'GULUserDefaults-product' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GULAppDelegateSwizzler-product' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GULReachability-product' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GoogleDataTransport-product' in project 'GoogleDataTransport'
+        ➜ Explicit dependency on target 'nanopb-product' in project 'nanopb'
+    Target 'GoogleDataTransport-product' in project 'GoogleDataTransport'
+        ➜ Explicit dependency on target 'GoogleDataTransport' in project 'GoogleDataTransport'
+        ➜ Explicit dependency on target 'GoogleDataTransport_GoogleDataTransport' in project 'GoogleDataTransport'
+        ➜ Explicit dependency on target 'nanopb-product' in project 'nanopb'
+        ➜ Explicit dependency on target 'FBLPromises-product' in project 'Promises'
+    Target 'GoogleDataTransport' in project 'GoogleDataTransport'
+        ➜ Explicit dependency on target 'GoogleDataTransport_GoogleDataTransport' in project 'GoogleDataTransport'
+        ➜ Explicit dependency on target 'nanopb-product' in project 'nanopb'
+        ➜ Explicit dependency on target 'FBLPromises-product' in project 'Promises'
+    Target 'nanopb-product' in project 'nanopb'
+        ➜ Explicit dependency on target 'nanopb' in project 'nanopb'
+        ➜ Explicit dependency on target 'nanopb_nanopb' in project 'nanopb'
+    Target 'nanopb' in project 'nanopb'
+        ➜ Explicit dependency on target 'nanopb_nanopb' in project 'nanopb'
+    Target 'nanopb_nanopb' in project 'nanopb' (no dependencies)
+    Target 'GoogleDataTransport_GoogleDataTransport' in project 'GoogleDataTransport' (no dependencies)
+    Target 'GULReachability-product' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GoogleUtilities-Reachability' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GoogleUtilities_GoogleUtilities-Reachability' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'third-party-IsAppEncrypted' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GoogleUtilities-Environment' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GoogleUtilities-Logger' in project 'GoogleUtilities'
+    Target 'GULAppDelegateSwizzler-product' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GoogleUtilities-AppDelegateSwizzler' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GoogleUtilities_GoogleUtilities-AppDelegateSwizzler' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'third-party-IsAppEncrypted' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GoogleUtilities-Environment' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GoogleUtilities-Logger' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GoogleUtilities-NSData' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GoogleUtilities-Reachability' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GoogleUtilities-Network' in project 'GoogleUtilities'
+    Target 'GoogleUtilities-AppDelegateSwizzler' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GoogleUtilities_GoogleUtilities-AppDelegateSwizzler' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'third-party-IsAppEncrypted' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GoogleUtilities-Environment' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GoogleUtilities-Logger' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GoogleUtilities-NSData' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GoogleUtilities-Reachability' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GoogleUtilities-Network' in project 'GoogleUtilities'
+    Target 'GoogleUtilities-Network' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GoogleUtilities_GoogleUtilities-Network' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'third-party-IsAppEncrypted' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GoogleUtilities-Environment' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GoogleUtilities-Logger' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GoogleUtilities-NSData' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GoogleUtilities-Reachability' in project 'GoogleUtilities'
+    Target 'GoogleUtilities_GoogleUtilities-Network' in project 'GoogleUtilities' (no dependencies)
+    Target 'GoogleUtilities-Reachability' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GoogleUtilities_GoogleUtilities-Reachability' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'third-party-IsAppEncrypted' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GoogleUtilities-Environment' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GoogleUtilities-Logger' in project 'GoogleUtilities'
+    Target 'GoogleUtilities_GoogleUtilities-Reachability' in project 'GoogleUtilities' (no dependencies)
+    Target 'GoogleUtilities_GoogleUtilities-AppDelegateSwizzler' in project 'GoogleUtilities' (no dependencies)
+    Target 'FirebaseInstallations' in project 'Firebase'
+        ➜ Explicit dependency on target 'Firebase_FirebaseInstallations' in project 'Firebase'
+        ➜ Explicit dependency on target 'Firebase' in project 'Firebase'
+        ➜ Explicit dependency on target 'FirebaseCoreInternal' in project 'Firebase'
+        ➜ Explicit dependency on target 'FirebaseCore' in project 'Firebase'
+        ➜ Explicit dependency on target 'GULNSData-product' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GULEnvironment-product' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GULLogger-product' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'FBLPromises-product' in project 'Promises'
+        ➜ Explicit dependency on target 'GULUserDefaults-product' in project 'GoogleUtilities'
+    Target 'GULUserDefaults-product' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GoogleUtilities-UserDefaults' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GoogleUtilities_GoogleUtilities-UserDefaults' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'third-party-IsAppEncrypted' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GoogleUtilities-Environment' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GoogleUtilities-Logger' in project 'GoogleUtilities'
+    Target 'GoogleUtilities-UserDefaults' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GoogleUtilities_GoogleUtilities-UserDefaults' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'third-party-IsAppEncrypted' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GoogleUtilities-Environment' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GoogleUtilities-Logger' in project 'GoogleUtilities'
+    Target 'GoogleUtilities_GoogleUtilities-UserDefaults' in project 'GoogleUtilities' (no dependencies)
+    Target 'FBLPromises-product' in project 'Promises'
+        ➜ Explicit dependency on target 'FBLPromises' in project 'Promises'
+        ➜ Explicit dependency on target 'Promises_FBLPromises' in project 'Promises'
+    Target 'FBLPromises' in project 'Promises'
+        ➜ Explicit dependency on target 'Promises_FBLPromises' in project 'Promises'
+    Target 'Promises_FBLPromises' in project 'Promises' (no dependencies)
+    Target 'Firebase_FirebaseInstallations' in project 'Firebase' (no dependencies)
+    Target 'FirebaseCore' in project 'Firebase'
+        ➜ Explicit dependency on target 'Firebase_FirebaseCore' in project 'Firebase'
+        ➜ Explicit dependency on target 'Firebase' in project 'Firebase'
+        ➜ Explicit dependency on target 'FirebaseCoreInternal' in project 'Firebase'
+        ➜ Explicit dependency on target 'GULNSData-product' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GULEnvironment-product' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GULLogger-product' in project 'GoogleUtilities'
+    Target 'GULLogger-product' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GoogleUtilities-Logger' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GoogleUtilities_GoogleUtilities-Logger' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'third-party-IsAppEncrypted' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GoogleUtilities-Environment' in project 'GoogleUtilities'
+    Target 'GoogleUtilities-Logger' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GoogleUtilities_GoogleUtilities-Logger' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'third-party-IsAppEncrypted' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GoogleUtilities-Environment' in project 'GoogleUtilities'
+    Target 'GoogleUtilities_GoogleUtilities-Logger' in project 'GoogleUtilities' (no dependencies)
+    Target 'GULEnvironment-product' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GoogleUtilities-Environment' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GoogleUtilities_GoogleUtilities-Environment' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'third-party-IsAppEncrypted' in project 'GoogleUtilities'
+    Target 'GoogleUtilities-Environment' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GoogleUtilities_GoogleUtilities-Environment' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'third-party-IsAppEncrypted' in project 'GoogleUtilities'
+    Target 'third-party-IsAppEncrypted' in project 'GoogleUtilities' (no dependencies)
+    Target 'GoogleUtilities_GoogleUtilities-Environment' in project 'GoogleUtilities' (no dependencies)
+    Target 'Firebase_FirebaseCore' in project 'Firebase' (no dependencies)
+    Target 'FirebaseCoreInternal' in project 'Firebase'
+        ➜ Explicit dependency on target 'Firebase_FirebaseCoreInternal' in project 'Firebase'
+        ➜ Explicit dependency on target 'GULNSData-product' in project 'GoogleUtilities'
+    Target 'GULNSData-product' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GoogleUtilities-NSData' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GoogleUtilities_GoogleUtilities-NSData' in project 'GoogleUtilities'
+    Target 'GoogleUtilities-NSData' in project 'GoogleUtilities'
+        ➜ Explicit dependency on target 'GoogleUtilities_GoogleUtilities-NSData' in project 'GoogleUtilities'
+    Target 'GoogleUtilities_GoogleUtilities-NSData' in project 'GoogleUtilities' (no dependencies)
+    Target 'Firebase_FirebaseCoreInternal' in project 'Firebase' (no dependencies)
+    Target 'Firebase' in project 'Firebase' (no dependencies)
+    Target 'Firebase_FirebaseMessaging' in project 'Firebase' (no dependencies)
+    Target 'ImproviOS-product' in project 'Improv-iOS'
+        ➜ Explicit dependency on target 'Improv-iOS' in project 'Improv-iOS'
+    Target 'Improv-iOS' in project 'Improv-iOS' (no dependencies)
+    Target 'CallbackURLKit-product' in project 'CallbackURLKit'
+        ➜ Explicit dependency on target 'CallbackURLKit' in project 'CallbackURLKit'
+    Target 'CallbackURLKit' in project 'CallbackURLKit' (no dependencies)
+    Target 'Extensions-Matter' in project 'HomeAssistant'
+        ➜ Explicit dependency on target 'Shared-iOS' in project 'HomeAssistant'
+        ➜ Explicit dependency on target 'PromiseKitDynamic-product' in project 'PromiseKitDynamic'
+        ➜ Explicit dependency on target 'HAKit-product' in project 'HAKit'
+    Target 'Extensions-PushProvider' in project 'HomeAssistant'
+        ➜ Explicit dependency on target 'Shared-iOS' in project 'HomeAssistant'
+        ➜ Explicit dependency on target 'PromiseKitDynamic-product' in project 'PromiseKitDynamic'
+        ➜ Explicit dependency on target 'HAKit-product' in project 'HAKit'
+    Target 'Extensions-Widgets' in project 'HomeAssistant'
+        ➜ Explicit dependency on target 'Shared-iOS' in project 'HomeAssistant'
+        ➜ Explicit dependency on target 'PromiseKitDynamic-product' in project 'PromiseKitDynamic'
+        ➜ Explicit dependency on target 'HAWatchComplications-product' in project 'HAWatchComplications'
+        ➜ Explicit dependency on target 'SFSafeSymbols-product' in project 'SFSafeSymbols'
+        ➜ Explicit dependency on target 'HAKit-product' in project 'HAKit'
+    Target 'HAWatchComplications-product' in project 'HAWatchComplications'
+        ➜ Explicit dependency on target 'HAWatchComplications' in project 'HAWatchComplications'
+    Target 'HAWatchComplications' in project 'HAWatchComplications' (no dependencies)
+    Target 'Extensions-Share' in project 'HomeAssistant'
+        ➜ Explicit dependency on target 'Shared-iOS' in project 'HomeAssistant'
+        ➜ Explicit dependency on target 'PromiseKitDynamic-product' in project 'PromiseKitDynamic'
+    Target 'Extensions-NotificationService' in project 'HomeAssistant'
+        ➜ Explicit dependency on target 'Shared-iOS' in project 'HomeAssistant'
+        ➜ Explicit dependency on target 'PromiseKitDynamic-product' in project 'PromiseKitDynamic'
+    Target 'Extensions-NotificationContent' in project 'HomeAssistant'
+        ➜ Explicit dependency on target 'Shared-iOS' in project 'HomeAssistant'
+        ➜ Explicit dependency on target 'PromiseKitDynamic-product' in project 'PromiseKitDynamic'
+        ➜ Explicit dependency on target 'HAKit-product' in project 'HAKit'
+        ➜ Explicit dependency on target 'SFSafeSymbols-product' in project 'SFSafeSymbols'
+        ➜ Explicit dependency on target 'KeychainAccess-product' in project 'KeychainAccess'
+        ➜ Explicit dependency on target 'Alamofire-product' in project 'Alamofire'
+        ➜ Explicit dependency on target 'WebRTC-product' in project 'WebRTC'
+    Target 'WebRTC-product' in project 'WebRTC' (no dependencies)
+    Target 'Extensions-Intents' in project 'HomeAssistant'
+        ➜ Implicit dependency on target 'Shared-iOS' in project 'HomeAssistant' via file 'Shared.framework' in build phase 'Link Binary'
+    Target 'Shared-iOS' in project 'HomeAssistant'
+        ➜ Explicit dependency on target 'Codegen' in project 'HomeAssistant'
+        ➜ Explicit dependency on target 'PromiseKitDynamic-product' in project 'PromiseKitDynamic'
+        ➜ Explicit dependency on target 'HADesignSystem-product' in project 'HADesignSystem'
+        ➜ Explicit dependency on target 'HAIconic-product' in project 'HAIconic'
+        ➜ Explicit dependency on target 'HANetworking-product' in project 'HANetworking'
+        ➜ Explicit dependency on target 'WebhookCrypto-product' in project 'WebhookCrypto'
+        ➜ Explicit dependency on target 'HAModels-product' in project 'HAModels'
+        ➜ Explicit dependency on target 'HAWatchCommunicationMessages-product' in project 'HAWatchCommunicationMessages'
+        ➜ Explicit dependency on target 'HAUtilities-product' in project 'HAUtilities'
+        ➜ Explicit dependency on target 'SFSafeSymbols-product' in project 'SFSafeSymbols'
+        ➜ Explicit dependency on target 'Dependencies-product' in project 'swift-dependencies'
+        ➜ Explicit dependency on target 'KeychainAccess-product' in project 'KeychainAccess'
+        ➜ Explicit dependency on target 'ObjectMapper-product' in project 'ObjectMapper'
+        ➜ Explicit dependency on target 'Sodium-product' in project 'Sodium'
+        ➜ Explicit dependency on target 'HAKit-product' in project 'HAKit'
+        ➜ Explicit dependency on target 'SharedPush-product' in project 'SharedPush'
+        ➜ Explicit dependency on target 'ZIPFoundation-product' in project 'ZIPFoundation'
+        ➜ Explicit dependency on target 'XCGLogger-product' in project 'XCGLogger'
+        ➜ Explicit dependency on target 'Alamofire-product' in project 'Alamofire'
+        ➜ Explicit dependency on target 'GRDB-product' in project 'GRDB'
+    Target 'XCGLogger-product' in project 'XCGLogger'
+        ➜ Explicit dependency on target 'XCGLogger' in project 'XCGLogger'
+        ➜ Explicit dependency on target 'XCGLogger_XCGLogger' in project 'XCGLogger'
+        ➜ Explicit dependency on target 'ObjcExceptionBridging' in project 'XCGLogger'
+    Target 'XCGLogger' in project 'XCGLogger'
+        ➜ Explicit dependency on target 'XCGLogger_XCGLogger' in project 'XCGLogger'
+        ➜ Explicit dependency on target 'ObjcExceptionBridging' in project 'XCGLogger'
+    Target 'ObjcExceptionBridging' in project 'XCGLogger'
+        ➜ Explicit dependency on target 'XCGLogger_ObjcExceptionBridging' in project 'XCGLogger'
+    Target 'XCGLogger_ObjcExceptionBridging' in project 'XCGLogger' (no dependencies)
+    Target 'XCGLogger_XCGLogger' in project 'XCGLogger' (no dependencies)
+    Target 'ZIPFoundation-product' in project 'ZIPFoundation'
+        ➜ Explicit dependency on target 'ZIPFoundation' in project 'ZIPFoundation'
+    Target 'ZIPFoundation' in project 'ZIPFoundation' (no dependencies)
+    Target 'SharedPush-product' in project 'SharedPush'
+        ➜ Explicit dependency on target 'SharedPush' in project 'SharedPush'
+    Target 'SharedPush' in project 'SharedPush' (no dependencies)
+    Target 'Dependencies-product' in project 'swift-dependencies'
+        ➜ Explicit dependency on target 'Dependencies' in project 'swift-dependencies'
+        ➜ Explicit dependency on target 'Clocks-product' in project 'swift-clocks'
+        ➜ Explicit dependency on target 'CombineSchedulers-product' in project 'combine-schedulers'
+        ➜ Explicit dependency on target 'ConcurrencyExtras-product' in project 'swift-concurrency-extras'
+        ➜ Explicit dependency on target 'IssueReporting-product' in project 'swift-issue-reporting'
+    Target 'Dependencies' in project 'swift-dependencies'
+        ➜ Explicit dependency on target 'Clocks-product' in project 'swift-clocks'
+        ➜ Explicit dependency on target 'CombineSchedulers-product' in project 'combine-schedulers'
+        ➜ Explicit dependency on target 'ConcurrencyExtras-product' in project 'swift-concurrency-extras'
+        ➜ Explicit dependency on target 'IssueReporting-product' in project 'swift-issue-reporting'
+    Target 'CombineSchedulers-product' in project 'combine-schedulers'
+        ➜ Explicit dependency on target 'CombineSchedulers' in project 'combine-schedulers'
+        ➜ Explicit dependency on target 'ConcurrencyExtras-product' in project 'swift-concurrency-extras'
+        ➜ Explicit dependency on target 'IssueReporting-product' in project 'swift-issue-reporting'
+    Target 'CombineSchedulers' in project 'combine-schedulers'
+        ➜ Explicit dependency on target 'ConcurrencyExtras-product' in project 'swift-concurrency-extras'
+        ➜ Explicit dependency on target 'IssueReporting-product' in project 'swift-issue-reporting'
+    Target 'Clocks-product' in project 'swift-clocks'
+        ➜ Explicit dependency on target 'Clocks' in project 'swift-clocks'
+        ➜ Explicit dependency on target 'ConcurrencyExtras-product' in project 'swift-concurrency-extras'
+        ➜ Explicit dependency on target 'IssueReporting-product' in project 'swift-issue-reporting'
+    Target 'Clocks' in project 'swift-clocks'
+        ➜ Explicit dependency on target 'ConcurrencyExtras-product' in project 'swift-concurrency-extras'
+        ➜ Explicit dependency on target 'IssueReporting-product' in project 'swift-issue-reporting'
+    Target 'IssueReporting-product' in project 'swift-issue-reporting'
+        ➜ Explicit dependency on target 'IssueReporting' in project 'swift-issue-reporting'
+    Target 'IssueReporting' in project 'swift-issue-reporting' (no dependencies)
+    Target 'ConcurrencyExtras-product' in project 'swift-concurrency-extras'
+        ➜ Explicit dependency on target 'ConcurrencyExtras' in project 'swift-concurrency-extras'
+    Target 'ConcurrencyExtras' in project 'swift-concurrency-extras' (no dependencies)
+    Target 'HAUtilities-product' in project 'HAUtilities'
+        ➜ Explicit dependency on target 'HAUtilities' in project 'HAUtilities'
+    Target 'HAUtilities' in project 'HAUtilities' (no dependencies)
+    Target 'HAWatchCommunicationMessages-product' in project 'HAWatchCommunicationMessages'
+        ➜ Explicit dependency on target 'HAWatchCommunicationMessages' in project 'HAWatchCommunicationMessages'
+    Target 'HAWatchCommunicationMessages' in project 'HAWatchCommunicationMessages' (no dependencies)
+    Target 'WebhookCrypto-product' in project 'WebhookCrypto'
+        ➜ Explicit dependency on target 'WebhookCrypto' in project 'WebhookCrypto'
+        ➜ Explicit dependency on target 'Sodium-product' in project 'Sodium'
+    Target 'WebhookCrypto' in project 'WebhookCrypto'
+        ➜ Explicit dependency on target 'Sodium-product' in project 'Sodium'
+    Target 'Sodium-product' in project 'Sodium'
+        ➜ Explicit dependency on target 'Sodium' in project 'Sodium'
+        ➜ Explicit dependency on target '_Clibsodium' in project 'Sodium'
+    Target 'Sodium' in project 'Sodium'
+        ➜ Explicit dependency on target '_Clibsodium' in project 'Sodium'
+    Target '_Clibsodium' in project 'Sodium' (no dependencies)
+    Target 'HANetworking-product' in project 'HANetworking'
+        ➜ Explicit dependency on target 'HANetworking' in project 'HANetworking'
+        ➜ Explicit dependency on target 'Alamofire-product' in project 'Alamofire'
+        ➜ Explicit dependency on target 'ObjectMapper-product' in project 'ObjectMapper'
+        ➜ Explicit dependency on target 'KeychainAccess-product' in project 'KeychainAccess'
+        ➜ Explicit dependency on target 'HAModels-product' in project 'HAModels'
+        ➜ Explicit dependency on target 'HAKit-product' in project 'HAKit'
+        ➜ Explicit dependency on target 'GRDB-product' in project 'GRDB'
+    Target 'HANetworking' in project 'HANetworking'
+        ➜ Explicit dependency on target 'Alamofire-product' in project 'Alamofire'
+        ➜ Explicit dependency on target 'ObjectMapper-product' in project 'ObjectMapper'
+        ➜ Explicit dependency on target 'KeychainAccess-product' in project 'KeychainAccess'
+        ➜ Explicit dependency on target 'HAModels-product' in project 'HAModels'
+        ➜ Explicit dependency on target 'HAKit-product' in project 'HAKit'
+        ➜ Explicit dependency on target 'GRDB-product' in project 'GRDB'
+    Target 'HAKit-product' in project 'HAKit'
+        ➜ Explicit dependency on target 'HAKit' in project 'HAKit'
+    Target 'HAModels-product' in project 'HAModels'
+        ➜ Explicit dependency on target 'HAModels' in project 'HAModels'
+        ➜ Explicit dependency on target 'GRDB-product' in project 'GRDB'
+    Target 'HAModels' in project 'HAModels'
+        ➜ Explicit dependency on target 'GRDB-product' in project 'GRDB'
+    Target 'GRDB-product' in project 'GRDB'
+        ➜ Explicit dependency on target 'GRDB' in project 'GRDB'
+        ➜ Explicit dependency on target 'GRDB_GRDB' in project 'GRDB'
+    Target 'GRDB' in project 'GRDB'
+        ➜ Explicit dependency on target 'GRDB_GRDB' in project 'GRDB'
+        ➜ Explicit dependency on target 'GRDBSQLite' in project 'GRDB'
+    Target 'GRDBSQLite' in project 'GRDB' (no dependencies)
+    Target 'GRDB_GRDB' in project 'GRDB' (no dependencies)
+    Target 'KeychainAccess-product' in project 'KeychainAccess'
+        ➜ Explicit dependency on target 'KeychainAccess' in project 'KeychainAccess'
+    Target 'KeychainAccess' in project 'KeychainAccess' (no dependencies)
+    Target 'ObjectMapper-product' in project 'ObjectMapper'
+        ➜ Explicit dependency on target 'ObjectMapper' in project 'ObjectMapper'
+    Target 'ObjectMapper' in project 'ObjectMapper' (no dependencies)
+    Target 'Alamofire-product' in project 'Alamofire'
+        ➜ Explicit dependency on target 'Alamofire' in project 'Alamofire'
+        ➜ Explicit dependency on target 'Alamofire_Alamofire' in project 'Alamofire'
+    Target 'Alamofire' in project 'Alamofire'
+        ➜ Explicit dependency on target 'Alamofire_Alamofire' in project 'Alamofire'
+    Target 'Alamofire_Alamofire' in project 'Alamofire' (no dependencies)
+    Target 'HADesignSystem-product' in project 'HADesignSystem'
+        ➜ Explicit dependency on target 'HADesignSystem' in project 'HADesignSystem'
+        ➜ Explicit dependency on target 'SFSafeSymbols-product' in project 'SFSafeSymbols'
+        ➜ Explicit dependency on target 'HAIconic-product' in project 'HAIconic'
+    Target 'HADesignSystem' in project 'HADesignSystem'
+        ➜ Explicit dependency on target 'SFSafeSymbols-product' in project 'SFSafeSymbols'
+        ➜ Explicit dependency on target 'HAIconic-product' in project 'HAIconic'
+    Target 'HAIconic-product' in project 'HAIconic'
+        ➜ Explicit dependency on target 'HAIconic' in project 'HAIconic'
+        ➜ Explicit dependency on target 'HAIconic_HAIconic' in project 'HAIconic'
+    Target 'HAIconic' in project 'HAIconic'
+        ➜ Explicit dependency on target 'HAIconic_HAIconic' in project 'HAIconic'
+    Target 'HAIconic_HAIconic' in project 'HAIconic' (no dependencies)
+    Target 'SFSafeSymbols-product' in project 'SFSafeSymbols'
+        ➜ Explicit dependency on target 'SFSafeSymbols' in project 'SFSafeSymbols'
+    Target 'SFSafeSymbols' in project 'SFSafeSymbols' (no dependencies)
+    Target 'PromiseKitDynamic-product' in project 'PromiseKitDynamic'
+        ➜ Explicit dependency on target 'PromiseKitDynamic' in project 'PromiseKitDynamic'
+        ➜ Explicit dependency on target 'PromiseKit-product' in project 'PromiseKit'
+        ➜ Explicit dependency on target 'HAKit+PromiseKit-product' in project 'HAKit'
+    Target 'PromiseKitDynamic' in project 'PromiseKitDynamic'
+        ➜ Explicit dependency on target 'PromiseKit-product' in project 'PromiseKit'
+        ➜ Explicit dependency on target 'HAKit+PromiseKit-product' in project 'HAKit'
+    Target 'HAKit+PromiseKit-product' in project 'HAKit'
+        ➜ Explicit dependency on target 'HAKit+PromiseKit' in project 'HAKit'
+        ➜ Explicit dependency on target 'HAKit' in project 'HAKit'
+        ➜ Explicit dependency on target 'PromiseKit-product' in project 'PromiseKit'
+    Target 'HAKit+PromiseKit' in project 'HAKit'
+        ➜ Explicit dependency on target 'HAKit' in project 'HAKit'
+        ➜ Explicit dependency on target 'PromiseKit-product' in project 'PromiseKit'
+    Target 'HAKit' in project 'HAKit' (no dependencies)
+    Target 'PromiseKit-product' in project 'PromiseKit'
+        ➜ Explicit dependency on target 'PromiseKit' in project 'PromiseKit'
+        ➜ Explicit dependency on target 'PromiseKit_PromiseKit' in project 'PromiseKit'
+    Target 'PromiseKit' in project 'PromiseKit'
+        ➜ Explicit dependency on target 'PromiseKit_PromiseKit' in project 'PromiseKit'
+    Target 'PromiseKit_PromiseKit' in project 'PromiseKit' (no dependencies)
+    Target 'Codegen' in project 'HomeAssistant' (no dependencies)
+
+GatherProvisioningInputs
+
+CreateBuildDescription
+
+ExecuteExternalTool /usr/share/swift/usr/bin/clang -v -E -dM -isysroot /home/runner/work/_temp/campaign-private/config/swiftpm/swift-sdks/darwin.artifactbundle/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.2.sdk -x c -c /dev/null
+
+ExecuteExternalTool /usr/share/swift/usr/bin/swiftc --version
+
+ExecuteExternalTool /usr/share/swift/usr/bin/ld.lld -version_details
+
+ExecuteExternalTool /usr/share/swift/usr/bin/clang -v -E -dM -arch arm64 -isysroot /home/runner/work/_temp/campaign-private/config/swiftpm/swift-sdks/darwin.artifactbundle/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.2.sdk -x objective-c -c /dev/null
+
+ExecuteExternalTool /usr/share/swift/usr/bin/ld.lld -v
+
+ExecuteExternalTool /usr/share/swift/usr/bin/clang -v -E -dM -arch arm64 -isysroot /home/runner/work/_temp/campaign-private/config/swiftpm/swift-sdks/darwin.artifactbundle/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.2.sdk -x c -c /dev/null
+
+ExecuteExternalTool /home/runner/work/_temp/campaign-private/config/swiftpm/swift-sdks/darwin.artifactbundle/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/bin/ibtool --version --output-format xml1
+
+ExecuteExternalTool /home/runner/work/_temp/campaign-private/work/dd-debug/Build/Intermediates.noindex/SweetPad/Tools/3632f8cded8ad021/actool --version --output-format xml1
+
+ExecuteExternalTool /home/runner/work/_temp/campaign-private/work/dd-debug/Build/Intermediates.noindex/SweetPad/Tools/3632f8cded8ad021/actool --print-asset-tag-combinations --output-format xml1 /home/runner/work/_temp/campaign-private/work/app/Sources/App/Resources/AppIcon.icon /home/runner/work/_temp/campaign-private/work/app/Sources/App/Resources/AppIcon.dev.icon /home/runner/work/_temp/campaign-private/work/app/Sources/App/Resources/Assets.xcassets /home/runner/work/_temp/campaign-private/work/app/Sources/Shared/Assets/Colors.xcassets /home/runner/work/_temp/campaign-private/work/app/Sources/Shared/Assets/SharedAssets.xcassets
+
+Build description signature: e9316772739d705b69eda4632bb8a3b1
+Build description path: /home/runner/work/_temp/campaign-private/work/dd-debug/Build/Intermediates.noindex/XCBuildData/e9316772739d705b69eda4632bb8a3b1.xcbuilddata
+note: Run script build phase 'Enable Special Entitlements' will be run during every build because the option to run the script phase "Based on dependency analysis" is unchecked.
+warning: Run script build phase 'Swiftlint' will be run during every build because it does not specify any outputs. To address this issue, either add output dependencies to the script phase, or configure it to run in every build by unchecking "Based on dependency analysis" in the script phase.
+error: Failed to read asset tags: The command `(cd /home/runner/work/_temp/campaign-private/work/app && env -i /home/runner/work/_temp/campaign-private/work/dd-debug/Build/Intermediates.noindex/SweetPad/Tools/3632f8cded8ad021/actool --print-asset-tag-combinations --output-format xml1 /home/runner/work/_temp/campaign-private/work/app/Sources/App/Resources/AppIcon.icon /home/runner/work/_temp/campaign-private/work/app/Sources/App/Resources/AppIcon.dev.icon /home/runner/work/_temp/campaign-private/work/app/Sources/App/Resources/Assets.xcassets /home/runner/work/_temp/campaign-private/work/app/Sources/Shared/Assets/Colors.xcassets /home/runner/work/_temp/campaign-private/work/app/Sources/Shared/Assets/SharedAssets.xcassets)` exited with status 1. The command's standard output was:
+
+/* com.apple.actool.errors */
+: error: --compile is required
+
+
+note: Run script build phase 'Enable Special Entitlements' will be run during every build because the option to run the script phase "Based on dependency analysis" is unchecked.
+note: Run script build phase 'Run SwiftLint' will be run during every build because the option to run the script phase "Based on dependency analysis" is unchecked.
+** BUILD FAILED **
+
+
+The following build commands failed:
+	Building project HomeAssistant with scheme App-Debug
+(1 failure)

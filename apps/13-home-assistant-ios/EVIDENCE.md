@@ -152,11 +152,13 @@ credentials and unsets them before running `run-qualification.sh`.
 | Item | Status | Measured result |
 |---|---|---|
 | Toolchain provisioning, SDK install | ✅ executed | xcodebuild front end works; 19 targets / 20 schemes listed |
-| Debug simulator, as configured | 🔴 failed (65) | `Unable to find sdk 'watchos'` before signing |
+| Debug simulator, as configured | 🔴 failed (65) | current toolchain: `actool` asset-tag failure (run 47887505955); earlier: missing watchOS |
 | Debug simulator, signing override | 🔴 failed (65) | same |
 | Debug simulator, full SDK (no `--slim`) | 🔴 not possible | store has no `WatchOS.platform` (platform listings in `evidence/`) |
 | `Shared-iOS` scheme (watch-free) | 🔴 failed (65) | 61-target graph + SPM compile OK, then `Run SwiftGen` → `no such module 'AppKit'` |
-| `Extensions-Widgets` scheme | 🔴 failed (65) | watchOS graph error |
+| `Extensions-Widgets` scheme | 🔴 failed (65) | watchOS graph error (pre-pruning toolchain) |
+| watchOS pruning (`ab4f73675`) | ✅ verified | companion targets pruned, build advances past graph construction |
+| `actool` asset tags | 🔴 failed | `--print-asset-tag-combinations` → `--compile is required` (issue #4) |
 | Release simulator / device `.ipa`+`.dSYM` | ⚪ not reached | downstream of the same schemes |
 | `Tests-Unit` | ⚪ not reached | builds `App`; same blocker |
 | x86sim install/launch/lifecycle | ⚪ not run | no `.app` |

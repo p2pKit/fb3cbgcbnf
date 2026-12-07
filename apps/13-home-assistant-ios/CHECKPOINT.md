@@ -13,7 +13,7 @@ executable (no `.app`).
 | A — Source & feature inspection | ✅ Complete | `FEATURE-INVENTORY.md`; `EVIDENCE.md`; deterministic `scripts/build-audit.py`; three green CI audit runs |
 | A — External `xtool.yml` manifest | ✅ Complete, verdict **not expressible** | `manifest/README.md`; `xtool` v2 requires explicit `host.sources` for one executable |
 | A — Workflow + UITA script | ✅ Complete | `run-qualification.sh`, `uitests/qualify_home_assistant.py`, isolated-HA + assertion scripts |
-| B — Debug simulator `.app` | 🔴 **Failed (reproduced)** | `error: Unable to find sdk 'watchos'`; store has no WatchOS platform; App embeds `WatchApp` |
+| B — Debug simulator `.app` | 🔴 **Failed (current platform blocker)** | watchOS pruning now works; build stops in `actool --print-asset-tag-combinations` (`--compile is required`) — issue #4 |
 | B — Release simulator `.app` | ⚪ Not reached | downstream of the same scheme |
 | B — arm64 device `.ipa`/`.dSYM` | 🔴 Failed (same cause) | `build-device-release` exit 65, watchOS graph |
 | B — Unit tests | ⚪ Not reached | `Tests-Unit` builds `App`; same blocker |
@@ -21,22 +21,22 @@ executable (no `.app`).
 | D — Features (onboarding, WebView, WebSocket, sensors, notifications, location, themes) | ⚪ Not executable | no `.app`; harness committed |
 | E — 1x/2x performance | ⚪ Not measurable | no launchable process |
 
-## Confirmed blockers (both reproduced)
+## Blocker status
 
-1. **Pinned Xcode store lacks watchOS.** Store and installed bundle both list only
-   `MacOSX.platform`, `iPhoneOS.platform`, `iPhoneSimulator.platform`. The `App`
-   target unconditionally embeds `WatchApp` (`project.pbxproj:579-587`, `:761`), so
-   `App-Debug` cannot construct its graph. Baseline scope: slim SDK is iOS-only →
-   **capability boundary, not a defect**.
-2. **`Run SwiftGen` needs a macOS host.** With the watch-free `Shared-iOS` scheme
-   the 61-target graph and SPM compilation proceed, then SwiftGen (built by
-   `Tools/build_tool` for `x86_64-unknown-linux-gnu`) fails on `import AppKit`
-   (`BuildTools/Package.swift:7` declares macOS only). App-side build tooling →
-   **not a platform defect**.
+1. ✅ **Resolved by platform:** watchOS companion pruning in `x86sim ab4f73675`
+   removes the `WatchApp`/watch widget targets and `Embed Watch Content` when no
+   WatchOS SDK is present (verified in run 47887505955, no app edits).
+2. 🔴 **Current platform defect:** `actool --print-asset-tag-combinations` runs the
+   cached SweetPad tool under `env -i` and fails with `--compile is required`;
+   the `#55` override did not replace that cache entry. Filed as
+   [#4](https://github.com/p2pKit/fb3cbgcbnf/issues/4).
+3. 🟠 **Latent, app-side:** `Run SwiftGen` builds SwiftGen for the Linux host and
+   imports AppKit (`BuildTools/Package.swift:7`). Reached via `Shared-iOS`; will
+   block `App` once `actool` is fixed.
 
 ## Runs
 
-Authoritative run: https://github.com/ios-linux/ios-linux-qualification/actions/runs/47730903292
+Authoritative runs: https://github.com/ios-linux/ios-linux-qualification/actions/runs/47887505955 (current toolchain) · https://github.com/ios-linux/ios-linux-qualification/actions/runs/47730903292 (partial schemes)
 Full list and sanitized excerpts: `evidence/2026-12-07/RUNS.md`.
 
 ## Owned artifacts (branch `agent-13-home-assistant-ios`)
@@ -52,10 +52,10 @@ Full list and sanitized excerpts: `evidence/2026-12-07/RUNS.md`.
 
 ## Issues filed
 
-- [#1](https://github.com/p2pKit/fb3cbgcbnf/issues/1) — `x86sim` `xcodebuild` accepts
-  `-target` but ignores it, falling back to a nonexistent scheme and exiting 65
-  with no diagnostic. Low severity; discovered while trying a watch-free build.
-  The two blockers themselves are not platform defects (see `REPORT.md` §7).
+- [#4](https://github.com/p2pKit/fb3cbgcbnf/issues/4) — `actool` asset-tag discovery
+  fails (`--compile is required`); current build blocker.
+- [#1](https://github.com/p2pKit/fb3cbgcbnf/issues/1) — `x86sim` `xcodebuild` ignores
+  `-target`; low severity, workaround via schemes.
 
 ## Next action if the campaign continues
 
