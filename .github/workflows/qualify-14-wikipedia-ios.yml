@@ -1,0 +1,699 @@
+name: Qualify 14 — Wikipedia for iOS
+
+# Independent, read-only compatibility qualification of wikimedia/wikipedia-ios on the
+# pinned Linux Apple toolchain (xtool 4af76c88) + iOS 27.2 simulator (x86sim 0b82626e6).
+#
+# Hard rules encoded here:
+#   * ubuntu-24.04 free GitHub-hosted runners only. No macOS runner, no local build.
+#   * The application is cloned at one pinned SHA and never edited; every artefact this
+#     workflow produces lives under apps/14-wikipedia-ios/ in p2pKit/fb3cbgcbnf.
+#   * Proprietary Xcode/SDK bytes are never printed, committed, or uploaded.
+#
+# Optional measurement inputs (workflow_dispatch only):
+#   fidelity=fast|high   simulator fidelity recorded in the run (1x / 2x evidence)
+#   phases               comma list of UITA phases: harness,rtl,theme,offline
+#   skip_app_host_probe  "1" to skip the external-manifest experiment
+
+on:
+  workflow_dispatch:
+    inputs:
+      fidelity:
+        description: 'Simulator fidelity for this run (fast = 1x, high = 2x)'
+        type: choice
+        options: [fast, high]
+        default: fast
+      phases:
+        description: 'UITA phases to run against the harness app'
+        type: string
+        default: 'harness,rtl,theme'
+      skip_app_host_probe:
+        description: 'Skip the experimental external app manifest probe'
+        type: boolean
+        default: false
+  push:
+    branches: ['agent-14-wikipedia-ios']
+    paths:
+      - 'apps/14-wikipedia-ios/**'
+      - '.github/workflows/qualify-14-wikipedia-ios.yml'
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: qualify-14-wikipedia-ios-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  APP_REPO: https://github.com/wikimedia/wikipedia-ios.git
+  APP_SHA: b64bc6201c60bef3b4687aaae47d3f77185a5be1
+  XTOOL_REV: 4af76c8807293861beb9fe948b781477ec3d35bf
+  X86SIM_REV: 0b82626e615b3f3547b6d52e8d2c9a41e78e8391
+  UITA_REV: eb4aa1116513de6228b23a599782a7a2c2e16f41
+  RUNTIME_BUILD: '24B8117'
+  EVIDENCE: ${{ github.workspace }}/evidence
+  X86SIM_CI_DIR: ${{ github.workspace }}/.x86sim-ci
+  X86SIM_DATA: /mnt/x86sim/data
+  X86SIM_CACHE: /mnt/x86sim/cache
+  X86SIM_CI_FIDELITY: ${{ inputs.fidelity || 'fast' }}
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Preflight — are the two platform inputs provisioned? Never prints values.
+  # ---------------------------------------------------------------------------
+  preflight:
+    name: Preflight / platform inputs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      platform_inputs: ${{ steps.probe.outputs.platform_inputs }}
+    steps:
+      - name: Detect platform secrets
+        id: probe
+        env:
+          AGE_ID: ${{ secrets.QUALIFICATION_COMPONENT_AGE_IDENTITY }}
+          GHCR: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+          REF: ${{ vars.QUALIFICATION_COMPONENT_REGISTRY_REF }}
+        run: |
+          set -euo pipefail
+          age=absent; ghcr=absent; ref=absent
+          [[ -n "${AGE_ID:-}" ]] && age=present
+          [[ -n "${GHCR:-}" ]] && ghcr=present
+          [[ -n "${REF:-}" ]] && ref=present
+          {
+            echo '### Platform input probe'
+            echo ''
+            echo '| Input | State |'
+            echo '| --- | --- |'
+            echo "| secret \`QUALIFICATION_COMPONENT_AGE_IDENTITY\` | $age |"
+            echo "| secret \`IOS_LINUX_GHCR_TOKEN\` | $ghcr |"
+            echo "| var \`QUALIFICATION_COMPONENT_REGISTRY_REF\` | $ref |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$age" == present && "$ghcr" == present ]]; then
+            echo 'platform_inputs=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'platform_inputs=false' >> "$GITHUB_OUTPUT"
+            echo '::warning::Platform secrets are not provisioned; build/runtime jobs are skipped.'
+          fi
+
+      - name: Probe anonymous reachability of the pinned images
+        run: |
+          set -euo pipefail
+          token=$(curl -fsS "https://ghcr.io/token?scope=repository:ios-linux/qualification-xtool-ci:pull&service=ghcr.io" \
+            | python3 -c 'import json,sys; print(json.load(sys.stdin).get("token",""))' || true)
+          code=$(curl -s -o /dev/null -w '%{http_code}' \
+            -H "Authorization: Bearer ${token}" \
+            -H 'Accept: application/vnd.oci.image.manifest.v1+json' \
+            'https://ghcr.io/v2/ios-linux/qualification-xtool-ci/manifests/sha256:e9eaeab04f49fa45c46b7910070188e0c0c53434b5cf6ceed425fdd1ceef4986' || true)
+          {
+            echo ''
+            echo "Anonymous pull of the pinned xtool image: **HTTP $code** (403/401 = private, token required)."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # ---------------------------------------------------------------------------
+  # Phase A — deterministic, secret-free inventory. Always runs.
+  # ---------------------------------------------------------------------------
+  static-audit:
+    name: Phase A / pinned inventory
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Clone the application at the pinned revision (read-only)
+        run: |
+          set -euo pipefail
+          git init -q app-src
+          git -C app-src remote add origin "$APP_REPO"
+          git -C app-src -c protocol.version=2 fetch -q --depth 1 origin "$APP_SHA"
+          git -C app-src checkout -q --detach FETCH_HEAD
+          test "$(git -C app-src rev-parse HEAD)" = "$APP_SHA"
+          git -C app-src status --porcelain > "$RUNNER_TEMP/clean.txt"
+          test ! -s "$RUNNER_TEMP/clean.txt"
+
+      - name: Run the static inventory
+        run: |
+          set -euo pipefail
+          mkdir -p "$EVIDENCE"
+          python3 apps/14-wikipedia-ios/audit/inventory.py app-src "$EVIDENCE/inventory.json"
+          python3 - "$EVIDENCE/inventory.json" <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json, sys
+          d = json.load(open(sys.argv[1]))
+          c = d["counts"]
+          print("\n### Phase A inventory\n")
+          print(f"* commit: `{d['commit_sha']}` ({d['commit_date']})")
+          print(f"* license: {d['license']}")
+          print(f"* Swift {c['swift_files']} files / {c['swift_loc']} LOC; "
+                f"Objective-C {c['objc_implementation_files']} .m / {c['objc_header_files']} .h / {c['objc_loc']} LOC")
+          print(f"* storyboards {c['storyboards']}, xibs {c['xibs']}, asset catalogs {c['asset_catalogs']}, "
+                f"Core Data models {c['core_data_models']}, Icon Composer bundles {c['icon_composer_bundles']}")
+          print(f"* localizations: {d['localization']['native_localization_bundles']} package .lproj, "
+                f"{d['localization']['app_localization_bundles']} app .lproj, "
+                f"{d['localization']['wikipedia_languages']} languages")
+          print(f"* Xcode targets: {len(d['xcode_project']['targets'])}; "
+                f"schemes: {len(d['xcode_project']['schemes'])}")
+          macos = d["build_host_requirements"]["macos_only_build_phase_scripts"]
+          print(f"* macOS-only build phases: {len(macos)}")
+          for item in macos:
+              print(f"  * `{item['target']}` / `{item['phase']}` -> {item['macos_tool_invocations']}")
+          PY
+
+      - name: Probe external-manifest shape (no build)
+        run: |
+          set -euo pipefail
+          mkdir -p "$EVIDENCE"
+          python3 apps/14-wikipedia-ios/audit/generate_host_manifest.py \
+            app-src "$EVIDENCE/host-manifest-preview.yml" --manifest-root . || true
+          head -12 "$EVIDENCE/host-manifest-preview.yml" > "$EVIDENCE/host-manifest-head.txt" || true
+          grep -c 'app-src/' "$EVIDENCE/host-manifest-preview.yml" > "$EVIDENCE/host-source-count.txt" || true
+          cat "$EVIDENCE/host-source-count.txt"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qualify-14-phase-a
+          path: ${{ env.EVIDENCE }}
+          if-no-files-found: warn
+
+  # ---------------------------------------------------------------------------
+  # Phase B — platform build. Requires the encrypted Xcode store + GHCR token.
+  # ---------------------------------------------------------------------------
+  platform-build:
+    name: Phase B / SwiftPM build + device artefacts
+    needs: preflight
+    if: needs.preflight.outputs.platform_inputs == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      PACKAGE_REGISTRY_REF: ${{ vars.QUALIFICATION_COMPONENT_REGISTRY_REF }}
+      PLATFORM_INPUTS: confirmed
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install pinned fetch/extract tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends squashfs-tools zstd unzip jq
+
+      - uses: oras-project/setup-oras@v2
+        with:
+          version: 1.4.0
+
+      - name: Clone the application at the pinned revision (read-only)
+        run: |
+          set -euo pipefail
+          git init -q app-src
+          git -C app-src remote add origin "$APP_REPO"
+          git -C app-src -c protocol.version=2 fetch -q --depth 1 origin "$APP_SHA"
+          git -C app-src checkout -q --detach FETCH_HEAD
+          test "$(git -C app-src rev-parse HEAD)" = "$APP_SHA"
+
+      - name: Provision LLVM/Clang 20 + Swift 6.4.3
+        run: |
+          set -euo pipefail
+          bash shared/setup/darwin-llvm.sh
+          bash shared/setup/swift-linux.sh
+
+      - name: Provision pinned xtool + x86sim
+        env:
+          GH_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$EVIDENCE"
+          bash shared/provision-baseline.sh full 2>&1 | tee "$EVIDENCE/provision.log"
+
+      - name: Pin the x86sim sources used by the CI scripts
+        run: |
+          set -euo pipefail
+          git clone -q https://github.com/ios-linux/x86sim .deps/x86sim
+          git -C .deps/x86sim checkout -q "$X86SIM_REV"
+          test "$(git -C .deps/x86sim rev-parse HEAD)" = "$X86SIM_REV"
+          test -x .deps/x86sim/ci/x86sim-ci.sh || test -f .deps/x86sim/ci/x86sim-ci.sh
+
+      - name: Receive and decrypt the pinned Xcode 27.2 store
+        env:
+          PACKAGE_AGE_IDENTITY: ${{ secrets.QUALIFICATION_COMPONENT_AGE_IDENTITY }}
+          GH_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+          GITHUB_ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/store"
+          start=$(date +%s)
+          bash shared/setup/receive-xcode-registry.sh "$RUNNER_TEMP/store" \
+            2>&1 | tee "$EVIDENCE/store-receive.log"
+          end=$(date +%s)
+          echo "store_receive_seconds=$((end - start))" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Install the Darwin Swift SDK (slim)
+        run: |
+          set -euo pipefail
+          store="$RUNNER_TEMP/store"
+          cd "$store"
+          unzip -o -q artifact.zip -d . || true
+          if [[ -f manifest.json ]]; then
+            jq -r 'keys[]' manifest.json > "$EVIDENCE/store-manifest-keys.txt"
+          fi
+          source_dir=""
+          if [[ -d Xcode.app ]]; then
+            source_dir=Xcode.app
+          elif [[ -f xcode-sdk-input.tar.zst ]]; then
+            /usr/bin/time -p tar --zstd -xf xcode-sdk-input.tar.zst -C "$RUNNER_TEMP"
+            source_dir=$(find "$RUNNER_TEMP" -maxdepth 3 -name 'Xcode*.app' -type d | head -1)
+          elif [[ -f darwin.xtoolsdk ]]; then
+            source_dir=darwin.xtoolsdk
+          fi
+          test -n "$source_dir"
+          export PATH="$RUNNER_TEMP/baseline-tools/bin:$PATH"
+          xtool sdk install --slim "$source_dir" 2>&1 | tee "$EVIDENCE/xtool-sdk-install.log"
+          xtool sdk status 2>&1 | tee "$EVIDENCE/xtool-sdk-status.log"
+          bundle="${XDG_CONFIG_HOME:-$HOME/.config}/swiftpm/swift-sdks/darwin.artifactbundle"
+          if [[ -f "$bundle/swift-sdk.json" ]]; then
+            jq -r '.targetTriples | keys[]' "$bundle/swift-sdk.json" | tee "$EVIDENCE/xtool-target-triples.txt"
+          fi
+
+      - name: Resolve the application's Swift packages (Debug)
+        id: resolve
+        run: |
+          set -euo pipefail
+          export PATH="$RUNNER_TEMP/baseline-tools/bin:$PATH"
+          cd apps/14-wikipedia-ios/manifest
+          swift package --disable-sandbox resolve 2>&1 | tee "$EVIDENCE/swiftpm-resolve.log"
+
+      - name: Build the qualification host (Debug, arm64 simulator)
+        id: build_debug
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          export PATH="$RUNNER_TEMP/baseline-tools/bin:$PATH"
+          cd apps/14-wikipedia-ios/manifest
+          start=$(date +%s)
+          set +e
+          xtool dev build --configuration debug --triple arm64-apple-ios-simulator \
+            --receipt "$EVIDENCE/receipt-debug.json" > "$EVIDENCE/build-debug.log" 2>&1
+          rc=$?
+          set -e
+          end=$(date +%s)
+          tail -25 "$EVIDENCE/build-debug.log" || true
+          echo "debug_build_exit=$rc" >> "$GITHUB_OUTPUT"
+          echo "debug_build_seconds=$((end - start))" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Debug simulator build — exit $rc, $((end - start))s"
+            echo '```'
+            tail -15 "$EVIDENCE/build-debug.log" || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          find . -maxdepth 3 -name '*.app' -type d -print | tee "$EVIDENCE/app-debug-paths.txt"
+
+      - name: Build the qualification host (Release, arm64 simulator)
+        id: build_release
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          export PATH="$RUNNER_TEMP/baseline-tools/bin:$PATH"
+          cd apps/14-wikipedia-ios/manifest
+          start=$(date +%s)
+          set +e
+          xtool dev build --configuration release --triple arm64-apple-ios-simulator \
+            --receipt "$EVIDENCE/receipt-release-sim.json" > "$EVIDENCE/build-release-sim.log" 2>&1
+          rc=$?
+          set -e
+          end=$(date +%s)
+          tail -20 "$EVIDENCE/build-release-sim.log" || true
+          echo "release_sim_build_exit=$rc" >> "$GITHUB_OUTPUT"
+          echo "release_sim_build_seconds=$((end - start))" >> "$GITHUB_OUTPUT"
+
+      - name: Build the device .ipa + dSYM (arm64, unsigned)
+        id: build_device
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          export PATH="$RUNNER_TEMP/baseline-tools/bin:$PATH"
+          cd apps/14-wikipedia-ios/manifest
+          start=$(date +%s)
+          set +e
+          xtool dev build --configuration release --triple arm64-apple-ios --ipa \
+            --receipt "$EVIDENCE/receipt-release-device.json" \
+            > "$EVIDENCE/build-device.log" 2>&1
+          rc=$?
+          set -e
+          end=$(date +%s)
+          tail -20 "$EVIDENCE/build-device.log" || true
+          echo "device_build_exit=$rc" >> "$GITHUB_OUTPUT"
+          echo "device_build_seconds=$((end - start))" >> "$GITHUB_OUTPUT"
+          find . -maxdepth 3 \( -name '*.ipa' -o -name '*.dSYM' \) -print | tee "$EVIDENCE/device-artifacts.txt"
+
+      - name: Inventory the produced bundles (sizes only)
+        run: |
+          set -euo pipefail
+          {
+            echo '### Produced bundles'
+            echo ''
+            echo '| artefact | size |'
+            echo '| --- | --- |'
+            find apps/14-wikipedia-ios/manifest -maxdepth 3 \( -name '*.app' -o -name '*.ipa' -o -name '*.dSYM' \) -print0 \
+              | while IFS= read -r -d '' p; do echo "| \`$(basename "$p")\` | $(du -sh "$p" | cut -f1) |"; done
+          } | tee "$EVIDENCE/bundles.md" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qualify-14-phase-b
+          path: ${{ env.EVIDENCE }}
+          if-no-files-found: warn
+
+      - name: Clean up decrypted SDK material
+        if: always()
+        run: |
+          rm -rf -- "$RUNNER_TEMP/store" "$RUNNER_TEMP"/Xcode*.app "$RUNNER_TEMP"/darwin.xtoolsdk || true
+          rm -rf -- "$HOME/.swiftpm/swift-sdks" "${XDG_CONFIG_HOME:-$HOME/.config}/swiftpm/swift-sdks" || true
+          df -h / /mnt 2>/dev/null || df -h /
+
+  # ---------------------------------------------------------------------------
+  # Phase B' — the honest external-manifest experiment on the real app target.
+  # Expected to be refused or to fail; the log is the evidence either way.
+  # ---------------------------------------------------------------------------
+  app-host-probe:
+    name: Phase B / external app manifest probe
+    needs: [preflight, platform-build]
+    if: needs.preflight.outputs.platform_inputs == 'true' && inputs.skip_app_host_probe != true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      PACKAGE_REGISTRY_REF: ${{ vars.QUALIFICATION_COMPONENT_REGISTRY_REF }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install pinned tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends squashfs-tools zstd unzip jq
+      - uses: oras-project/setup-oras@v2
+        with:
+          version: 1.4.0
+      - name: Clone the application at the pinned revision (read-only)
+        run: |
+          set -euo pipefail
+          git init -q app-src
+          git -C app-src remote add origin "$APP_REPO"
+          git -C app-src -c protocol.version=2 fetch -q --depth 1 origin "$APP_SHA"
+          git -C app-src checkout -q --detach FETCH_HEAD
+          test "$(git -C app-src rev-parse HEAD)" = "$APP_SHA"
+      - name: Provision LLVM/Clang 20 + Swift 6.4.3 + xtool
+        env:
+          GH_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$EVIDENCE"
+          bash shared/setup/darwin-llvm.sh
+          bash shared/setup/swift-linux.sh
+          bash shared/provision-baseline.sh --xtool-only 2>&1 | tee "$EVIDENCE/provision-xtool.log"
+      - name: Receive + install the Darwin SDK
+        env:
+          PACKAGE_AGE_IDENTITY: ${{ secrets.QUALIFICATION_COMPONENT_AGE_IDENTITY }}
+          GH_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+          GITHUB_ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/store"
+          bash shared/setup/receive-xcode-registry.sh "$RUNNER_TEMP/store"
+          cd "$RUNNER_TEMP/store"
+          unzip -o -q artifact.zip -d . || true
+          if [[ -d Xcode.app ]]; then target=Xcode.app
+          elif [[ -f xcode-sdk-input.tar.zst ]]; then
+            tar --zstd -xf xcode-sdk-input.tar.zst -C "$RUNNER_TEMP"
+            target=$(find "$RUNNER_TEMP" -maxdepth 3 -name 'Xcode*.app' -type d | head -1)
+          else target=darwin.xtoolsdk; fi
+          export PATH="$RUNNER_TEMP/baseline-tools/bin:$PATH"
+          xtool sdk install --slim "$target" 2>&1 | tee "$EVIDENCE/xtool-sdk-install.log"
+      - name: Generate the external host manifest
+        run: |
+          set -euo pipefail
+          mkdir -p apps/14-wikipedia-ios/manifest/host-probe
+          python3 apps/14-wikipedia-ios/audit/generate_host_manifest.py \
+            app-src apps/14-wikipedia-ios/manifest/host-probe/xtool.yml \
+            --manifest-root apps/14-wikipedia-ios/manifest/host-probe | tee "$EVIDENCE/host-manifest-generation.log"
+      - name: Attempt the app build from the external manifest
+        id: host_build
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          export PATH="$RUNNER_TEMP/baseline-tools/bin:$PATH"
+          cd apps/14-wikipedia-ios/manifest/host-probe
+          start=$(date +%s)
+          set +e
+          xtool dev build --configuration debug --triple arm64-apple-ios-simulator \
+            > "$EVIDENCE/host-build.log" 2>&1
+          rc=$?
+          set -e
+          end=$(date +%s)
+          echo "host_build_exit=$rc" >> "$GITHUB_OUTPUT"
+          echo "host_build_seconds=$((end - start))" >> "$GITHUB_OUTPUT"
+          {
+            echo '### External app manifest probe'
+            echo ''
+            echo "exit=$rc seconds=$((end - start))"
+            echo '```'
+            grep -E 'error|warning: ' "$EVIDENCE/host-build.log" | head -20 || true
+            tail -10 "$EVIDENCE/host-build.log" || true
+            echo '```'
+          } | tee "$EVIDENCE/host-build.md" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qualify-14-app-host-probe
+          path: ${{ env.EVIDENCE }}
+          if-no-files-found: warn
+      - name: Clean up
+        if: always()
+        run: |
+          rm -rf -- "$RUNNER_TEMP/store" "$RUNNER_TEMP"/Xcode*.app || true
+
+  # ---------------------------------------------------------------------------
+  # Phases C–E — runtime, UITA scenarios, 1x/2x performance & stability.
+  # ---------------------------------------------------------------------------
+  runtime:
+    name: Phase C–E / x86sim runtime + UITA
+    needs: [preflight, platform-build]
+    if: needs.preflight.outputs.platform_inputs == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      PACKAGE_REGISTRY_REF: ${{ vars.QUALIFICATION_COMPONENT_REGISTRY_REF }}
+      UI_TEST_ACTIONS_DIR: ${{ github.workspace }}/.deps/ui-test-actions
+      QUALIFICATION_OUT: ${{ github.workspace }}/evidence/uita
+      QUALIFICATION_PHASE: ${{ inputs.phases || 'harness' }}
+      QUALIFICATION_BUNDLE_ID: org.wikimedia.qualification.wikipedia14
+      QUALIFICATION_THEME: delta
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install runtime dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends squashfs-tools zstd unzip jq
+          bash shared/setup/x86sim-userns.sh
+          bash shared/setup/x86sim-libimobiledevice.sh
+          sudo mkdir -p /mnt/x86sim/data /mnt/x86sim/cache
+          sudo chown -R "$(id -u):$(id -g)" /mnt/x86sim
+      - uses: oras-project/setup-oras@v2
+        with:
+          version: 1.4.0
+      - name: Clone the application at the pinned revision (read-only)
+        run: |
+          set -euo pipefail
+          git init -q app-src
+          git -C app-src remote add origin "$APP_REPO"
+          git -C app-src -c protocol.version=2 fetch -q --depth 1 origin "$APP_SHA"
+          git -C app-src checkout -q --detach FETCH_HEAD
+          test "$(git -C app-src rev-parse HEAD)" = "$APP_SHA"
+      - name: Pin the x86sim sources + ui-test-actions
+        run: |
+          set -euo pipefail
+          git clone -q https://github.com/ios-linux/x86sim .deps/x86sim
+          git -C .deps/x86sim checkout -q "$X86SIM_REV"
+          test "$(git -C .deps/x86sim rev-parse HEAD)" = "$X86SIM_REV"
+          git clone -q https://github.com/ui-test-actions/ui-test-actions .deps/ui-test-actions
+          git -C .deps/ui-test-actions checkout -q "$UITA_REV"
+          test "$(git -C .deps/ui-test-actions rev-parse HEAD)" = "$UITA_REV"
+      - name: Provision Swift + pinned xtool/x86sim
+        env:
+          GH_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$EVIDENCE"
+          bash shared/setup/swift-linux.sh
+          bash shared/provision-baseline.sh full 2>&1 | tee "$EVIDENCE/provision.log"
+      - name: Receive + install the Darwin SDK, then build the harness app
+        env:
+          PACKAGE_AGE_IDENTITY: ${{ secrets.QUALIFICATION_COMPONENT_AGE_IDENTITY }}
+          GH_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+          GITHUB_ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/store"
+          bash shared/setup/receive-xcode-registry.sh "$RUNNER_TEMP/store"
+          cd "$RUNNER_TEMP/store"
+          unzip -o -q artifact.zip -d . || true
+          if [[ -d Xcode.app ]]; then target=Xcode.app
+          elif [[ -f xcode-sdk-input.tar.zst ]]; then
+            tar --zstd -xf xcode-sdk-input.tar.zst -C "$RUNNER_TEMP"
+            target=$(find "$RUNNER_TEMP" -maxdepth 3 -name 'Xcode*.app' -type d | head -1)
+          else target=darwin.xtoolsdk; fi
+          export PATH="$RUNNER_TEMP/baseline-tools/bin:$PATH"
+          xtool sdk install --slim "$target" 2>&1 | tee "$EVIDENCE/xtool-sdk-install.log"
+          rm -rf -- "$RUNNER_TEMP/store" "$RUNNER_TEMP"/Xcode*.app || true
+          cd "$GITHUB_WORKSPACE/apps/14-wikipedia-ios/manifest"
+          xtool dev build --configuration debug --triple arm64-apple-ios-simulator \
+            > "$EVIDENCE/runtime-harness-build.log" 2>&1
+          app=$(find . -maxdepth 3 -name '*.app' -type d | head -1)
+          test -n "$app"
+          echo "HARNESS_APP=$GITHUB_WORKSPACE/apps/14-wikipedia-ios/manifest/${app#./}" >> "$GITHUB_ENV"
+      - name: Fetch the iOS 27.2 runtime and prepare a base device
+        run: |
+          set -euo pipefail
+          set +e
+          bash .deps/x86sim/ci/x86sim-ci.sh prepare > "$EVIDENCE/x86sim-prepare.log" 2>&1
+          rc=$?
+          set -e
+          echo "x86sim_prepare_exit=$rc" | tee -a "$GITHUB_STEP_SUMMARY"
+          tail -40 "$EVIDENCE/x86sim-prepare.log" || true
+          if (( rc != 0 )); then
+            bash shared/setup/x86sim-fetch-runtime.sh "$EVIDENCE" "$RUNTIME_BUILD" || true
+            bash .deps/x86sim/ci/x86sim-ci.sh prepare > "$EVIDENCE/x86sim-prepare-retry.log" 2>&1
+          fi
+      - name: Boot one device
+        id: boot
+        run: |
+          set -euo pipefail
+          start=$(date +%s)
+          bash .deps/x86sim/ci/x86sim-ci.sh boot 1 | tee "$EVIDENCE/x86sim-boot.log"
+          end=$(date +%s)
+          echo "boot_seconds=$((end - start))" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "boot_seconds=$((end - start))" >> "$GITHUB_OUTPUT"
+          # x86sim-ci.sh writes devices= / device= / pool= to GITHUB_OUTPUT itself.
+          phone=$(awk -F= '/^device=/{print $2}' "$GITHUB_OUTPUT" | tail -1)
+          test -n "$phone"
+          echo "PHONE=$phone" >> "$GITHUB_ENV"
+          echo "fidelity=$X86SIM_CI_FIDELITY" >> "$GITHUB_OUTPUT"
+      - name: Install and launch the harness app
+        id: launch
+        run: |
+          set -euo pipefail
+          export PATH="$X86SIM_CI_DIR/bin:$PATH"
+          start=$(date +%s)
+          x86sim install "$PHONE" "$HARNESS_APP" 2>&1 | tee "$EVIDENCE/install.log"
+          x86sim launch "$PHONE" org.wikimedia.qualification.wikipedia14 \
+            -WMFQualificationHarness 1 2>&1 | tee "$EVIDENCE/launch.log"
+          end=$(date +%s)
+          printf 'install_launch_seconds=%d\n' "$((end - start))" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "install_launch_seconds=$((end - start))" >> "$GITHUB_OUTPUT"
+      - name: Package unit tests on the device (--spm)
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          export PATH="$X86SIM_CI_DIR/bin:$PATH"
+          for package in app-src/WMFData app-src/WMFComponents app-src/WMFLocalizations; do
+            name=$(basename "$package")
+            set +e
+            x86sim test "$PHONE" --spm "$package" --junit "$EVIDENCE/junit-$name.xml" \
+              > "$EVIDENCE/xctest-$name.log" 2>&1
+            rc=$?
+            set -e
+            echo "spm_tests_$name=$rc" | tee -a "$GITHUB_STEP_SUMMARY"
+            tail -12 "$EVIDENCE/xctest-$name.log" || true
+          done
+      - name: Prepare the ui-test-actions session token
+        run: |
+          set -euo pipefail
+          mkdir -p "$QUALIFICATION_OUT"
+          token="$RUNNER_TEMP/uit-session-token"
+          umask 077
+          openssl rand -hex 32 > "$token"
+          digest=$(printf '%s' "$(cat "$token")" | openssl dgst -sha256 -hex | awk '{print $NF}')
+          echo "UITA_TOKEN_SHA256=$digest" >> "$GITHUB_ENV"
+          phase="${QUALIFICATION_PHASE%%,*}"
+          echo "UITA_PHASE=$phase" >> "$GITHUB_ENV"
+      - name: Run the qualified session
+        uses: ui-test-actions/ui-test-actions@eb4aa1116513de6228b23a599782a7a2c2e16f41
+        with:
+          target: ios
+          ios-backend: x86sim
+          ios-x86sim-path: ${{ env.X86SIM_CI_DIR }}/bin/x86sim
+          device: ${{ env.PHONE }}
+          token-sha256: ${{ env.UITA_TOKEN_SHA256 }}
+          duration-minutes: '30'
+          app-ids: org.wikimedia.qualification.wikipedia14
+          app-installs: '{"org.wikimedia.qualification.wikipedia14":"${{ env.HARNESS_APP }}"}'
+          launch: |
+            bash "$GITHUB_WORKSPACE/apps/14-wikipedia-ios/uitest/in-session-driver.sh"
+          ready: |
+            "$X86SIM_CI_DIR/bin/x86sim" launch "$PHONE" org.wikimedia.qualification.wikipedia14 >/dev/null 2>&1
+      - name: Collect device captures and summary
+        if: always()
+        run: |
+          set -euo pipefail
+          bash .deps/x86sim/ci/x86sim-ci.sh collect "$EVIDENCE/capture" || true
+          {
+            echo '### Runtime phase'
+            echo ''
+            echo "| measurement | value |"
+            echo '| --- | --- |'
+            echo "| fidelity | $X86SIM_CI_FIDELITY |"
+            echo "| boot | ${{ steps.boot.outputs.boot_seconds }}s |"
+            echo "| install+launch | ${{ steps.launch.outputs.install_launch_seconds }}s |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          for report in "$EVIDENCE"/uita/report-*.md; do
+            [[ -f "$report" ]] && cat "$report" >> "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qualify-14-runtime
+          path: ${{ env.EVIDENCE }}
+          if-no-files-found: warn
+      - name: Shut the pool down
+        if: always()
+        run: |
+          bash .deps/x86sim/ci/x86sim-ci.sh down --delete || true
+
+  # ---------------------------------------------------------------------------
+  # Verdict roll-up.
+  # ---------------------------------------------------------------------------
+  verdict:
+    name: Verdict
+    needs: [preflight, static-audit, platform-build, runtime]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Summarise
+        run: |
+          set -euo pipefail
+          {
+            echo '## Qualify 14 — Wikipedia for iOS'
+            echo ''
+            echo '| job | result |'
+            echo '| --- | --- |'
+            echo "| preflight | ${{ needs.preflight.result }} |"
+            echo "| static-audit | ${{ needs.static-audit.result }} |"
+            echo "| platform-build | ${{ needs.platform-build.result }} |"
+            echo "| runtime | ${{ needs.runtime.result }} |"
+            echo ''
+            echo "Platform inputs: **${{ needs.preflight.outputs.platform_inputs }}**"
+            if [[ "${{ needs.preflight.outputs.platform_inputs }}" != 'true' ]]; then
+              echo ''
+              echo '> Build and runtime qualification did not execute: QUALIFICATION_COMPONENT_AGE_IDENTITY'
+              echo '> and/or IOS_LINUX_GHCR_TOKEN are not provisioned in p2pKit/fb3cbgcbnf,'
+              echo '> so the encrypted Xcode 27.2 store and the pinned OCI images cannot be fetched.'
+              echo '> The Phase A inventory and the static build-system audit did run.'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

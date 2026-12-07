@@ -1,0 +1,4 @@
+version: 1
+bundleID: org.wikimedia.qualification.wikipedia14
+product: WikipediaQualification
+infoPath: Info.plist
