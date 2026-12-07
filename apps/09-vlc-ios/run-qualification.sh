@@ -563,6 +563,72 @@ record probe_xib_rc "$XIB_RC"
 } 2>&1 | tee "$EV/logs/09-probe-d-summary.log"
 
 # =============================================================================
+say "12. x86sim Swift Build path: build the real Xcode workspace (the campaign avenue
+#     for .xcworkspace/.xcodeproj apps; xtool has no entry point for them)"
+# =============================================================================
+if [[ -x "${X86SIM_BIN:-}" ]]; then
+  {
+    echo "x86sim=$X86SIM_BIN"; "$X86SIM_BIN" --version 2>&1 | head -3
+    "$X86SIM_BIN" dev --help 2>&1 | head -20
+    "$X86SIM_BIN" tool --help 2>&1 | head -20
+  } 2>&1 | tee "$EV/logs/12-x86sim-surface.log"
+
+  measure 12a-swiftbuild-setup "$WK" -- "$X86SIM_BIN" dev setup swiftbuild \
+    2>&1 | tee "$EV/logs/12a-swiftbuild-setup.console.log"
+  SWIFTBUILD_SETUP_RC=$(rc_of 12a-swiftbuild-setup)
+  record x86sim_swiftbuild_setup_rc "$SWIFTBUILD_SETUP_RC"
+
+  # CocoaPods workspace: prefer x86sim's pinned toolchain, fall back to the pod we installed.
+  rm -rf "$WK/vlc-build"
+  cp -a "$WK/vlc-ios" "$WK/vlc-build"
+  rm -rf "$WK/vlc-build/.git"
+  measure 12b-pod-install "$WK/vlc-build" -- "$X86SIM_BIN" dev pod ios install \
+    2>&1 | tee "$EV/logs/12b-pod-install.console.log"
+  PODX_RC=$(rc_of 12b-pod-install)
+  record x86sim_pod_install_rc "$PODX_RC"
+  if [[ "$PODX_RC" != "0" ]]; then
+    measure 12b2-pod-install-system "$WK/vlc-build" -- pod install \
+      2>&1 | tee "$EV/logs/12b2-pod-install-system.console.log"
+    record x86sim_pod_install_system_rc "$(rc_of 12b2-pod-install-system)"
+  fi
+
+  measure 12c-xcodebuild-list "$WK/vlc-build" -- "$X86SIM_BIN" tool xcodebuild -list \
+    -workspace VLC.xcworkspace 2>&1 | tee "$EV/logs/12c-xcodebuild-list.console.log"
+  record xcodebuild_list_rc "$(rc_of 12c-xcodebuild-list)"
+
+  measure 12d-xcodebuild-build "$WK/vlc-build" -- env XCODE_SCHEME=VLC-iOS \
+    "$X86SIM_BIN" tool xcodebuild -workspace VLC.xcworkspace -scheme VLC-iOS \
+    -configuration Debug -sdk iphonesimulator -destination "generic/platform=iOS Simulator" \
+    CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build \
+    2>&1 | tee "$EV/logs/12d-xcodebuild-build.console.log"
+  XCB_RC=$(rc_of 12d-xcodebuild-build)
+  record xcodebuild_build_rc "$XCB_RC"
+
+  APP12=$(find "$WK/vlc-build" -maxdepth 6 -name "VLC for iOS.app" -type d 2>/dev/null | head -1)
+  record xcodebuild_app "${APP12:-absent}"
+  {
+    echo "xcodebuild_build_rc=$XCB_RC"
+    echo "app=${APP12:-absent}"
+    if [[ -n "${APP12:-}" ]]; then
+      du -sh "$APP12"
+      echo "--- bundle overview ---"
+      ls "$APP12" | head -25
+      echo "--- embedded frameworks ---"; ls "$APP12/Frameworks" 2>/dev/null | head -20
+      echo "--- nested appex ---"; find "$APP12" -name "*.appex" | head -10
+      echo "--- executable linked libraries (first 25) ---"
+      exe="$APP12/VLC for iOS"
+      "${LLVM_HOME:-/usr/lib/llvm-20}/bin/llvm-objdump" --macho --dylibs-used "$exe" 2>/dev/null | head -25
+      echo "--- architecture ---"; file "$exe"
+    else
+      echo "--- last errors ---"
+      grep -iE "error:|fatal error|BUILD FAILED|The following build commands failed" "$EV/logs/12d-xcodebuild-build.log" | tail -25
+    fi
+  } 2>&1 | tee "$EV/logs/12-xcodebuild-summary.log"
+else
+  echo "x86sim unavailable; workspace build not attempted" | tee "$EV/logs/12-x86sim-missing.log"
+fi
+
+# =============================================================================
 say "10. Phase C-E (only when PHASE allows and a runtime is present)"
 # =============================================================================
 if [[ "$PHASE" == "build" ]]; then
@@ -618,6 +684,8 @@ lines += [
     f"* probe A + forced Darwin clang resource dir (root-cause experiment): rc={app('probe_rd_rc')} app={app('probe_rd_app')}",
     f"* probe E (Swift-only v2 app control): rc={app('probe_swift_rc')} app={app('probe_swift_app')}",
     f"* probe A + resource dir + module feature: rc={app('probe_rd_feature_rc')} app={app('probe_rd_feature_app')}",
+    f"* x86sim Swift Build: setup rc={app('x86sim_swiftbuild_setup_rc')} pod rc={app('x86sim_pod_install_rc')} "
+    f"xcodebuild -list rc={app('xcodebuild_list_rc')} build rc={app('xcodebuild_build_rc')} app={app('xcodebuild_app')}",
     "", "## measured steps", "",
     "| step | rc | wall_s | cpu_s | peak_rss_mb |", "|---|---|---|---|---|",
 ]
