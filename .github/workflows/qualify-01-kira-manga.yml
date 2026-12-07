@@ -30,6 +30,14 @@ on:
         description: Fail the run when any required simulator gate is not passing
         type: boolean
         default: false
+      build_release:
+        description: Also attempt the Release simulator .app (slow; optional evidence)
+        type: boolean
+        default: false
+      build_ipa:
+        description: Also attempt the arm64 iPhoneOS .ipa + .dSYM (slow; optional evidence)
+        type: boolean
+        default: false
       refresh_dependencies:
         description: Regenerate Gradle locks + verification metadata for Kotlin 2.4.21 (first run on this branch)
         type: boolean

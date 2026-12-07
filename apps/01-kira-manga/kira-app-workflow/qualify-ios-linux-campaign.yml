@@ -42,6 +42,14 @@ on:
         description: Fail when any required simulator gate is not passing
         type: boolean
         default: false
+      build_release:
+        description: Also attempt the Release simulator .app (slow; optional evidence)
+        type: boolean
+        default: false
+      build_ipa:
+        description: Also attempt the arm64 iPhoneOS .ipa + .dSYM (slow; optional evidence)
+        type: boolean
+        default: false
       refresh_dependencies:
         description: Regenerate Gradle locks + verification metadata for Kotlin 2.4.21 (first run on this branch)
         type: boolean
@@ -253,6 +261,8 @@ jobs:
           PLATFORM_REPO: ${{ github.workspace }}/.platform
           APP_CHECKOUT: ${{ github.workspace }}
           REFRESH_LOCKS: ${{ inputs.refresh_dependencies && '1' || '0' }}
+          BUILD_RELEASE: ${{ inputs.build_release && '1' || '0' }}
+          BUILD_IPA: ${{ inputs.build_ipa && '1' || '0' }}
         run: bash .qualification/apps/01-kira-manga/scripts/qualify.sh
 
       - name: Confirm the post-build delta is exactly the documented set
