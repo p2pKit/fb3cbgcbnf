@@ -1,0 +1,172 @@
+{
+  "artifact_url": "https://download.videolan.org/cocoapods/unstable/VLCKit-4.0-20261203-1741.zip",
+  "probe": "http-range only; no full download",
+  "artifact_bytes": 946104876,
+  "zip_entries": 991,
+  "slices": {
+    "xros-arm64": {
+      "platform": "xros",
+      "variant": "device",
+      "architectures": [
+        "arm64"
+      ]
+    },
+    "watchos-arm64_x86_64-simulator": {
+      "platform": "watchos",
+      "variant": "simulator",
+      "architectures": [
+        "arm64",
+        "x86_64"
+      ]
+    },
+    "ios-arm64_x86_64-simulator": {
+      "platform": "ios",
+      "variant": "simulator",
+      "architectures": [
+        "arm64",
+        "x86_64"
+      ]
+    },
+    "macos-arm64_x86_64": {
+      "platform": "macos",
+      "variant": "device",
+      "architectures": [
+        "arm64",
+        "x86_64"
+      ]
+    },
+    "tvos-arm64_x86_64-simulator": {
+      "platform": "tvos",
+      "variant": "simulator",
+      "architectures": [
+        "arm64",
+        "x86_64"
+      ]
+    },
+    "ios-arm64": {
+      "platform": "ios",
+      "variant": "device",
+      "architectures": [
+        "arm64"
+      ]
+    },
+    "xros-arm64-simulator": {
+      "platform": "xros",
+      "variant": "simulator",
+      "architectures": [
+        "arm64"
+      ]
+    },
+    "tvos-arm64": {
+      "platform": "tvos",
+      "variant": "device",
+      "architectures": [
+        "arm64"
+      ]
+    },
+    "watchos-arm64_arm64_32": {
+      "platform": "watchos",
+      "variant": "device",
+      "architectures": [
+        "arm64",
+        "arm64_32"
+      ]
+    }
+  },
+  "simulator_fat_slices": [
+    {
+      "cputype": 16777223,
+      "cpusubtype": 3,
+      "offset": 16384,
+      "size": 56016352,
+      "align": 14
+    },
+    {
+      "cputype": 16777228,
+      "cpusubtype": 0,
+      "offset": 56033280,
+      "size": 47467120,
+      "align": 14
+    }
+  ],
+  "simulator_slice_detail": [
+    {
+      "cputype": 16777223,
+      "cpusubtype": 3,
+      "filetype": 6,
+      "build_version": {
+        "platform": "iOSSimulator",
+        "minos": "15.0.0",
+        "sdk": "26.2.0",
+        "ntools": 1
+      },
+      "dylibs": [
+        "@rpath/VLCKit.framework/VLCKit",
+        "/System/Library/Frameworks/AVFoundation.framework/AVFoundation",
+        "/usr/lib/libbz2.1.0.dylib",
+        "/usr/lib/libiconv.2.dylib",
+        "/usr/lib/libc++.1.dylib",
+        "/System/Library/Frameworks/AVKit.framework/AVKit",
+        "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation",
+        "/System/Library/Frameworks/OpenGLES.framework/OpenGLES",
+        "/System/Library/Frameworks/UIKit.framework/UIKit",
+        "/System/Library/Frameworks/Security.framework/Security",
+        "/System/Library/Frameworks/VideoToolbox.framework/VideoToolbox",
+        "/System/Library/Frameworks/CoreMedia.framework/CoreMedia",
+        "/System/Library/Frameworks/CoreVideo.framework/CoreVideo",
+        "/System/Library/Frameworks/AudioToolbox.framework/AudioToolbox",
+        "/System/Library/Frameworks/CoreText.framework/CoreText",
+        "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics",
+        "/System/Library/Frameworks/CFNetwork.framework/CFNetwork",
+        "/System/Library/Frameworks/QuartzCore.framework/QuartzCore",
+        "/System/Library/Frameworks/Foundation.framework/Foundation",
+        "/usr/lib/libobjc.A.dylib",
+        "/usr/lib/libSystem.B.dylib",
+        "/System/Library/Frameworks/AVFAudio.framework/AVFAudio",
+        "/System/Library/Frameworks/CoreImage.framework/CoreImage",
+        "/System/Library/Frameworks/Metal.framework/Metal"
+      ],
+      "arch": "x86_64"
+    },
+    {
+      "cputype": 16777228,
+      "cpusubtype": 0,
+      "filetype": 6,
+      "build_version": {
+        "platform": "iOSSimulator",
+        "minos": "15.0.0",
+        "sdk": "26.2.0",
+        "ntools": 1
+      },
+      "dylibs": [
+        "@rpath/VLCKit.framework/VLCKit",
+        "/System/Library/Frameworks/AVFoundation.framework/AVFoundation",
+        "/usr/lib/libbz2.1.0.dylib",
+        "/usr/lib/libiconv.2.dylib",
+        "/usr/lib/libc++.1.dylib",
+        "/System/Library/Frameworks/AVKit.framework/AVKit",
+        "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation",
+        "/System/Library/Frameworks/OpenGLES.framework/OpenGLES",
+        "/System/Library/Frameworks/UIKit.framework/UIKit",
+        "/System/Library/Frameworks/Security.framework/Security",
+        "/System/Library/Frameworks/VideoToolbox.framework/VideoToolbox",
+        "/System/Library/Frameworks/CoreMedia.framework/CoreMedia",
+        "/System/Library/Frameworks/CoreVideo.framework/CoreVideo",
+        "/System/Library/Frameworks/AudioToolbox.framework/AudioToolbox",
+        "/System/Library/Frameworks/CoreText.framework/CoreText",
+        "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics",
+        "/System/Library/Frameworks/CFNetwork.framework/CFNetwork",
+        "/System/Library/Frameworks/QuartzCore.framework/QuartzCore",
+        "/System/Library/Frameworks/Foundation.framework/Foundation",
+        "/usr/lib/libobjc.A.dylib",
+        "/usr/lib/libSystem.B.dylib",
+        "/System/Library/Frameworks/AVFAudio.framework/AVFAudio",
+        "/System/Library/Frameworks/CoreImage.framework/CoreImage",
+        "/System/Library/Frameworks/Metal.framework/Metal"
+      ],
+      "arch": "arm64"
+    }
+  ],
+  "simulator_binary_uncompressed_bytes": 103500400,
+  "simulator_binary_compressed_bytes": 43367599
+}

@@ -1,0 +1,442 @@
+name: qualify-09-vlc-ios
+
+# Independent, read-only qualification of VLC for iOS against the pinned xtool / x86sim /
+# metal2vulkan / ui-test-actions baseline (see BASELINE.md). Nothing here modifies the
+# application: the target repository is only ever checked out at a pinned commit, and every
+# artifact below is evidence.
+#
+# Triggering: pushes to this agent's branch. `workflow_dispatch` needs the file on the
+# default branch, which this agent must not touch (BASELINE.md §5).
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - agent-09-vlc-ios
+    paths:
+      - 'apps/09-vlc-ios/**'
+      - '.github/workflows/qualify-09-vlc-ios.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qualify-09-vlc-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  VLC_IOS_SHA: 7d44018ecc91962a4a46e0cdc0703bfe518b7ce5
+  X86SIM_SHA: 0b82626e615b3f3547b6d52e8d2c9a41e78e8391
+  VLCKIT_ZIP_URL: https://download.videolan.org/cocoapods/unstable/VLCKit-4.0-20261203-1741.zip
+  VLCKIT_ZIP_SHA256: 0b64fb3008c1a4d8d8733d96e3ac726522fc814a4f026a0b1ac94bbd7bb4533d
+
+jobs:
+  # ---------------------------------------------------------------------------------------
+  # 0. Can the Apple SDK be provisioned at all? The age identity and the ghcr token are
+  #    repository secrets; without them no step can compile for Apple. Report that as the
+  #    blocker instead of an opaque red failure.
+  # ---------------------------------------------------------------------------------------
+  preflight:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      sdk_secrets: ${{ steps.detect.outputs.sdk_secrets }}
+      missing: ${{ steps.detect.outputs.missing }}
+    steps:
+      - name: Detect qualification secrets and variables
+        id: detect
+        env:
+          AGE_IDENTITY: ${{ secrets.QUALIFICATION_COMPONENT_AGE_IDENTITY }}
+          GHCR_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+          REGISTRY_REF: ${{ vars.QUALIFICATION_COMPONENT_REGISTRY_REF }}
+        run: |
+          set -euo pipefail
+          missing=()
+          [[ -n "${AGE_IDENTITY:-}" ]] || missing+=("QUALIFICATION_COMPONENT_AGE_IDENTITY")
+          [[ -n "${GHCR_TOKEN:-}"   ]] || missing+=("IOS_LINUX_GHCR_TOKEN")
+          [[ -n "${REGISTRY_REF:-}" ]] || missing+=("vars.QUALIFICATION_COMPONENT_REGISTRY_REF")
+          if (( ${#missing[@]} == 0 )); then ready=true; else ready=false; fi
+          echo "sdk_secrets=$ready" >> "$GITHUB_OUTPUT"
+          echo "missing=${missing[*]:-none}" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Phase B precondition"
+            echo ""
+            echo "| item | present |"
+            echo "|---|---|"
+            echo "| QUALIFICATION_COMPONENT_AGE_IDENTITY | $([[ -n "${AGE_IDENTITY:-}" ]] && echo yes || echo '**MISSING**') |"
+            echo "| IOS_LINUX_GHCR_TOKEN | $([[ -n "${GHCR_TOKEN:-}" ]] && echo yes || echo '**MISSING**') |"
+            echo "| vars.QUALIFICATION_COMPONENT_REGISTRY_REF | $([[ -n "${REGISTRY_REF:-}" ]] && echo yes || echo '**MISSING**') |"
+            echo ""
+            echo "Missing: ${missing[*]:-none}"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$ready" == "false" ]]; then
+            echo "::warning title=Apple SDK not provisionable::Missing: ${missing[*]}. Phase A evidence is still produced; build and runtime jobs are skipped."
+          fi
+
+  # ---------------------------------------------------------------------------------------
+  # A. Source & feature inspection — needs no Apple toolchain: static audit of the pinned
+  #    checkout, machine probe of the VLCKit binary artifact (HTTP range reads only),
+  #    ffmpeg fixture generation, and self-checks of the delivered scripts.
+  # ---------------------------------------------------------------------------------------
+  phase-a:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Checkout qualification campaign
+        uses: actions/checkout@v4
+        with:
+          path: campaign
+          persist-credentials: false
+
+      - name: Checkout VLC for iOS at the pinned revision
+        uses: actions/checkout@v4
+        with:
+          repository: videolan/vlc-ios
+          ref: 7d44018ecc91962a4a46e0cdc0703bfe518b7ce5
+          path: campaign/apps/09-vlc-ios/vendor/vlc-ios
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Verify pinned revision
+        working-directory: campaign/apps/09-vlc-ios/vendor/vlc-ios
+        run: |
+          set -euo pipefail
+          head_sha=$(git rev-parse HEAD)
+          echo "head=$head_sha"
+          [[ "$head_sha" == "$VLC_IOS_SHA" ]] || { echo "::error::revision drift"; exit 1; }
+
+      - name: Install fixture tooling
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Validate delivered scripts and manifest
+        working-directory: campaign/apps/09-vlc-ios
+        run: |
+          set -euo pipefail
+          python3 -m py_compile scripts/probe-vlckit.py scripts/uitest-vlc-ios.py
+          bash -n scripts/make-media-fixtures.sh scripts/audit-static.sh
+          ruby -ryaml -e 'YAML.load_file("manifests/xtool-09-vlc-ios.yml"); puts "manifest yaml ok"'
+          python3 -m json.tool checkpoint.json > /dev/null && echo "checkpoint json ok"
+
+      - name: Static source audit (Phase A)
+        working-directory: campaign/apps/09-vlc-ios
+        run: bash scripts/audit-static.sh vendor/vlc-ios evidence/phase-a-audit.json
+
+      - name: Probe the pinned VLCKit binary artifact
+        working-directory: campaign/apps/09-vlc-ios
+        run: python3 scripts/probe-vlckit.py --output evidence/vlckit-artifact-probe.json
+
+      - name: Generate media fixtures
+        working-directory: campaign/apps/09-vlc-ios
+        run: |
+          set -euo pipefail
+          bash scripts/make-media-fixtures.sh evidence/fixtures
+          ( cd evidence/fixtures && sha256sum -c SHA256SUMS > /dev/null )
+          echo "fixture checksums verified"
+
+      - name: Self-check the UI driver contract
+        working-directory: campaign/apps/09-vlc-ios
+        run: python3 scripts/uitest-vlc-ios.py --self-check --fixtures evidence/fixtures --evidence evidence
+
+      - name: Phase A summary
+        working-directory: campaign/apps/09-vlc-ios
+        run: |
+          set -euo pipefail
+          python3 - >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json
+          audit = json.load(open("evidence/phase-a-audit.json"))
+          probe = json.load(open("evidence/vlckit-artifact-probe.json"))
+          sim = probe["simulator_slice_detail"][0]
+          print("### Phase A — source & feature inspection")
+          print()
+          print(f"* revision `{audit['commit']}`")
+          print(f"* {audit['counts']['swift']} Swift + {audit['counts']['objc']} Objective-C sources, "
+                f"{audit['counts']['strings']} .strings, {audit['counts']['script_build_phases']} script build phases")
+          print(f"* targets: {', '.join(audit['targets'])}")
+          print(f"* SwiftPM manifest in project: {audit['checks']['swiftpm_package']}"
+                f" | Pods/ present: {audit['checks']['cocoapods_pods_dir']}")
+          print(f"* VLCKit pin: {audit['dependencies']['swiftpm_vlckit']}")
+          print(f"* VLCKit artifact {probe['artifact_bytes']/1e9:.3f} GB; simulator slice "
+                f"{sim['arch']}, minos {sim['build_version']['minos']}, SDK {sim['build_version']['sdk']}, "
+                f"{len(sim['dylibs'])} linked dylibs")
+          PY
+
+      - name: Upload Phase A evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vlc-ios-phase-a
+          path: campaign/apps/09-vlc-ios/evidence
+          retention-days: 14
+
+  # ---------------------------------------------------------------------------------------
+  # B. Build qualification — only when the Apple SDK can be provisioned. Steps that are
+  #    expected to be blocked record their outcome and continue, so one run yields the whole
+  #    blocker picture instead of the first error.
+  # ---------------------------------------------------------------------------------------
+  build:
+    needs: preflight
+    if: needs.preflight.outputs.sdk_secrets == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    outputs:
+      app_ready: ${{ steps.verdict.outputs.app_ready }}
+      app_path: ${{ steps.verdict.outputs.app_path }}
+    steps:
+      - name: Checkout qualification campaign
+        uses: actions/checkout@v4
+        with:
+          path: campaign
+          persist-credentials: false
+
+      - name: Checkout VLC for iOS at the pinned revision
+        uses: actions/checkout@v4
+        with:
+          repository: videolan/vlc-ios
+          ref: 7d44018ecc91962a4a46e0cdc0703bfe518b7ce5
+          path: campaign/apps/09-vlc-ios/vendor/vlc-ios
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Checkout pinned x86sim sources (provisioner dependency)
+        uses: actions/checkout@v4
+        with:
+          repository: ios-linux/x86sim
+          ref: 0b82626e615b3f3547b6d52e8d2c9a41e78e8391
+          path: campaign/.deps/x86sim
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Install host tooling
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            jq squashfs-tools unzip zip python3 curl ca-certificates ruby-full
+          curl -sfL -o /tmp/oras.tar.gz \
+            https://github.com/oras-project/oras/releases/download/v1.4.0/oras_1.4.0_linux_amd64.tar.gz
+          curl -sfL -o /tmp/oras.sums \
+            https://github.com/oras-project/oras/releases/download/v1.4.0/oras_1.4.0_checksums.txt
+          ( cd /tmp && grep 'oras_1.4.0_linux_amd64.tar.gz' oras.sums | sha256sum -c - )
+          sudo tar -xzf /tmp/oras.tar.gz -C /usr/local/bin oras
+          df -h /
+
+      - name: Install Darwin LLVM and Swift 6.4.3
+        working-directory: campaign
+        run: |
+          bash shared/setup/darwin-llvm.sh
+          bash shared/setup/swift-linux.sh
+
+      - name: Provision pinned xtool
+        working-directory: campaign
+        env:
+          GH_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+        run: bash shared/provision-baseline.sh --xtool-only
+
+      - name: Receive and decrypt the pinned Xcode 27.2 store
+        working-directory: campaign
+        env:
+          GH_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+          PACKAGE_AGE_IDENTITY: ${{ secrets.QUALIFICATION_COMPONENT_AGE_IDENTITY }}
+          PACKAGE_REGISTRY_REF: ${{ vars.QUALIFICATION_COMPONENT_REGISTRY_REF }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/xcode-store"
+          bash shared/setup/receive-xcode-registry.sh "$RUNNER_TEMP/xcode-store"
+          ls -l "$RUNNER_TEMP/xcode-store"
+          df -h /
+
+      - name: Install the slim Apple SDK
+        run: |
+          set -euo pipefail
+          store="$RUNNER_TEMP/xcode-store"
+          unzip -q "$store/artifact.zip" -d "$store/unpacked"
+          xcode_app=$(find "$store/unpacked" -maxdepth 4 -name 'Xcode*.app' -type d | head -1)
+          echo "xcode_app=$xcode_app"
+          xtool --version
+          xtool sdk install --slim "$xcode_app" 2>&1 | tee "$store/sdk-install.log"
+          xtool sdk list || true
+          df -h /
+
+      - name: Dependency resolution and build attempts
+        working-directory: campaign/apps/09-vlc-ios
+        run: |
+          set +e
+          mkdir -p evidence
+          {
+            echo "== xcodebuild present? =="
+            command -v xcodebuild || echo "xcodebuild: ABSENT"
+            echo
+            echo "== SwiftPM manifest in the project? =="
+            test -f vendor/vlc-ios/Package.swift && echo "Package.swift: PRESENT" || echo "Package.swift: ABSENT"
+            echo
+            echo "== CocoaPods =="
+            gem install cocoapods -v 1.16.2 --no-document >/dev/null 2>&1
+            pod --version
+            ( cd vendor/vlc-ios && pod install --deployment 2>&1 | tail -40 )
+            echo "pod_install_exit=$?"
+            echo
+            echo "== xtool SwiftPM build attempt =="
+            ( cd vendor/vlc-ios && xtool dev build 2>&1 | tail -40 )
+            echo "xtool_build_exit=$?"
+          } > evidence/build-attempts.log
+          cat evidence/build-attempts.log
+          df -h /
+
+      - name: Verify the pinned VLCKit binary artifact
+        working-directory: campaign/apps/09-vlc-ios
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          curl -fL --retry 3 -o "$RUNNER_TEMP/VLCKit.zip" "$VLCKIT_ZIP_URL"
+          echo "$VLCKIT_ZIP_SHA256  $RUNNER_TEMP/VLCKit.zip" | sha256sum -c - | tee evidence/vlckit-checksum.txt
+          unzip -l "$RUNNER_TEMP/VLCKit.zip" | tail -3 | tee evidence/vlckit-zip.txt
+          rm -f "$RUNNER_TEMP/VLCKit.zip"
+
+      - name: Build verdict
+        id: verdict
+        working-directory: campaign/apps/09-vlc-ios
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os
+          log = open("evidence/build-attempts.log", encoding="utf-8", errors="replace").read()
+          xcodebuild_available = "xcodebuild: ABSENT" not in log
+          swiftpm_manifest = "Package.swift: PRESENT" in log
+          cocoapods_ok = "pod_install_exit=0" in log
+          reasons = []
+          if not xcodebuild_available:
+              reasons.append("xcodebuild absent on the runner; the project is VLC.xcworkspace + VLC.xcodeproj")
+          if not swiftpm_manifest:
+              reasons.append("no Package.swift; xtool has no SwiftPM entry point for this project")
+          if not cocoapods_ok:
+              reasons.append("CocoaPods integration did not produce a buildable Pods project")
+          verdict = {
+              "xcodebuild_available": xcodebuild_available,
+              "swiftpm_manifest": swiftpm_manifest,
+              "cocoapods_install_ok": cocoapods_ok,
+              "app_produced": False,
+              "blockers": reasons,
+          }
+          json.dump(verdict, open("evidence/build-verdict.json", "w"), indent=2)
+          with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
+              fh.write("app_ready=false\n")
+              fh.write("app_path=\n")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as fh:
+              fh.write("### Phase B — build qualification\n\n")
+              for key, value in verdict.items():
+                  fh.write(f"* `{key}`: {value}\n")
+              fh.write("\n**Blocked.** " + "; ".join(reasons) + "\n")
+          print(json.dumps(verdict, indent=2))
+          PY
+
+      - name: Upload build evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vlc-ios-build-evidence
+          path: campaign/apps/09-vlc-ios/evidence
+          retention-days: 14
+
+  # ---------------------------------------------------------------------------------------
+  # C–E. Runtime, UI and performance qualification — gated on a real .app from Phase B.
+  #      The simulator runtime needs tens of gigabytes, so its data lives on /mnt.
+  # ---------------------------------------------------------------------------------------
+  runtime:
+    needs: [preflight, build]
+    if: needs.build.outputs.app_ready == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: Checkout qualification campaign
+        uses: actions/checkout@v4
+        with:
+          path: campaign
+          persist-credentials: false
+
+      - name: Checkout pinned x86sim sources
+        uses: actions/checkout@v4
+        with:
+          repository: ios-linux/x86sim
+          ref: 0b82626e615b3f3547b6d52e8d2c9a41e78e8391
+          path: campaign/.deps/x86sim
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Provision pinned x86sim, runtime and actool
+        working-directory: campaign
+        env:
+          GH_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+          X86SIM_DATA: /mnt/x86sim
+          X86SIM_CACHE: /mnt/x86sim-cache
+        run: |
+          set -euo pipefail
+          bash shared/setup/darwin-llvm.sh
+          bash shared/setup/swift-linux.sh
+          bash shared/setup/x86sim-userns.sh
+          bash shared/provision-baseline.sh full
+          df -h / /mnt
+
+      - name: Fetch the pinned iOS 27.2 runtime
+        working-directory: campaign
+        env:
+          X86SIM_DATA: /mnt/x86sim
+        run: |
+          set -euo pipefail
+          mkdir -p apps/09-vlc-ios/evidence
+          bash shared/setup/x86sim-fetch-runtime.sh apps/09-vlc-ios/evidence 24B8117
+          df -h / /mnt
+
+      - name: Prepare and boot one device (1x fidelity)
+        working-directory: campaign
+        env:
+          X86SIM_DATA: /mnt/x86sim
+          X86SIM_CI_DIR: ${{ runner.temp }}/baseline-tools/simulator
+          X86SIM_CI_RUNTIME: 24B8117
+          X86SIM_CI_FIDELITY: "1x"
+        run: |
+          set -euo pipefail
+          bash .deps/x86sim/ci/x86sim-ci.sh prepare 2>&1 | tee apps/09-vlc-ios/evidence/device-prepare.txt
+          bash .deps/x86sim/ci/x86sim-ci.sh boot 1 2>&1 | tee apps/09-vlc-ios/evidence/device-boot.txt
+
+      - name: Generate media fixtures
+        working-directory: campaign/apps/09-vlc-ios
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg
+          bash scripts/make-media-fixtures.sh evidence/fixtures
+
+      - name: Install and launch the qualified app
+        working-directory: campaign/apps/09-vlc-ios
+        env:
+          APP_PATH: ${{ needs.build.outputs.app_path }}
+          X86SIM_DATA: /mnt/x86sim
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          x86sim install iphone "$APP_PATH" 2>&1 | tee evidence/install.txt
+          x86sim launch --console iphone com.example.vlc-ios 2>&1 | tee evidence/launch.txt
+          sleep 20
+          x86sim spawn iphone launchctl list 2>&1 | tee evidence/processes.txt
+
+      - name: UI driver contract (requires a live ui-test-actions session)
+        working-directory: campaign/apps/09-vlc-ios
+        run: |
+          set +e
+          python3 scripts/uitest-vlc-ios.py --self-check --fixtures evidence/fixtures --evidence evidence
+          echo "self_check_exit=$?"
+          echo "ui driver full run: needs a ui-test-actions session (sessions.json + token), which is"
+          echo "started by the campaign's UITA harness; see scripts/uitest-vlc-ios.py --help."
+
+      - name: Capture device evidence
+        if: always()
+        working-directory: campaign/apps/09-vlc-ios
+        run: |
+          x86sim capture evidence/devices || true
+          df -h / /mnt || true
+
+      - name: Upload runtime evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vlc-ios-runtime-evidence
+          path: campaign/apps/09-vlc-ios/evidence
+          retention-days: 14

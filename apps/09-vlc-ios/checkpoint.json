@@ -1,0 +1,139 @@
+{
+  "agent": "09",
+  "slug": "09-vlc-ios",
+  "application": "VLC for iOS",
+  "repository": "https://github.com/videolan/vlc-ios",
+  "upstream": "https://code.videolan.org/videolan/vlc-ios",
+  "commit": "7d44018ecc91962a4a46e0cdc0703bfe518b7ce5",
+  "branch": "master",
+  "fetched_at": "2026-12-07T00:20:00Z",
+  "license": {
+    "name": "GPLv2-or-later / MPLv2 (dual)",
+    "file": "COPYING",
+    "public_repo": true,
+    "private_dependency": false,
+    "secrets_required_to_read": false
+  },
+  "platform_baseline": {
+    "xtool": "4af76c8807293861beb9fe948b781477ec3d35bf",
+    "xtool_image": "ghcr.io/ios-linux/qualification-xtool-ci@sha256:e9eaeab04f49fa45c46b7910070188e0c0c53434b5cf6ceed425fdd1ceef4986",
+    "x86sim": "0b82626e615b3f3547b6d52e8d2c9a41e78e8391",
+    "x86sim_image": "ghcr.io/ios-linux/qualification-x86sim-ci@sha256:2cd682e3532d7c21f5faffdb31a145eac6675aa6723c2478936f03e57c27cd0f",
+    "metal2vulkan": "e6a538c6b",
+    "ui_test_actions": "eb4aa1116513de6228b23a599782a7a2c2e16f41",
+    "xcode": "27.2 / 27B52",
+    "sim_runtime": "24B8117",
+    "runner": "ubuntu-24.04 (GitHub-hosted, free)"
+  },
+  "phases": {
+    "A": {
+      "status": "complete",
+      "artifacts": [
+        "PHASE-A-FEATURE-INVENTORY.md",
+        "BUILD-SYSTEM-AUDIT.md",
+        "manifests/xtool-09-vlc-ios.yml",
+        "scripts/make-media-fixtures.sh",
+        "scripts/uitest-vlc-ios.py",
+        "scripts/probe-vlckit.py",
+        "evidence/vlckit-4.0.0-a27-probe.json"
+      ]
+    },
+    "B": {
+      "status": "blocked",
+      "blocking_prerequisite": "repository secrets not provisioned",
+      "missing_secrets": [
+        "QUALIFICATION_COMPONENT_AGE_IDENTITY",
+        "IOS_LINUX_GHCR_TOKEN"
+      ],
+      "present_variables": [
+        "QUALIFICATION_COMPONENT_REGISTRY_REF=ghcr.io/ios-linux/qualification-xcode-27.2-27b52-arm64@sha256:af4642caeb1be13b762374ab3b22caf4a01fc36baa21480a323e694ac162b74c"
+      ],
+      "independent_blockers": [
+        "B-2: no xcodebuild on Linux; project is VLC.xcworkspace + VLC.xcodeproj with CocoaPods + PCH + 13 script phases",
+        "B-3: VLCKit/VLCMediaLibraryKit are prebuilt binary xcframeworks (946 MB zip, dynamic, minos 15.0)"
+      ]
+    },
+    "C": { "status": "not_started", "reason": "no .app produced in Phase B" },
+    "D": { "status": "not_started", "reason": "no .app produced in Phase B" },
+    "E": { "status": "not_started", "reason": "no .app produced in Phase B" }
+  },
+  "source_inventory": {
+    "tracked_files": 2213,
+    "swift_files": 267,
+    "objc_files": 218,
+    "objcpp_files": 0,
+    "c_files": 0,
+    "headers": 228,
+    "storyboards": 2,
+    "xibs": 33,
+    "lproj_bundles": 113,
+    "strings_files": 387,
+    "xcassets_trees": 5,
+    "native_targets": 10,
+    "app_targets": ["VLC-iOS", "VLC-iOS-no-watch", "VLC-tvOS", "VLC-watchOS", "VLC-visionOS"],
+    "extension_targets": ["VLC-ShareExtension", "MediaLibraryWidgetExtension", "TopShelf"],
+    "test_targets": ["VLC-iOSTests", "VLC-iOSUITests", "VLC-iOS-Screenshots"],
+    "script_build_phases": 13,
+    "swift_package_pins": 9,
+    "cocoapods": 7,
+    "deployment_target_ios": "15.0",
+    "bundle_id": "com.example.vlc-ios",
+    "marketing_version": "4.0.0"
+  },
+  "dependency_probe": {
+    "package": "VLCKit",
+    "version": "4.0.0-a27",
+    "revision": "b6c74182c7b73b497b0072ac6730a290508881ec",
+    "artifact_url": "https://download.videolan.org/cocoapods/unstable/VLCKit-4.0-20261203-1741.zip",
+    "artifact_bytes": 946104876,
+    "artifact_uncompressed_bytes": 3044223867,
+    "artifact_sha256_checksum_declared": "0b64fb3008c1a4d8d8733d96e3ac726522fc814a4f026a0b1ac94bbd7bb4533d",
+    "ios_simulator_slice": {
+      "identifier": "ios-arm64_x86_64-simulator",
+      "architectures": ["arm64", "x86_64"],
+      "platform": "iOSSimulator",
+      "minos": "15.0.0",
+      "sdk": "26.2.0",
+      "kind": "dynamic framework (Mach-O MH_DYLIB)",
+      "uncompressed_bytes": 103500400
+    },
+    "linked_frameworks": [
+      "AVFoundation", "AVKit", "AudioToolbox", "AVFAudio", "CoreMedia", "CoreVideo",
+      "VideoToolbox", "OpenGLES", "Metal", "CoreImage", "CoreText", "CoreGraphics",
+      "QuartzCore", "CFNetwork", "Security", "UIKit", "CoreFoundation", "Foundation"
+    ],
+    "evidence": "evidence/vlckit-4.0.0-a27-probe.json"
+  },
+  "feature_checkpoints": [
+    { "id": "F-01", "name": "Launch + tab UI", "status": "not_run" },
+    { "id": "F-02", "name": "H.264/AAC MP4 decode + video output", "status": "not_run" },
+    { "id": "F-03", "name": "HEVC decode (VideoToolbox)", "status": "not_run" },
+    { "id": "F-04", "name": "VP9/WebM software decode", "status": "not_run" },
+    { "id": "F-05", "name": "Multi-track MKV (2 audio / 2 text)", "status": "not_run" },
+    { "id": "F-06", "name": "Play/pause control", "status": "not_run" },
+    { "id": "F-07", "name": "Seeking via scrub bar", "status": "not_run" },
+    { "id": "F-08", "name": "Subtitle track selection + external SRT", "status": "not_run" },
+    { "id": "F-09", "name": "Local files listed in Documents", "status": "not_run" },
+    { "id": "F-10", "name": "Local HTTP stream", "status": "not_run" },
+    { "id": "F-11", "name": "Audio-only playback (FLAC/MP3)", "status": "not_run" },
+    { "id": "F-12", "name": "Renderer discovery (Chromecast/UPnP)", "status": "not_run" },
+    { "id": "F-13", "name": "Wi-Fi sharing HTTP server", "status": "not_run" },
+    { "id": "F-14", "name": "Lifecycle (background/foreground/PiP)", "status": "not_run" }
+  ],
+  "runtime_risks": [
+    { "id": "R-01", "risk": "UIRequiredDeviceCapabilities=['armv7'] may block install on emulated arm64/x86_64 devices", "check": "x86sim install + fail log" },
+    { "id": "R-02", "risk": "Video output needs OpenGLES and/or Metal; metal2vulkan/lavapipe must serve VLC's vout", "check": "first frame non-black at 1x and 2x" },
+    { "id": "R-03", "risk": "Audio output uses AudioToolbox/AVFAudio AudioUnits, not AVAudioPlayer", "check": "audible/non-zero PCM timeline; no AudioUnit init error" },
+    { "id": "R-04", "risk": "NWPathMonitor must report .wifi/.wiredEthernet or renderer discovery silently disables", "check": "renderer button state + VLCRendererDiscoverer logs" },
+    { "id": "R-05", "risk": "Local network permission prompt blocks discovery until granted", "check": "UITA alert handling on first launch" },
+    { "id": "R-06", "risk": "27-GB simulator runtime + 0.95-GB VLCKit against a 14-GB root filesystem", "check": "df before/after; data-dir on /mnt" }
+  ],
+  "issues_filed": [],
+  "issue_filing_note": "No platform defect confirmed: no build was attempted to completion because the Apple SDK cannot be provisioned without the two repository secrets, so the BASELINE.md criteria (1 reproduced, 2 logs, 5 responsible component identified) cannot be satisfied for xtool/x86sim/metal2vulkan/ui-test-actions.",
+  "verdicts": {
+    "build": "blocked: Apple SDK provisioning secrets absent (primary) and no Linux build entry point for a CocoaPods/xcodeproj app (structural)",
+    "runtime": "not evaluated: no .app",
+    "feature": "not evaluated at runtime; static inventory complete (see PHASE-A-FEATURE-INVENTORY.md)",
+    "overall": "blocked"
+  }
+}

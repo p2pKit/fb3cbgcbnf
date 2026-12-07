@@ -1,0 +1,105 @@
+# ---------------------------------------------------------------------------------------
+# VLC for iOS — external xtool manifest (SCHEMA v2) — FEASIBILITY RECORD ONLY
+#
+# STATUS: NOT A RUNNABLE BUILD. Nothing in the qualification campaign executed this file;
+#         it exists to document, key by key, which parts of VLC for iOS can be expressed
+#         with the pinned xtool 4af76c88 schema and which cannot. See
+#         ../BUILD-SYSTEM-AUDIT.md section 4 for the disagreement list and evidence.
+#
+# Keys below are exactly those declared by Sources/PackLib/PackSchema.swift at the pinned
+# xtool revision. Fields that VLC-iOS needs and the schema does not model are listed as
+# comments beginning with "GAP:" so that the file can be diffed against future schema
+# versions without ambiguity.
+#
+# This manifest does not patch, wrap or otherwise alter the application; it only describes
+# what a faithful build would have to supply.
+# ---------------------------------------------------------------------------------------
+version: 2
+
+# com.example.vlc-ios comes from Buildsystem/SharedConfig.xcconfig (BUNDLE_IDENTIFIER_PREFIX).
+orgID: com.example
+bundleID: com.example.vlc-ios
+product: VLC for iOS
+
+infoPath: Resources/iOS/Info.plist
+entitlementsPath: VLC-iOSDebug.entitlements
+iconPath: Resources/iOS/VLC27-christmas-dark-512.png
+
+# Host sources: 267 Swift + 218 Objective-C files. xtool's schema takes explicit paths, so a
+# real attempt would enumerate them; globs are left as a pattern here because this file is a
+# record, not a build input.
+# GAP: no way to express Sources/Headers/VLC-iOS-Prefix-Header.pch (GCC_PREFIX_HEADER), which
+#      the project compiles into every translation unit.
+# GAP: per-configuration Objective-C settings are not modelled:
+#      GCC_ENABLE_CPP_EXCEPTIONS (YES debug / NO release), CLANG_CXX_LANGUAGE_STANDARD gnu++20,
+#      CLANG_CXX_LIBRARY libc++ applied per target.
+host:
+  moduleName: VLC_iOS
+  executableName: VLC for iOS
+  sources:
+    - Sources/**/*.swift
+    - Sources/**/*.m
+  bridgingHeader: Sources/Headers/VLC-iOS-Bridging-Header.h
+  assetCatalogs:
+    - Resources/Artwork
+    - Sources/ShareExtension/Images.xcassets
+  storyboards:
+    - Resources/iOS/Launch Screen.storyboard
+  stringsFiles:
+    - Resources/en.lproj/Localizable.strings
+  deploymentTarget: "15.0"
+  marketingVersion: "4.0.0"
+  buildVersion: "735"
+  swiftLanguageMode: "5"
+  # GAP: 387 .strings files across 113 .lproj bundles plus per-locale InfoPlist.strings and
+  #      AppIntentVocabulary.plist require the Xcode "Copy Strings File"/variant-group layout.
+  linkedFrameworks:
+    - AVFoundation
+    - AVKit
+    - AudioToolbox
+    - CoreMedia
+    - CoreVideo
+    - VideoToolbox
+    - MediaPlayer
+    - CoreSpotlight
+    - CarPlay
+    - LocalAuthentication
+    - WidgetKit
+    - Intents
+    - OpenGLES
+    - Accelerate
+  linkedLibraries:
+    - c++
+  extraLinkerFlags:
+    - -ObjC
+  # GAP: 13 PBXShellScriptBuildPhase entries (Generate Localized Strings, Run SwiftLint,
+  #      [CP] Check Pods Manifest.lock, [CP] Copy Pods Resources, Embed Watch Content,
+  #      Embed Foundation Extensions, Embed ExtensionKit Extensions) have no schema analogue.
+
+# Prebuilt binary multimedia engine. VLCKit 4.0.0-a27 is a 946 MB SwiftPM binaryTarget zip
+# whose ios-arm64_x86_64-simulator slice is a dynamic framework (minos 15.0, SDK 26.2) that
+# links VideoToolbox / AudioToolbox / AVFAudio / CoreMedia / OpenGLES / Metal.
+frameworks:
+  - producer: prebuilt
+    name: VLCKit
+    module: VLCKit
+    linkage: dynamic
+    xcframeworkPath: build/VLCKit.xcframework
+  # GAP: VLCMediaLibraryKit 0.15.0-b4 and the six source SwiftPM packages (CocoaHTTPServer,
+  #      InAppSettingsKit, GRKArrayDiff, MarqueeLabel, OBSlider, XKKeychain, pCloudSDKSwift)
+  #      are resolved by xcodebuild's SwiftPM integration; xtool.yml can only describe
+  #      prebuilt/KMP frameworks.
+  # GAP: CocoaPods products (GoogleAPIClientForREST, GoogleSignIn, GTMAppAuth, ADAL,
+  #      OneDriveSDK, ObjectiveDropboxOfficial, box-ios-sdk-v2 and 8 transitive pods) exist
+  #      only after `pod install`, and only as Xcode targets inside Pods/Pods.xcodeproj.
+
+resources:
+  - Resources
+
+extensions:
+  # GAP: extensions[] carries only product/bundleID/infoPath/resources/entitlementsPath; the
+  #      share and widget extensions also need their own sources, and the watchOS app plus
+  #      ExtensionKit embedding phases are not modelled at all.
+  - product: VLC-ShareExtension
+    bundleID: com.example.vlc-ios.shareextension
+    infoPath: Sources/ShareExtension/Info.plist

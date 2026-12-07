@@ -1,0 +1,5 @@
+# Generated or CI-only content inside this agent directory.
+vendor/
+evidence/fixtures/
+evidence/devices/
+__pycache__/
