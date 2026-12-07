@@ -278,6 +278,56 @@ section "6. actool / ibtool availability"
 } > "$EVIDENCE_DIR/resource-tools.txt" 2>&1
 cat "$EVIDENCE_DIR/resource-tools.txt" >> "$LOG"
 
+section "6b. Offline Metal toolchain (x86sim dev setup metal)"
+export PATH="$HOME/.local/share/x86sim-dev/bin:$PATH"
+CAPTURE_TIMEOUT=1800 run_capture "x86sim dev setup metal" "$EVIDENCE_DIR/metal-setup.log" \
+  "${X86SIM_BIN}" dev setup metal
+# Private forwarding wrappers: xcodebuild/Swift Build spawn `metal` by name.
+METAL_BIN="$WORK_DIR/metal-bin"
+mkdir -p "$METAL_BIN"
+for tool in metal metallib; do
+  printf '#!/bin/sh\nexec "%s" tool %s "$@"\n' "$X86SIM_BIN" "$tool" > "$METAL_BIN/$tool"
+  chmod 755 "$METAL_BIN/$tool"
+done
+export PATH="$METAL_BIN:$HOME/.local/share/x86sim-dev/bin:$PATH"
+{
+  echo "metal=$(command -v metal || echo missing)"
+  echo "metallib=$(command -v metallib || echo missing)"
+  echo "air-lld=$(command -v air-lld || echo missing)"
+  echo "macosx_sdk=$(find "${SWIFT_SDK_BUNDLE:-/nonexistent}/Developer/Platforms" -maxdepth 4 -name 'MacOSX.sdk' -type d 2>/dev/null | head -1)"
+  xcrun -sdk iphonesimulator --find metal 2>&1 || true
+} > "$EVIDENCE_DIR/metal-tools.txt" 2>&1
+cat "$EVIDENCE_DIR/metal-tools.txt" >> "$LOG"
+
+if command -v metal >/dev/null 2>&1 && command -v metallib >/dev/null 2>&1; then
+  METAL_PROBE="$WORK_DIR/metal-probe"
+  rm -rf "$METAL_PROBE"; mkdir -p "$METAL_PROBE"
+  cat > "$METAL_PROBE/probe.metal" <<'METAL'
+#include <metal_stdlib>
+using namespace metal;
+vertex float4 probe_vertex(uint vid [[vertex_id]]) { return float4(0, 0, 0, 1); }
+fragment float4 probe_fragment() { return float4(1, 0, 0, 1); }
+kernel void probe_kernel(device float *out [[buffer(0)]], uint i [[thread_position_in_grid]]) { out[i] = 1.0; }
+METAL
+  {
+    echo "## xcrun -sdk iphonesimulator metal -c"
+    timeout 300 xcrun -sdk iphonesimulator metal -c -target air64-apple-ios15.0-simulator \
+      "$METAL_PROBE/probe.metal" -o "$METAL_PROBE/probe.air" 2>&1
+    echo "[air_exit=$?]"
+    echo "## metallib"
+    timeout 300 metallib "$METAL_PROBE/probe.air" -o "$METAL_PROBE/probe.metallib" 2>&1
+    echo "[metallib_exit=$?]"
+    echo "## magic"
+    if [ -f "$METAL_PROBE/probe.metallib" ]; then
+      printf 'magic='; head -c 4 "$METAL_PROBE/probe.metallib" | od -An -c | tr -d ' \n'; echo
+      printf 'bytes='; stat -c %s "$METAL_PROBE/probe.metallib"; echo
+    fi
+  } > "$EVIDENCE_DIR/metal-probe-build.txt" 2>&1
+  cat "$EVIDENCE_DIR/metal-probe-build.txt" >> "$LOG"
+else
+  echo "metal/metallib wrappers are not on PATH after setup" > "$EVIDENCE_DIR/metal-probe-build.txt"
+fi
+
 section "7. Apple Swift Build + xcodebuild workspace build"
 SWIFTBUILD_BIN="$HOME/.local/share/x86sim-dev/bin"
 CAPTURE_TIMEOUT=1500 run_capture "x86sim dev setup swiftbuild" "$EVIDENCE_DIR/swiftbuild-setup.log" \
@@ -365,8 +415,6 @@ if [ -n "${APP_PATH:-}" ] && [ -n "${X86SIM_BIN:-}" ]; then
     # Use x86sim's CI helper: prepares Darling, the 24B8117 runtime, the
     # pre-translated image and a base device, then boots one from the pool.
     export X86SIM_CI_DIR="$WORK_DIR/x86sim-ci"
-    export X86SIM_DATA="$WORK_DIR/x86sim-data"
-    export X86SIM_CACHE="$WORK_DIR/x86sim-cache"
     export X86SIM_CI_FIDELITY=fast
     export X86SIM_CI_BOOT_SECS=1800
     mkdir -p "$X86SIM_CI_DIR/bin"
