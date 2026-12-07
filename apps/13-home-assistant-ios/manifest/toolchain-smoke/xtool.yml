@@ -1,0 +1,3 @@
+version: 1
+bundleID: sh.qualification.agent13.toolchainsmoke
+product: ToolchainSmoke

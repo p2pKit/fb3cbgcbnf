@@ -1,0 +1,769 @@
+name: Qualify 13 — Home Assistant for Apple Platforms
+
+# Independent, read-only qualification of home-assistant/iOS on the pinned
+# Linux Apple toolchain. Nothing in the application is modified: it is cloned
+# at a fixed commit and built as it ships.
+#
+# The pinned toolchain images are private, so the build/runtime jobs are gated
+# on the campaign secrets. When they are absent the workflow still runs the
+# static source/build audit and reports the exact missing prerequisite instead
+# of pretending a platform failure. See apps/13-home-assistant-ios/REPORT.md.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - agent-13-home-assistant-ios
+    paths:
+      - 'apps/13-home-assistant-ios/**'
+      - '.github/workflows/qualify-13-home-assistant-ios.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qualify-13-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  APP_REPO: home-assistant/iOS
+  APP_SHA: 84edcaad60d8507ff41fc28b2f40649eeccb5d72
+  APP_BUNDLE_ID: io.robbie.HomeAssistant.dev
+  XTOOL_IMAGE: ghcr.io/ios-linux/qualification-xtool-ci@sha256:e9eaeab04f49fa45c46b7910070188e0c0c53434b5cf6ceed425fdd1ceef4986
+  XTOOL_REV: 4af76c8807293861beb9fe948b781477ec3d35bf
+  X86SIM_IMAGE: ghcr.io/ios-linux/qualification-x86sim-ci@sha256:2cd682e3532d7c21f5faffdb31a145eac6675aa6723c2478936f03e57c27cd0f
+  X86SIM_REV: 0b82626e615b3f3547b6d52e8d2c9a41e78e8391
+  UITA_REV: eb4aa1116513de6228b23a599782a7a2c2e16f41
+  XCODE_REF: ${{ vars.QUALIFICATION_COMPONENT_REGISTRY_REF }}
+  IOS_RUNTIME: 24B8117
+  X86SIM_DATA: /mnt/x86sim/data
+  X86SIM_CACHE: /mnt/x86sim/cache
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Always runs. Records the pinned-toolchain prerequisite state and a
+  # deterministic static audit of the application checkout.
+  # ---------------------------------------------------------------------------
+  prerequisites:
+    name: Pinned toolchain prerequisites
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      ready: ${{ steps.gate.outputs.ready }}
+      missing: ${{ steps.gate.outputs.missing }}
+    steps:
+      - name: Evaluate campaign secrets and variables
+        id: gate
+        env:
+          AGE_IDENTITY: ${{ secrets.QUALIFICATION_COMPONENT_AGE_IDENTITY }}
+          GHCR_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+          XCODE_REF_VALUE: ${{ vars.QUALIFICATION_COMPONENT_REGISTRY_REF }}
+        run: |
+          set -euo pipefail
+          ready=true
+          missing=""
+          if [[ -z "${AGE_IDENTITY}" ]]; then ready=false; missing+="QUALIFICATION_COMPONENT_AGE_IDENTITY "; fi
+          if [[ -z "${GHCR_TOKEN}" ]]; then ready=false; missing+="IOS_LINUX_GHCR_TOKEN "; fi
+          if [[ -z "${XCODE_REF_VALUE}" ]]; then ready=false; missing+="QUALIFICATION_COMPONENT_REGISTRY_REF "; fi
+          printf 'ready=%s\n' "$ready" >> "$GITHUB_OUTPUT"
+          printf 'missing=%s\n' "${missing% }" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Pinned toolchain prerequisites"
+            echo ""
+            echo "| Prerequisite | Present |"
+            echo "|---|---|"
+            echo "| secret \`QUALIFICATION_COMPONENT_AGE_IDENTITY\` | $([[ -n \"${AGE_IDENTITY}\" ]] && echo yes || echo **no**) |"
+            echo "| secret \`IOS_LINUX_GHCR_TOKEN\` | $([[ -n \"${GHCR_TOKEN}\" ]] && echo yes || echo **no**) |"
+            echo "| variable \`QUALIFICATION_COMPONENT_REGISTRY_REF\` | $([[ -n \"${XCODE_REF_VALUE}\" ]] && echo yes || echo **no**) |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$ready" != true ]]; then
+            echo "::warning title=Build and runtime phases blocked::Missing campaign prerequisite(s): ${missing% }. The static audit still runs; no build or runtime verdict is claimed."
+          fi
+
+      - name: Verify the pinned upstream revisions exist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for pair in \
+            "ios-linux/xtool ${XTOOL_REV}" \
+            "ios-linux/x86sim ${X86SIM_REV}" \
+            "ui-test-actions/ui-test-actions ${UITA_REV}" \
+            "home-assistant/iOS ${APP_SHA}"
+          do
+            set -- $pair
+            repo=$1; rev=$2
+            actual=$(gh api "repos/${repo}/commits/${rev}" --jq .sha)
+            printf '%s %s %s\n' "$repo" "$rev" "$([[ "$actual" == "$rev" ]] && echo verified || echo MISMATCH)"
+            [[ "$actual" == "$rev" ]]
+          done
+
+      - name: Resolve the pinned image digests
+        run: |
+          set -euo pipefail
+          echo "xtool: $XTOOL_IMAGE (rev $XTOOL_REV)" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "x86sim: $X86SIM_IMAGE (rev $X86SIM_REV)" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "xcode store: ${XCODE_REF:-<unset>}" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  source-audit:
+    name: Phase A — source & build-system audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Clone the application at the pinned revision
+        run: |
+          set -euo pipefail
+          git clone --quiet --depth 1 https://github.com/${APP_REPO}.git "$RUNNER_TEMP/app"
+          git -C "$RUNNER_TEMP/app" fetch --quiet --depth 1 origin "$APP_SHA"
+          git -C "$RUNNER_TEMP/app" checkout --quiet "$APP_SHA"
+          test "$(git -C "$RUNNER_TEMP/app" rev-parse HEAD)" = "$APP_SHA"
+          echo "APP_DIR=$RUNNER_TEMP/app" >> "$GITHUB_ENV"
+          git -C "$RUNNER_TEMP/app" status --porcelain
+
+      - name: Run the static build audit
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/audit"
+          python3 apps/13-home-assistant-ios/scripts/build-audit.py \
+            --repo "$RUNNER_TEMP/app" \
+            --expected-sha "$APP_SHA" \
+            --out "$RUNNER_TEMP/audit"
+          cat "$RUNNER_TEMP/audit/build-audit.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Confirm the checkout is unmodified
+        run: |
+          set -euo pipefail
+          test -z "$(git -C "$RUNNER_TEMP/app" status --porcelain)"
+          echo "application checkout clean at $APP_SHA"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: home-assistant-ios-source-audit
+          path: ${{ runner.temp }}/audit
+          retention-days: 14
+
+  # ---------------------------------------------------------------------------
+  # Build: Debug + Release simulator .app, Release device .app/.ipa/.dSYM.
+  # Requires the pinned private images and the encrypted Xcode store.
+  # ---------------------------------------------------------------------------
+  build:
+    name: Phase B — build qualification
+    needs: [prerequisites, source-audit]
+    if: needs.prerequisites.outputs.ready == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Clone the application at the pinned revision
+        run: |
+          set -euo pipefail
+          git clone --quiet --depth 1 https://github.com/${APP_REPO}.git "$RUNNER_TEMP/app"
+          git -C "$RUNNER_TEMP/app" fetch --quiet --depth 1 origin "$APP_SHA"
+          git -C "$RUNNER_TEMP/app" checkout --quiet "$APP_SHA"
+          test "$(git -C "$RUNNER_TEMP/app" rev-parse HEAD)" = "$APP_SHA"
+          echo "APP_DIR=$RUNNER_TEMP/app" >> "$GITHUB_ENV"
+
+      - name: Record the runner budget
+        run: |
+          {
+            echo "## Runner"
+            nproc
+            free -h
+            df -h / /mnt
+          } | tee "$RUNNER_TEMP/runner.txt"
+
+      - name: Host toolchains
+        run: |
+          bash shared/setup/darwin-llvm.sh
+          bash shared/setup/swift-linux.sh
+
+      - name: Install container tooling
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends squashfs-tools jq zlib1g-dev
+          mkdir -p "$RUNNER_TEMP/bin"
+          if ! command -v oras >/dev/null; then
+            curl -fsSL --retry 3 \
+              https://github.com/oras-project/oras/releases/download/v1.4.0/oras_1.4.0_linux_amd64.tar.gz \
+              | tar -xz -C "$RUNNER_TEMP/bin" oras
+          fi
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Clone pinned x86sim sources for the shared provisioner
+        run: |
+          set -euo pipefail
+          mkdir -p .deps
+          git init --quiet .deps/x86sim
+          git -C .deps/x86sim remote add origin https://github.com/ios-linux/x86sim.git
+          git -C .deps/x86sim fetch --quiet --depth 1 origin "$X86SIM_REV"
+          git -C .deps/x86sim checkout --quiet FETCH_HEAD
+          test "$(git -C .deps/x86sim rev-parse HEAD)" = "$X86SIM_REV"
+
+      - name: Provision the pinned toolchain
+        env:
+          GH_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+          GHCR_USERNAME: ${{ github.actor }}
+        run: bash shared/provision-baseline.sh full
+
+      - name: Verify the pinned revisions reported by the images
+        run: |
+          set -euo pipefail
+          test "$XTOOL_REV" = "$(jq -er '.annotations["org.opencontainers.image.revision"]' "$RUNNER_TEMP/baseline-tools/xtool-manifest.json")"
+          test "$X86SIM_REV" = "$(jq -er '.annotations["org.opencontainers.image.revision"]' "$RUNNER_TEMP/baseline-tools/x86sim-manifest.json")"
+          xtool --version | tee "$RUNNER_TEMP/xtool-version.txt"
+          x86sim --version | tee "$RUNNER_TEMP/x86sim-version.txt"
+
+      - name: Receive, decrypt and install the Xcode 27.2 Darwin SDK
+        env:
+          GH_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+          PACKAGE_REGISTRY_REF: ${{ vars.QUALIFICATION_COMPONENT_REGISTRY_REF }}
+          PACKAGE_AGE_IDENTITY: ${{ secrets.QUALIFICATION_COMPONENT_AGE_IDENTITY }}
+        run: |
+          set -euo pipefail
+          store="$RUNNER_TEMP/xcode-store"
+          bash shared/setup/receive-xcode-registry.sh "$store"
+          mkdir -p "$store/unpacked"
+          unzip -q "$store/artifact.zip" -d "$store/unpacked"
+          app=$(find "$store/unpacked" -maxdepth 4 -name '*.app' -type d | head -n1)
+          test -n "$app"
+          echo "xcode_app=$app" >> "$GITHUB_STEP_SUMMARY"
+          xtool sdk install --slim "$app" 2>&1 | tee "$store/sdk-install.log"
+          rm -rf "$store/artifact.zip" "$store/unpacked"
+
+      - name: Forget the decrypted store
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/xcode-store"
+
+      - name: Install Swift Build for Xcode projects (pinned sweetpad)
+        run: |
+          set -euo pipefail
+          x86sim dev setup swiftbuild 2>&1 | tee "$RUNNER_TEMP/swiftbuild-setup.log"
+          x86sim tool --wrappers "$RUNNER_TEMP/xcodebin"
+          echo "$RUNNER_TEMP/xcodebin" >> "$GITHUB_PATH"
+
+      - name: Toolchain smoke test (not the application)
+        run: |
+          set -euo pipefail
+          cd apps/13-home-assistant-ios/manifest/toolchain-smoke
+          xtool dev build 2>&1 | tee "$RUNNER_TEMP/smoke-build.log"
+          test -d ToolchainSmoke.app
+
+      - name: List the project's schemes and targets
+        run: |
+          set -euo pipefail
+          cd "$APP_DIR"
+          xcodebuild -list -project HomeAssistant.xcodeproj 2>&1 | tee "$RUNNER_TEMP/xcodebuild-list.log"
+
+      - name: Resolve Swift packages
+        run: |
+          set -euo pipefail
+          cd "$APP_DIR"
+          xcodebuild -resolvePackageDependencies \
+            -project HomeAssistant.xcodeproj \
+            -scheme App-Debug 2>&1 | tee "$RUNNER_TEMP/resolve-packages.log"
+
+      - name: "Build Debug (simulator) — project as configured"
+        id: debug_configured
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          cd "$APP_DIR"
+          set +e
+          CI=true xcodebuild \
+            -project HomeAssistant.xcodeproj \
+            -scheme App-Debug \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/dd-debug-configured" \
+            build 2>&1 | tee "$RUNNER_TEMP/build-debug-configured.log"
+          status=${PIPESTATUS[0]}
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          echo "::warning title=Debug build with existing configuration exited $status::See build-debug-configured.log (signing and entitlements are expected to require an Apple team)."
+          exit 0
+
+      - name: "Build Debug (simulator) — compile-only, signing override"
+        id: debug_override
+        run: |
+          set -o pipefail
+          cd "$APP_DIR"
+          CI=true xcodebuild \
+            -project HomeAssistant.xcodeproj \
+            -scheme App-Debug \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/dd-debug" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee "$RUNNER_TEMP/build-debug-override.log"
+          app=$(find "$RUNNER_TEMP/dd-debug/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name '*.app' | head -n1)
+          test -n "$app"
+          echo "debug_app=$app" >> "$GITHUB_OUTPUT"
+          du -sh "$app"
+
+      - name: "Build Release (simulator) — compile-only, signing override"
+        id: release_sim
+        run: |
+          set -o pipefail
+          cd "$APP_DIR"
+          CI=true xcodebuild \
+            -project HomeAssistant.xcodeproj \
+            -scheme App-Release \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/dd-release-sim" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee "$RUNNER_TEMP/build-release-sim.log"
+          app=$(find "$RUNNER_TEMP/dd-release-sim/Build/Products/Release-iphonesimulator" -maxdepth 1 -name '*.app' | head -n1)
+          test -n "$app"
+          echo "release_sim_app=$app" >> "$GITHUB_OUTPUT"
+
+      - name: "Build Release (arm64 device) — unsigned, for .ipa/.dSYM"
+        id: release_device
+        run: |
+          set -o pipefail
+          cd "$APP_DIR"
+          CI=true xcodebuild \
+            -project HomeAssistant.xcodeproj \
+            -scheme App-Release \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/dd-release-device" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee "$RUNNER_TEMP/build-release-device.log"
+          app=$(find "$RUNNER_TEMP/dd-release-device/Build/Products/Release-iphoneos" -maxdepth 1 -name '*.app' | head -n1)
+          test -n "$app"
+          mkdir -p "$RUNNER_TEMP/ipa/Payload" "$RUNNER_TEMP/dsyms"
+          cp -R "$app" "$RUNNER_TEMP/ipa/Payload/"
+          (cd "$RUNNER_TEMP/ipa" && zip -qry "$RUNNER_TEMP/HomeAssistant-App-unsigned.ipa" Payload)
+          find "$RUNNER_TEMP/dd-release-device" -maxdepth 8 -name '*.dSYM' -exec cp -R {} "$RUNNER_TEMP/dsyms/" \;
+          file "$app/$(basename "$app" .app)" | tee "$RUNNER_TEMP/arch.txt"
+          du -sh "$app" "$RUNNER_TEMP/HomeAssistant-App-unsigned.ipa" | tee -a "$RUNNER_TEMP/arch.txt"
+
+      - name: Summarise build outcomes
+        if: always()
+        run: |
+          {
+            echo "## Build outcomes"
+            echo ""
+            echo "| Build | Mode | Result |"
+            echo "|---|---|---|"
+            echo "| Debug simulator | project as configured | ${{ steps.debug_configured.outputs.status }} |"
+            echo "| Debug simulator | signing overridden on the command line | ${{ steps.debug_override.outcome }} |"
+            echo "| Release simulator | signing overridden on the command line | ${{ steps.release_sim.outcome }} |"
+            echo "| Release arm64 device | signing overridden, unsigned .ipa | ${{ steps.release_device.outcome }} |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload build artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: home-assistant-ios-build
+          path: |
+            ${{ runner.temp }}/build-*.log
+            ${{ runner.temp }}/xcodebuild-list.log
+            ${{ runner.temp }}/resolve-packages.log
+            ${{ runner.temp }}/swiftbuild-setup.log
+            ${{ runner.temp }}/smoke-build.log
+            ${{ runner.temp }}/xtool-version.txt
+            ${{ runner.temp }}/x86sim-version.txt
+            ${{ runner.temp }}/runner.txt
+            ${{ runner.temp }}/arch.txt
+            ${{ runner.temp }}/HomeAssistant-App-unsigned.ipa
+            ${{ runner.temp }}/dsyms/**
+            ${{ runner.temp }}/dd-debug/Build/Products/Debug-iphonesimulator/*.app/**
+          retention-days: 14
+
+  # ---------------------------------------------------------------------------
+  # Unit tests on the simulator, through the pinned x86sim xcodebuild.
+  # ---------------------------------------------------------------------------
+  unit-tests:
+    name: Phase B — unit tests (simulator)
+    needs: [prerequisites, build]
+    if: needs.prerequisites.outputs.ready == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Clone the application at the pinned revision
+        run: |
+          set -euo pipefail
+          git clone --quiet --depth 1 https://github.com/${APP_REPO}.git "$RUNNER_TEMP/app"
+          git -C "$RUNNER_TEMP/app" fetch --quiet --depth 1 origin "$APP_SHA"
+          git -C "$RUNNER_TEMP/app" checkout --quiet "$APP_SHA"
+          echo "APP_DIR=$RUNNER_TEMP/app" >> "$GITHUB_ENV"
+
+      - name: Host toolchains
+        run: |
+          bash shared/setup/darwin-llvm.sh
+          bash shared/setup/swift-linux.sh
+
+      - name: Install container tooling
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends squashfs-tools jq zlib1g-dev
+          mkdir -p "$RUNNER_TEMP/bin"
+          if ! command -v oras >/dev/null; then
+            curl -fsSL --retry 3 \
+              https://github.com/oras-project/oras/releases/download/v1.4.0/oras_1.4.0_linux_amd64.tar.gz \
+              | tar -xz -C "$RUNNER_TEMP/bin" oras
+          fi
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Clone pinned x86sim sources
+        run: |
+          set -euo pipefail
+          mkdir -p .deps
+          git init --quiet .deps/x86sim
+          git -C .deps/x86sim remote add origin https://github.com/ios-linux/x86sim.git
+          git -C .deps/x86sim fetch --quiet --depth 1 origin "$X86SIM_REV"
+          git -C .deps/x86sim checkout --quiet FETCH_HEAD
+
+      - name: Provision the pinned toolchain
+        env:
+          GH_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+          GHCR_USERNAME: ${{ github.actor }}
+        run: bash shared/provision-baseline.sh full
+
+      - name: Receive and install the Darwin SDK
+        env:
+          GH_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+          PACKAGE_REGISTRY_REF: ${{ vars.QUALIFICATION_COMPONENT_REGISTRY_REF }}
+          PACKAGE_AGE_IDENTITY: ${{ secrets.QUALIFICATION_COMPONENT_AGE_IDENTITY }}
+        run: |
+          set -euo pipefail
+          store="$RUNNER_TEMP/xcode-store"
+          bash shared/setup/receive-xcode-registry.sh "$store"
+          mkdir -p "$store/unpacked"
+          unzip -q "$store/artifact.zip" -d "$store/unpacked"
+          app=$(find "$store/unpacked" -maxdepth 4 -name '*.app' -type d | head -n1)
+          test -n "$app"
+          xtool sdk install --slim "$app"
+          rm -rf "$store"
+
+      - name: Install Swift Build and simulator runtime
+        run: |
+          set -euo pipefail
+          x86sim dev setup swiftbuild
+          x86sim tool --wrappers "$RUNNER_TEMP/xcodebin"
+          echo "$RUNNER_TEMP/xcodebin" >> "$GITHUB_PATH"
+          export X86SIM_CI_DIR="${X86SIM_CI_DIR:-$RUNNER_TEMP/simulator}"
+          bash .deps/x86sim/ci/x86sim-ci.sh prepare
+
+      - name: Boot one simulator
+        id: device
+        run: |
+          set -euo pipefail
+          export X86SIM_CI_DIR="${X86SIM_CI_DIR:-$RUNNER_TEMP/simulator}"
+          bash .deps/x86sim/ci/x86sim-ci.sh boot 1
+          device=$(grep -m1 '^device=' "$GITHUB_OUTPUT" | cut -d= -f2-)
+          echo "device=$device" >> "$GITHUB_OUTPUT"
+          echo "XCODEBUILD_PHONE=$device" >> "$GITHUB_ENV"
+
+      - name: Resolve packages and run Tests-Unit
+        run: |
+          set -o pipefail
+          cd "$APP_DIR"
+          xcodebuild -resolvePackageDependencies -project HomeAssistant.xcodeproj -scheme Tests-Unit
+          CI=true xcodebuild test \
+            -project HomeAssistant.xcodeproj \
+            -scheme Tests-Unit \
+            -destination "platform=iOS Simulator,name=${XCODEBUILD_PHONE}" \
+            -derivedDataPath "$RUNNER_TEMP/dd-tests" \
+            -resultBundlePath "$RUNNER_TEMP/Tests-Unit.xcresult" \
+            2>&1 | tee "$RUNNER_TEMP/tests-unit.log"
+
+      - name: Collect simulator evidence
+        if: always()
+        run: |
+          set -euo pipefail
+          export X86SIM_CI_DIR="${X86SIM_CI_DIR:-$RUNNER_TEMP/simulator}"
+          mkdir -p "$RUNNER_TEMP/x86sim-evidence"
+          bash .deps/x86sim/ci/x86sim-ci.sh collect "$RUNNER_TEMP/x86sim-evidence" || true
+          bash .deps/x86sim/ci/x86sim-ci.sh down || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: home-assistant-ios-unit-tests
+          path: |
+            ${{ runner.temp }}/tests-unit.log
+            ${{ runner.temp }}/Tests-Unit.xcresult
+            ${{ runner.temp }}/x86sim-evidence/**
+          retention-days: 14
+
+  # ---------------------------------------------------------------------------
+  # Runtime: install, launch, lifecycle, isolated Home Assistant, UITA journey,
+  # simulated location, notifications, settings/themes, 1x/2x performance.
+  # ---------------------------------------------------------------------------
+  runtime:
+    name: Phase C–E — runtime, features, performance (${{ matrix.fidelity }})
+    needs: [prerequisites, build]
+    if: needs.prerequisites.outputs.ready == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - fidelity: 1x
+            x86sim_fidelity: fast
+          - fidelity: 2x
+            x86sim_fidelity: high
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: home-assistant-ios-build
+          path: ${{ runner.temp }}/build-artifacts
+
+      - name: Clone the application at the pinned revision
+        run: |
+          set -euo pipefail
+          git clone --quiet --depth 1 https://github.com/${APP_REPO}.git "$RUNNER_TEMP/app"
+          git -C "$RUNNER_TEMP/app" fetch --quiet --depth 1 origin "$APP_SHA"
+          git -C "$RUNNER_TEMP/app" checkout --quiet "$APP_SHA"
+          echo "APP_DIR=$RUNNER_TEMP/app" >> "$GITHUB_ENV"
+          app=$(find "$RUNNER_TEMP/build-artifacts" -name '*.app' -type d | head -n1)
+          test -n "$app"
+          echo "APP_PATH=$app" >> "$GITHUB_ENV"
+          echo "app=$app"
+
+      - name: Host toolchains
+        run: |
+          bash shared/setup/darwin-llvm.sh
+          bash shared/setup/swift-linux.sh
+
+      - name: Install container tooling
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends squashfs-tools jq zlib1g-dev
+          mkdir -p "$RUNNER_TEMP/bin"
+          if ! command -v oras >/dev/null; then
+            curl -fsSL --retry 3 \
+              https://github.com/oras-project/oras/releases/download/v1.4.0/oras_1.4.0_linux_amd64.tar.gz \
+              | tar -xz -C "$RUNNER_TEMP/bin" oras
+          fi
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Clone pinned x86sim sources
+        run: |
+          set -euo pipefail
+          mkdir -p .deps
+          git init --quiet .deps/x86sim
+          git -C .deps/x86sim remote add origin https://github.com/ios-linux/x86sim.git
+          git -C .deps/x86sim fetch --quiet --depth 1 origin "$X86SIM_REV"
+          git -C .deps/x86sim checkout --quiet FETCH_HEAD
+
+      - name: Provision the pinned toolchain
+        env:
+          GH_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+          GHCR_USERNAME: ${{ github.actor }}
+        run: bash shared/provision-baseline.sh full
+
+      - name: Provision the simulator runtime and one device
+        id: device
+        env:
+          X86SIM_CI_FIDELITY: ${{ matrix.x86sim_fidelity }}
+        run: |
+          set -euo pipefail
+          export X86SIM_CI_DIR="${X86SIM_CI_DIR:-$RUNNER_TEMP/simulator}"
+          bash .deps/x86sim/ci/x86sim-ci.sh prepare
+          bash .deps/x86sim/ci/x86sim-ci.sh boot 1
+          device=$(grep -m1 '^device=' "$GITHUB_OUTPUT" | cut -d= -f2-)
+          test -n "$device"
+          echo "device=$device" >> "$GITHUB_OUTPUT"
+          echo "DEVICE=$device" >> "$GITHUB_ENV"
+
+      - name: Clone pinned ui-test-actions
+        run: |
+          set -euo pipefail
+          git init --quiet "$RUNNER_TEMP/uita"
+          git -C "$RUNNER_TEMP/uita" remote add origin https://github.com/ui-test-actions/ui-test-actions.git
+          git -C "$RUNNER_TEMP/uita" fetch --quiet --depth 1 origin "$UITA_REV"
+          git -C "$RUNNER_TEMP/uita" checkout --quiet FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/uita" rev-parse HEAD)" = "$UITA_REV"
+
+      - name: Start the isolated Home Assistant instance
+        run: |
+          set -euo pipefail
+          bash apps/13-home-assistant-ios/scripts/ha-isolated-instance.sh start \
+            --app "$APP_DIR" --work "$RUNNER_TEMP/ha" --version latest
+          bash apps/13-home-assistant-ios/scripts/ha-isolated-instance.sh verify \
+            --app "$APP_DIR" --work "$RUNNER_TEMP/ha" --url http://localhost:8123 \
+            --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Set the device environment and install the app
+        run: |
+          set -euo pipefail
+          x86sim env "$DEVICE" --appearance dark --location 48.8584,2.2945 \
+            --grant location="$APP_BUNDLE_ID" \
+            2>&1 | tee "$RUNNER_TEMP/env.txt" || true
+          /usr/bin/time -f 'install_seconds=%e' x86sim --phone "$DEVICE" install "$APP_PATH" \
+            2>&1 | tee "$RUNNER_TEMP/install.txt"
+          x86sim --phone "$DEVICE" listapps --json > "$RUNNER_TEMP/listapps.json"
+          grep -q "$APP_BUNDLE_ID" "$RUNNER_TEMP/listapps.json"
+          x86sim --phone "$DEVICE" screenshot "$RUNNER_TEMP/01-springboard.png"
+
+      - name: Cold launch and lifecycle
+        run: |
+          set -o pipefail
+          /usr/bin/time -f 'cold_launch_seconds=%e' x86sim --phone "$DEVICE" launch "$APP_BUNDLE_ID" \
+            2>&1 | tee "$RUNNER_TEMP/launch-cold.txt"
+          sleep 10
+          x86sim --phone "$DEVICE" app-state "$APP_BUNDLE_ID" | tee "$RUNNER_TEMP/app-state-cold.txt"
+          x86sim --phone "$DEVICE" screenshot "$RUNNER_TEMP/02-launched.png"
+          x86sim --phone "$DEVICE" terminate "$APP_BUNDLE_ID"
+          sleep 3
+          /usr/bin/time -f 'warm_launch_seconds=%e' x86sim --phone "$DEVICE" launch "$APP_BUNDLE_ID" \
+            2>&1 | tee "$RUNNER_TEMP/launch-warm.txt"
+          sleep 10
+          x86sim --phone "$DEVICE" app-state "$APP_BUNDLE_ID" | tee "$RUNNER_TEMP/app-state-warm.txt"
+          x86sim --phone "$DEVICE" home
+          sleep 5
+          x86sim --phone "$DEVICE" app-state "$APP_BUNDLE_ID" | tee "$RUNNER_TEMP/app-state-background.txt"
+          x86sim --phone "$DEVICE" launch "$APP_BUNDLE_ID"
+          sleep 8
+          x86sim --phone "$DEVICE" app-state "$APP_BUNDLE_ID" | tee "$RUNNER_TEMP/app-state-foreground.txt"
+
+      - name: Open a ui-test-actions session on the booted device
+        id: uita
+        env:
+          UI_TEST_ACTION_PATH: ${{ runner.temp }}/uita
+          UI_TEST_TARGET: ios
+          UI_TEST_IOS_BACKEND: x86sim
+          UI_TEST_IOS_X86SIM: ${{ runner.temp }}/baseline-tools/bin/x86sim
+          UI_TEST_DEVICE: ${{ env.DEVICE }}
+          UI_TEST_TRANSPORT: local
+          UI_TEST_DURATION: '45'
+          UI_TEST_STARTUP_TIMEOUT: '180'
+          UI_TEST_APP_IDS: ${{ env.APP_BUNDLE_ID }}
+          UI_TEST_APP_INSTALLS: '{}'
+          UI_TEST_LAUNCH: ""
+          UI_TEST_READY: ""
+        run: |
+          set -euo pipefail
+          app_path="$APP_PATH"
+          export UI_TEST_APP_INSTALLS="{\"$APP_BUNDLE_ID\":\"$app_path\"}"
+          export UI_TEST_LAUNCH="bash -c 'x86sim --phone \"$DEVICE\" launch \"$APP_BUNDLE_ID\"'"
+          export UI_TEST_READY="x86sim --phone \"$DEVICE\" app-state \"$APP_BUNDLE_ID\" | grep -Eqi 'running|foreground'"
+          token=$(openssl rand -hex 32)
+          printf '%s\n' "$token" > "$RUNNER_TEMP/uita-token"
+          chmod 600 "$RUNNER_TEMP/uita-token"
+          digest=$(printf '%s' "$token" | sha256sum | cut -d' ' -f1)
+          unset token
+          export UI_TEST_TOKEN_SHA256="$digest"
+          echo "UITA_TOKEN_FILE=$RUNNER_TEMP/uita-token" >> "$GITHUB_ENV"
+          echo "UITA_DIR=$RUNNER_TEMP/uita" >> "$GITHUB_ENV"
+          python3 "$RUNNER_TEMP/uita/lifecycle.py" start
+          connection=$(grep -m1 '^file=' "$GITHUB_OUTPUT" | cut -d= -f2-)
+          test -n "$connection"
+          echo "UITA_CONNECTION=$connection" >> "$GITHUB_ENV"
+          echo "connection=$connection" >> "$GITHUB_OUTPUT"
+
+      - name: Run the UITA qualification journey
+        env:
+          UITA_APP_ID: ${{ env.APP_BUNDLE_ID }}
+          HA_URL: http://localhost:8123
+          HA_USERNAME: citest
+          HA_PASSWORD: h7jk99&U
+          EVIDENCE_DIR: ${{ runner.temp }}/uitest-evidence
+        run: |
+          set -o pipefail
+          mkdir -p "$EVIDENCE_DIR"
+          PYTHONPATH="$UITA_DIR" python3 apps/13-home-assistant-ios/uitests/qualify_home_assistant.py \
+            2>&1 | tee "$RUNNER_TEMP/uitest.log"
+
+      - name: Verify sensors and the simulated location on the instance
+        run: |
+          set -euo pipefail
+          python3 apps/13-home-assistant-ios/scripts/ha-assert.py \
+            --app "$APP_DIR" --url http://localhost:8123 \
+            --expect-sensor battery \
+            --expect-sensor geocoded \
+            --out "$RUNNER_TEMP/ha-assert.json" | tee "$RUNNER_TEMP/ha-assert.txt"
+          x86sim --phone "$DEVICE" location set 51.5074,-0.1278
+          sleep 45
+          python3 apps/13-home-assistant-ios/scripts/ha-assert.py \
+            --app "$APP_DIR" --url http://localhost:8123 \
+            --expect-sensor geocoded \
+            --out "$RUNNER_TEMP/ha-assert-location.json" | tee "$RUNNER_TEMP/ha-assert-location.txt"
+
+      - name: Simulate a notification and capture the result
+        run: |
+          set -o pipefail
+          printf '%s\n' '{"aps":{"alert":{"title":"Qualification","body":"notification path"},"sound":"default"}}' \
+            > "$RUNNER_TEMP/push.json"
+          x86sim --phone "$DEVICE" push "$APP_BUNDLE_ID" "$RUNNER_TEMP/push.json" \
+            2>&1 | tee "$RUNNER_TEMP/push.txt" || true
+          sleep 5
+          x86sim --phone "$DEVICE" screenshot "$RUNNER_TEMP/03-notification.png"
+
+      - name: Switch appearance and capture a theme snapshot
+        run: |
+          set -euo pipefail
+          x86sim --phone "$DEVICE" ui appearance light
+          sleep 5
+          x86sim --phone "$DEVICE" screenshot "$RUNNER_TEMP/04-theme-light.png"
+          x86sim --phone "$DEVICE" ui appearance dark
+          sleep 5
+          x86sim --phone "$DEVICE" screenshot "$RUNNER_TEMP/05-theme-dark.png"
+
+      - name: Collect logs and crash evidence
+        if: always()
+        run: |
+          set -euo pipefail
+          x86sim --phone "$DEVICE" logs "$APP_BUNDLE_ID" > "$RUNNER_TEMP/app-logs.txt" 2>&1 || true
+          x86sim --phone "$DEVICE" app-state "$APP_BUNDLE_ID" > "$RUNNER_TEMP/app-state-final.txt" 2>&1 || true
+          x86sim --phone "$DEVICE" screenshot "$RUNNER_TEMP/06-final.png" || true
+
+      - name: Stop the instance and the simulator pool
+        if: always()
+        run: |
+          bash apps/13-home-assistant-ios/scripts/ha-isolated-instance.sh stop --work "$RUNNER_TEMP/ha" || true
+          export X86SIM_CI_DIR="${X86SIM_CI_DIR:-$RUNNER_TEMP/simulator}"
+          mkdir -p "$RUNNER_TEMP/x86sim-evidence"
+          bash .deps/x86sim/ci/x86sim-ci.sh collect "$RUNNER_TEMP/x86sim-evidence" || true
+          bash .deps/x86sim/ci/x86sim-ci.sh down || true
+          pkill -f "$RUNNER_TEMP/uita" || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: home-assistant-ios-runtime-${{ matrix.fidelity }}
+          path: |
+            ${{ runner.temp }}/uitest.log
+            ${{ runner.temp }}/uitest-evidence/**
+            ${{ runner.temp }}/ha-assert*.json
+            ${{ runner.temp }}/ha-assert*.txt
+            ${{ runner.temp }}/push.txt
+            ${{ runner.temp }}/env.txt
+            ${{ runner.temp }}/install.txt
+            ${{ runner.temp }}/listapps.json
+            ${{ runner.temp }}/launch-*.txt
+            ${{ runner.temp }}/app-state-*.txt
+            ${{ runner.temp }}/app-logs.txt
+            ${{ runner.temp }}/*.png
+            ${{ runner.temp }}/ha/hass-stdout.log
+            ${{ runner.temp }}/ha/hass-version.txt
+            ${{ runner.temp }}/ha/homeassistant-config.json
+            ${{ runner.temp }}/x86sim-evidence/**
+          retention-days: 14
