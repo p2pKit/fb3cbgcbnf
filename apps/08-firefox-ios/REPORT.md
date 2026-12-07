@@ -178,6 +178,44 @@ The slim SDK store also lacks `XCTest.framework` for the simulator; `x86sim dev 
 
 **Consequence:** all compile-level and stage-level gates for Firefox's engine package are now green; XCTest *execution* remains blocked by missing simulator test harness resources, and the Firefox app itself by #27 + the Nimbus generator.
 
+### 4.8 Refreshed platform (`xtool 01c30fb464`, `x86sim ab4f736754`, store `sha256:92ee2304…`)
+
+Run [`47889582901`](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47889582901), `00-platform.txt`:
+
+```
+xtool sdk status → Flavor: slim, Version: epoch=6,…
+MessagesApplicationExtensionStub : present      (#27)
+version.plist                   : present      (#27)
+XCTRunner.app                   : present      (#46)
+XCTest.framework                : present      (#46)
+x86sim tool darwin-exec         : present
+```
+
+All three platform fixes are confirmed live in the SDK store.
+
+### 4.9 The real `Client.xcodeproj` build now stops at one actool mode — filed `#64`
+
+With the refreshed store, the native build reads the project, plans **114 targets**, and dies before compiling any source:
+
+```
+error: Failed to read asset tags: … actool --print-asset-tag-combinations --output-format xml1   …/Client/Assets/AppIcons.xcassets …/Images.xcassets …/AppIcon_Developer.icon …
+  exited with status 1.
+  error: --compile is required        (rc=65, 40 s)
+```
+
+Root cause is one guard in the actool implementation (`x86sim/tools/dev/actool/Sources/actool/main.swift:53`, pinned `ab4f736754`): `guard let outputDir = option("--compile") … else { fail("--compile is required") }`, with no branch for `--print-asset-tag-combinations`. Because Xcode queries tag combinations without `--compile` in **every** build that has an asset catalog, this blocks all `.xcodeproj` builds on the platform. Filed as **`ios-linux/xtool#64`** with the source line, repro and suggested fix.
+
+A PATH-level shim was tried and did **not** take effect (Swift Build stages `actool` into `…/DerivedData/…/SweetPad/Tools/<hash>/actool`, so the staged copy is used). The proper fix belongs in the tool.
+
+### 4.10 Nimbus generator: app-side, and currently unfetchable
+
+Two independent findings, both **application-side**, not platform:
+
+1. `bin/nimbus-fml.sh`'s version detection fails at this revision: `find_as_version_remote` looks for a `rust-components-swift` SPM reference that no longer exists, and `find_as_version_local` runs `grep -E -o '\d+\.\d+\.\d+'` (GNU/BSD `grep -E` has no `\d`), so it prints *“No application-services version was detected.”* and exits 2. Working around it through the script's documented, gitignored `bin/nimbus-fml-configuration.local.sh` (`export AS_VERSION=164.0.20261206050325`) makes it proceed.
+2. Mozilla publishes **no `nimbus-fml` artifact for that version**: `archive.mozilla.org/pub/app-services/releases/164.0.20261206050325/nimbus-fml.zip` → 404, and the Taskcluster fallback `…v2.nimbus-fml.164.0.20261206050325/artifacts/public/build/nimbus-fml.zip` → 404 (the downloaded “zip” is a 480-byte error page). Released versions 140.0 / 141.0 / 142.0.1 / 143.0 all return 200, so the publishing mechanism works — this revision pins a CI-only version with no artifact.
+
+Consequences for the coordinator's question: **no Mach-O binary was obtained to feed `x86sim tool darwin-exec`**, so its ability to run `nimbus-fml` is still untested. Available fallbacks: build the tool from source (`nimbus-fml` is a Rust crate in `mozilla/application-services`, so `cargo install` yields a native Linux binary — the only path that needs no Mach-O translation), or pin a published version (changes generated output vs the app's expectation).
+
 ---
 
 ## 5. Why no runnable `.app` (and what is *not* a platform fault)
@@ -257,6 +295,7 @@ Artifacts: `campaign-08-firefox-ios-evidence` (attempt logs, `.time` files with 
 2. **Nimbus**: a Linux `nimbus-fml` binary (Rust crate) is required for the `FxNimbus.swift` phase; without it the shipping target cannot be assembled even with #27 fixed. This is app-owned tooling, so it needs a product decision, not a platform fix.
 3. **#24** must be fixed for any `xtool dev build` with remote packages (blocks SwiftPM apps generally).
 4. **#25** still needs the `tools.stripBitcodeTool` entry in the toolset descriptors (the shim already ships) to unlock `swift build --build-tests`; the SDK `actool` shim (`#22` comment) is the next gate after it.
-5. **#26** unblocks the external-manifest route for Obj-C-bearing apps.
+5. **#26** unblocks the external-manifest route for Obj-C-bearing apps (verified fixed, §4.7).
+6. **#64** (actool `--print-asset-tag-combinations`) is now the single gate in front of the entire `.xcodeproj` build; fixing it lets Firefox's build phases run, at which point the Nimbus generator (§4.10) becomes the next wall and needs either a published `nimbus-fml` for `164.0.20261206050325` or a Linux build from source.
 
 No issue was filed against Firefox for iOS; the application is unmodified.
