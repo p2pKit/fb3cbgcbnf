@@ -6,9 +6,10 @@ Updated: 2026-12-07 (UTC). Agent: Qualification Agent 01 — Kira Manga. Mode: s
 ## Status in one line
 
 **Build: PASS** (real arm64 iOS-Simulator `.app`, 620 files, 139,243,040-byte `MH_EXECUTE`, platform 7,
-minOS 15.0, built on `ubuntu-24.04` in 362.53 s). **Runtime/Features: BLOCKED by the runner** — the
-campaign Xcode store is SDK-only, so `x86sim` cannot set up Apple's `SimulatorHID`/`CoreSimulatorBridge`
-(`x86sim check` fails; install → `no CoreSimulatorBridge (look up: 1102)`), and a guest cannot boot.
+minOS 15.0, `ubuntu-24.04`, 362–629 s across runs). **Runtime: FAIL (platform)** — guest boots and the app
+installs/launches, then aborts with `kotlin.IllegalStateException: MetalRedrawer requires MTLDevice`
+(`MTLDevice` is nil in the guest). Filed as **ios-linux/xtool#69**. Features remain unverified because no
+frame is ever rendered.
 Nothing was fabricated; the build evidence is real and reproducible.
 
 ## Empirical build evidence (2026-12-07)
@@ -30,7 +31,20 @@ Application-side deviations (isolated branch only, documented in REPORT §2.3): 
 Firebase-optional `AppDelegate`; CrashKiOS optional; lock/verification-metadata refresh; two trusted
 overlay jars; settings guard hatch used only for the refresh.
 
-## Decisive blocker and remediation
+## Confirmed runtime defect (issue)
+
+`ios-linux/xtool#69` — Compose Multiplatform iOS aborts with `MetalRedrawer requires MTLDevice` on x86sim.
+Reproduced in `1x` and `2x` in runs `47884950842` and `47892190903`; the app's Swift host and Koin bootstrap
+complete first, and the crash is inside Compose's Metal redrawer construction. The runner also reports
+`warn Graphics (Vulkan): no Vulkan driver`.
+
+## Earlier blocker (fixed upstream)
+
+Campaign store was SDK-only → `x86sim` could not set up `SimulatorHID`/`CoreSimulatorBridge` (issue #29).
+Fixed centrally: the store now carries `XcodeSystemResources.pkg`, which the in-repo lane extracts with
+`x86sim ctl xip applesim`. Guest boot/install/launch all work now.
+
+## Remediation for the remaining defect
 
 ```
 x86sim check

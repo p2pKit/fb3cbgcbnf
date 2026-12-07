@@ -277,7 +277,9 @@ jobs:
             ${{ runner.temp }}/kira-export/ipa-status.txt
             ${{ runner.temp }}/kira-export/app-receipt-release.json
             ${{ runner.temp }}/kira-export/xtool-build-release.sanitized.log
+            ${{ runner.temp }}/kira-export/xtool-build-release.log
             ${{ runner.temp }}/kira-export/xtool-build-ipa.sanitized.log
+            ${{ runner.temp }}/kira-export/xtool-build-ipa.log
           retention-days: 14
           if-no-files-found: warn
 

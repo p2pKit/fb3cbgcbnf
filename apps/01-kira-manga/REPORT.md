@@ -16,9 +16,9 @@
 | Dimension | Verdict | Basis |
 |---|---|---|
 | **Build** | **PASS with documented deviations** (external manifest, isolated branch) | Real arm64 iOS-Simulator `Kira.app` built and verified on `ubuntu-24.04`: 620 files, 139,243,040-byte `MH_EXECUTE` arm64 binary, platform 7 (iOS Simulator), minOS 15.0, bundle `me.manga.kira.debug`. |
-| **Runtime** | **BLOCKED — infrastructure** | `x86sim check` on the campaign runner reports Apple's simulator parts (`SimulatorHID`, `CoreSimulatorBridge`) are not set up; guest install fails with `no CoreSimulatorBridge (look up: 1102)`. Nothing about this is app- or xtool-specific. |
-| **Feature** | **UNVERIFIED (all)** | No bootable guest, therefore no UI session was possible. |
-| **Overall** | **PARTIAL** | Build lane qualified empirically; runtime/features blocked by a runner/SDK-store gap with an exact, actionable remediation. |
+| **Runtime** | **FAIL — confirmed platform limitation** | The app installs and launches on `x86sim`, then aborts (SIGABRT) at first appearance: `kotlin.IllegalStateException: MetalRedrawer requires MTLDevice` — Compose's Metal redrawer cannot be created because `MTLDevice` is nil in the guest. Filed as **ios-linux/xtool#69**. |
+| **Feature** | **UNVERIFIED (all)** | The UI never renders (process aborts during Compose scene init), so no interaction evidence exists. |
+| **Overall** | **PARTIAL** | Build empirically qualified; runtime blocked by a confirmed Metal-provider limitation on the runner (issue #69). |
 
 ## 2. Build qualification — PASS (lane b: documented external manifest)
 
@@ -66,38 +66,43 @@ Executed in `kira-manga/kira-app`, workflow `iOS Linux qualification campaign`
 No `main` change; every commit is on `qualify/ios-linux-campaign`, and the workflow asserts the diff
 against the pinned commit is exactly this set.
 
-## 3. Runtime qualification (Phases C–E) — BLOCKED by the runner
+## 3. Runtime qualification (Phases C–E) — FAIL (platform Metal provider)
 
-The workflow reached the runtime lane and stopped at a capability that this runner does not have:
+Apple's simulator parts are now provisioned (store `XcodeSystemResources.pkg` → `x86sim ctl xip applesim`),
+and the guest boots, installs and launches the app on both fidelity modes:
 
 ```
-x86sim check
-  ok    Processor / kernel / memory / disk / Darling
-  warn  Graphics (Vulkan)   no Vulkan driver        → devices draw on the CPU (lavapipe path)
-  fail  Apple's simulator parts
-        Apple's simulator parts (SimulatorHID, CoreSimulatorBridge) are not set up:
-        x86sim dev setup sdk --xip <Xcode.xip>  (or x86sim account download-xcode)
-
-x86sim --phone ci-1 install Kira.app
-  failed no CoreSimulatorBridge (look up: 1102)
+x86sim check → ok Apple's simulator parts: CoreSimulator 1174.21 from Xcode.xip
+               warn Graphics (Vulkan): no Vulkan driver — devices draw on the CPU (lavapipe)
+install me.manga.kira.debug → ok (50 s, AOT image 3319848 blocks)
+launch → didFinishLaunching + BG task registration succeed
+24 s later → SIGABRT
 ```
 
-`x86sim dev setup sdk` needs `Xcode.xip` (or an Apple-ID download); the campaign Xcode 27.2 store
-delivers a *slim SDK tree* (`xcode-sdk-input.tar.zst` → `xtool sdk install --slim`), which does not
-carry `SimulatorHID`/`CoreSimulatorBridge`. Consequences, verified across runs:
+The app's own os_log gives the uncaught Kotlin exception and full stack:
 
-- Guest creation and `x86sim start` succeed, but the boot never reaches a serviceable state.
-- Six install attempts over ~2.5 min each failed identically (`1102`).
-- A cold-boot workaround with a prepared AOT image (`x86sim-ci.sh prepare`) cannot help: the check
-  fails before the runtime is usable.
-- Therefore no install, launch, AX tree, lifecycle, persistence, UI interaction, screenshot, FPS or
-  latency evidence exists. None is claimed.
+```
+Uncaught Kotlin exception: kotlin.IllegalStateException: MetalRedrawer requires MTLDevice
+  androidx.compose.ui.window.SurfaceMetalRedrawer#<init>
+  androidx.compose.ui.window.SurfaceMetalView#<init>
+  androidx.compose.ui.window#MetalView(...)
+  androidx.compose.ui.scene.ComposeContainer#initializeComposeScene()
+  androidx.compose.ui.scene.ComposeHostingViewController#objc:viewControllerDidEnterWindowHierarchy
+  -[CMPViewController transitLifecycleToStarted] / -[CMPViewController viewWillAppear:]
+  UIKitCore -[UIViewController _setViewAppearState:isAnimating:] … SwiftUI _UIHostingView
+→ std::terminate → abort()
+```
 
-**Remediation (runner-side, one change):** extract Apple's simulator parts on the runner — provide
-the Xcode 27.2 `.xip` (or a store that includes `CoreSimulatorBridge.framework` +
-`SimulatorHID.framework`) and run `x86sim dev setup sdk --xip <Xcode.xip>` before the guest phases.
-The build lane needs no change. The workflow now *fails fast* on this check with the exact message
-instead of spending the job.
+`MTLCreateSystemDefaultDevice()` returns nil inside the guest, so Compose Multiplatform (1.11.1) cannot
+create its Metal redrawer. The app's Swift host, Koin bootstrap and BG-task registration all complete
+first, so this is not startup code. The crash is identical in `1x` and `2x`, in two independent runs
+(`47884950842`, `47892190903`), and the process is gone before the first frame (the screenshot shows
+SpringBoard with the installed icon).
+
+**Filed: [ios-linux/xtool#69](https://github.com/ios-linux/xtool/issues/69)** with the stack, the
+`x86sim check` graphics warning, the repro and the artifacts. Until `MTLDevice` exists in the guest (or
+a documented software/`metal2vulkan` configuration is provided for CI), every Compose iOS app aborts
+this way, so Phases C–E cannot produce UI evidence.
 
 ## 4. Functional feature verdicts
 

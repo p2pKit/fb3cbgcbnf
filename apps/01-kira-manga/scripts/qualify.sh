@@ -220,7 +220,7 @@ PY
 step "Release simulator build (non-fatal; evidence only)"
 release_status=skipped
 if [[ ${BUILD_RELEASE:-1} == 1 ]]; then
-  if ( cd "$app" && timeout 3600 "$XTOOL_BIN" dev build \
+  if ( cd "$app" && timeout 3600 xtool dev build \
         --configuration release \
         --triple arm64-apple-ios-simulator \
         --receipt .option-a/receipt-release.json ) > "$EXPORT_DIR/xtool-build-release.log" 2>&1; then
@@ -241,7 +241,7 @@ printf 'release_build=%s\n' "$release_status" | tee "$EXPORT_DIR/release-build-s
 step "arm64 iPhoneOS Release .ipa + .dSYM (non-fatal; evidence only)"
 ipa_status=skipped
 if [[ ${BUILD_IPA:-1} == 1 ]]; then
-  if ( cd "$app" && timeout 3600 "$XTOOL_BIN" dev build \
+  if ( cd "$app" && timeout 3600 xtool dev build \
         --configuration release \
         --triple arm64-apple-ios \
         --ipa \
