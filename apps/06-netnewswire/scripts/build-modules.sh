@@ -38,11 +38,25 @@ esac
 echo "== building NetNewsWire module graph ($configuration / $triple) =="
 (
 	cd "$probe"
+	set +e
 	xtool dev build --configuration "$configuration" --triple "$triple"
+	status=$?
+	set -e
+	if ((status != 0)); then
+		# xtool's packer can fail copying a dynamic product it lists twice.
+		# The SwiftPM build products are still complete and are what this
+		# harness stages; accept that failure only when they exist.
+		product_dir=$(find "$probe/out/Products" "$probe/.build" -type f -name 'libRSCore.dylib' 2>/dev/null | head -n1)
+		if [[ -z "$product_dir" ]]; then
+			echo "xtool dev build failed before producing module products" >&2
+			exit "$status"
+		fi
+		echo "note: xtool packer failed after a successful SwiftPM build; staging products directly" >&2
+	fi
 )
 
 probe_app="$probe/xtool/NNWProbe.app"
-[[ -d "$probe_app/Frameworks" ]] || { echo "probe app Frameworks missing at $probe_app" >&2; exit 4; }
+[[ -d "$probe_app/Frameworks" ]] || mkdir -p "$probe_app/Frameworks"
 
 rm -rf -- "$stage"
 mkdir -p "$stage"/{frameworks,resources,logs}
@@ -61,15 +75,13 @@ for lib in "$probe_app"/Frameworks/lib*.dylib; do
 	lib_for[$base]=$lib
 done
 
-# Fall back to the SwiftPM build tree if xtool did not embed a product.
-if ((${#lib_for[@]} == 0)); then
-	while IFS= read -r lib; do
-		base=${lib##*/}
-		base=${base#lib}
-		base=${base%.dylib}
-		lib_for[$base]=$lib
-	done < <(find "$probe/.build" "$probe/out" -type f -name 'lib*.dylib' 2>/dev/null | sort -u)
-fi
+# Merge products from the SwiftPM build tree (the probe app may be partial).
+while IFS= read -r lib; do
+	base=${lib##*/}
+	base=${base#lib}
+	base=${base%.dylib}
+	[[ -n "${lib_for[$base]:-}" ]] || lib_for[$base]=$lib
+done < <(find "$probe/.build" "$probe/out" -type f -name 'lib*.dylib' 2>/dev/null | sort -u)
 
 for required in RSCore RSDatabase RSParser RSWeb Account Articles \
 	ArticlesDatabase ActivityLog CloudKitSync ErrorLog FeedFinder Secrets SyncDatabase \
