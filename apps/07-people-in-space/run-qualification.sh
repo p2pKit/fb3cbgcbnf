@@ -162,6 +162,45 @@ for report in "$app"/common/build/test-results/jvmTest/*.xml; do
 done
 
 # ------------------------------------- 5. attempt the real Swift Export / app build
+# DIAGNOSTIC ONLY (never counted as a qualification result):
+# `common/src/iOSMain` is invisible to Kotlin on a case-sensitive filesystem. This init
+# script adds that directory as an extra source dir for `iosMain` so the *next* gate can
+# be observed. It does not touch the application checkout and it does not produce a
+# qualified build; the verdict stays `blocked`.
+diag_init="$WORK_DIR/diagnostic-source-set.init.gradle"
+cat > "$diag_init" <<'GRADLE'
+gradle.projectsEvaluated {
+    def target = rootProject.findProject(':common')
+    if (target == null) return
+    target.pluginManager.withPlugin('org.jetbrains.kotlin.multiplatform') {
+        target.kotlin.sourceSets.matching { it.name == 'iosMain' }.all { sourceSet ->
+            sourceSet.kotlin.srcDir(target.file('src/iOSMain/kotlin'))
+        }
+    }
+}
+GRADLE
+
+set +e
+( cd "$app" && SDKROOT="$SDKROOT_SIM" ./gradlew --no-daemon --console=plain --stacktrace \
+    --no-configuration-cache -I "$diag_init" :common:compileKotlinIosSimulatorArm64 ) \
+  > "$build_ev/diagnostic-compile-with-iOSMain.log" 2>&1
+diag_compile=$?
+( cd "$app" && SDKROOT="$SDKROOT_SIM" ./gradlew --no-daemon --console=plain --stacktrace \
+    --no-configuration-cache -I "$diag_init" :ios-export:embedSwiftExportForXcode ) \
+  > "$build_ev/diagnostic-swift-export.log" 2>&1
+diag_export=$?
+set -e
+{
+  echo "diagnostic_only=1 (not a qualification result; app checkout unmodified)"
+  echo "compile_with_iOSMain_exit=$diag_compile"
+  echo "swift_export_exit=$diag_export"
+  echo '--- compile outcome ---'
+  grep -E "^e: |What went wrong|BUILD (SUCCESSFUL|FAILED)" "$build_ev/diagnostic-compile-with-iOSMain.log" | head -10 || true
+  echo '--- swift export outcome ---'
+  grep -E "What went wrong|Reason:|not supported|Cannot|BUILD (SUCCESSFUL|FAILED)" -A2 \
+    "$build_ev/diagnostic-swift-export.log" | head -24 || true
+} > "$build_ev/diagnostic-next-gate.txt"
+
 build_status=blocked
 block_reason=""
 
@@ -196,7 +235,7 @@ python3 - "$build_ev" "$ev" "$build_status" "$block_reason" "$runtime_summary" "
 import json, sys
 from pathlib import Path
 
-build_ev, ev, status, reason, runtime_summary, runtime_note, compile_status, jvm_status, case_probe, supported = sys.argv[1:11]
+build_ev, ev, status, reason, runtime_summary, runtime_note, compile_status, jvm_status, case_probe, supported, diag_compile, diag_export = sys.argv[1:13]
 out = {
     "app": "PeopleInSpace",
     "app_commit": "2db46a039837989b3a9337a56bab832318c05fa4",
@@ -207,6 +246,12 @@ out = {
         "apple_source_set_discoverable_on_linux": bool(int(case_probe)),
         "kotlin_linux_apple_supported_for_pinned_kotlin": supported == "true",
         "artifacts": [],
+        "diagnostic": {
+            "note": "informational only; app checkout unmodified",
+            "compile_with_visible_iOSMain_exit": int(diag_compile),
+            "swift_export_exit": int(diag_export),
+            "receipt": "build/diagnostic-next-gate.txt",
+        },
     },
     "shared_logic": {"jvm_test_exit": int(jvm_status), "receipt": "build/jvm-test-result.txt"},
     "runtime": json.loads("{" + runtime_summary + "}"),
@@ -226,6 +271,8 @@ cat > "$ev/SUMMARY.md" <<EOF
 - Apple compile probe exit: $compile_status
 - Apple source set discoverable on Linux: $([[ $case_probe -eq 1 ]] && echo yes || echo no)
 - kotlin-linux-apple supports pinned Kotlin: $kotlin_linux_apple_supported
+- diagnostic compile (source set made visible, NOT a qualification result): $diag_compile
+- diagnostic Swift Export: $diag_export
 - runtime: $runtime_note
 
 $block_reason
