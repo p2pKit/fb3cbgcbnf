@@ -301,6 +301,10 @@ say "6b. root-cause experiment: same ObjC probe with the Darwin Clang resource d
 # =============================================================================
 DARWIN_CLANG_RD="${SWIFT_SDK_BUNDLE:-}/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/clang"
 record darwin_clang_resource_dir "$DARWIN_CLANG_RD"
+CCC_ENV=()
+if [[ -d "$DARWIN_CLANG_RD" ]]; then
+  CCC_ENV=(env "CCC_OVERRIDE_OPTIONS=+-resource-dir=$DARWIN_CLANG_RD")
+fi
 {
   echo "candidate=$DARWIN_CLANG_RD"
   ls -d "$DARWIN_CLANG_RD" 2>&1 | head -2
@@ -469,8 +473,9 @@ extensions:
     infoPath: Probe/Info.plist
 YAML
 cp "$PROBEB/xtool.yml" "$EV/probe/probe-b-xtool.yml"
-measure 07-probe-b "$PROBEB" -- "$XTOOL" dev build --triple arm64-apple-ios-simulator \
-  -c debug 2>&1 | tee "$EV/logs/07-probe-b.console.log"
+measure 07-probe-b "$PROBEB" -- "${CCC_ENV[@]}" \
+  "$XTOOL" dev build --triple arm64-apple-ios-simulator -c debug \
+  2>&1 | tee "$EV/logs/07-probe-b.console.log"
 PROBEB_RC=$(rc_of 07-probe-b)
 record probe_b_rc "$PROBEB_RC"
 APPB=$(find "$PROBEB/xtool" -maxdepth 3 -name "*.app" -type d 2>/dev/null | head -1)
@@ -547,7 +552,8 @@ host:
   buildVersion: "1"
 YAML
 cp "$PROBED/xtool.yml" "$EV/probe/probe-d-xtool.yml"
-measure 09-probe-d "$PROBED" -- "$XTOOL" dev build --triple arm64-apple-ios-simulator -c debug \
+measure 09-probe-d "$PROBED" -- "${CCC_ENV[@]}" \
+  "$XTOOL" dev build --triple arm64-apple-ios-simulator -c debug \
   2>&1 | tee "$EV/logs/09-probe-d.console.log"
 XIB_RC=$(rc_of 09-probe-d)
 record probe_xib_rc "$XIB_RC"

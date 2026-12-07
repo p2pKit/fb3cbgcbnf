@@ -33,7 +33,7 @@ extern NSString *ProbeSwiftDescription(void);
     UILabel *label = [[UILabel alloc] initWithFrame:CGRectInset(controller.view.bounds, 16, 16)];
     label.numberOfLines = 0;
     label.textAlignment = NSTextAlignmentCenter;
-    label.accessibilityIdentifier = "probeStatus";
+    label.accessibilityIdentifier = @"probeStatus";
 
     // Touch three independent VLCKit symbol families so the linker cannot satisfy the
     // reference from a stub: a class, a class factory, and an instance property.
