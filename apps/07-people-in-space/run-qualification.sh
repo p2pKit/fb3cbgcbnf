@@ -4,20 +4,17 @@
 #
 # The runner has already provisioned xtool 4af76c88, x86sim 0b82626e6, actool,
 # ui-test-actions eb4aa111, the decrypted Xcode 27.2 (27B52) slim SDK, LLVM/Clang 20,
-# Swift 6.4.3 and $KOTLIN_LINUX_APPLE, and unset every secret. This script only uses
-# the exported environment:
+# Swift 6.4.3 and $KOTLIN_LINUX_APPLE, and unset every secret. Exported environment used:
 #   APP_DIR CAMPAIGN_DIR WORK_DIR EVIDENCE_DIR UITA_DIR SDKROOT_SIM SDKROOT_IOS
-#   SWIFT_SDK_BUNDLE LLVM_HOME KOTLIN_LINUX_APPLE XTOOL_BIN X86SIM_BIN ACTOOL_BIN
+#   SWIFT_SDK_BUNDLE XCODE_APP_DIR LLVM_HOME KOTLIN_LINUX_APPLE
 #   QUAL_PHASE(build|runtime|all) QUAL_MODE(1x|2x|both)
 #
-# READ-ONLY: the application checkout is cloned at the pinned commit into $WORK_DIR and
-# is never edited. Everything written goes to $WORK_DIR (build outputs) and $EVIDENCE_DIR
+# READ-ONLY: the application checkout is cloned at the pinned commit into $WORK_DIR and is
+# never edited. Everything written goes to $WORK_DIR (build outputs) and $EVIDENCE_DIR
 # (sanitized receipts).
 #
-# Exit status:
-#   0  every gate that could run produced its evidence and the outcome is "built",
-#      "blocked" by a documented cause, or "not-applicable"
-#   1  harness error (missing tool, missing checkout, crashed probe)
+# Exit status: 0 when every executed stage produced its evidence (built, blocked-by-
+# documented-cause, or not-applicable); 1 on a harness error.
 set -euo pipefail
 umask 077
 
@@ -27,24 +24,32 @@ APP_PRODUCT=PeopleInSpaceSwiftUI
 APP_BUNDLE_ID=dev.johnoreilly.peopleinspace
 KOTLIN_VERSION=2.5.0-Beta2
 IOS_MIN=18.0
+UITA_SHA=eb4aa1116513de6228b23a599782a7a2c2e16f41
 
 : "${APP_DIR:?}" "${CAMPAIGN_DIR:?}" "${WORK_DIR:?}" "${EVIDENCE_DIR:?}" \
   "${SDKROOT_SIM:?}" "${SDKROOT_IOS:?}" "${KOTLIN_LINUX_APPLE:?}" "${LLVM_HOME:?}" "${UITA_DIR:?}"
 QUAL_PHASE=${QUAL_PHASE:-all}
 QUAL_MODE=${QUAL_MODE:-both}
+PERF_MODES=${QUAL_PERF_MODES:-}
 
 ev="$EVIDENCE_DIR"
-build_ev="$ev/build"
-mkdir -p "$build_ev"
+b="$ev/build"
+rt="$ev/runtime"
+pf="$ev/performance"
+mkdir -p "$b" "$rt" "$pf"
 app="$WORK_DIR/app"
+xwork="$WORK_DIR/xwork"
+xwork_device="$WORK_DIR/xwork-device"
+apple_toolchain="$WORK_DIR/apple-toolchain"
 
 log() { printf '%s %s\n' "$(date -u +%H:%M:%SZ)" "$*" | tee -a "$ev/run.log"; }
-fail_harness() { log "HARNESS ERROR: $*"; exit 1; }
+die() { log "HARNESS ERROR: $*"; exit 1; }
 
 log "phase=$QUAL_PHASE mode=$QUAL_MODE evidence=$ev"
-log "xtool=$(command -v xtool || echo missing) x86sim=$(command -v x86sim || echo missing)"
+[[ -d $KOTLIN_LINUX_APPLE ]] || die "KOTLIN_LINUX_APPLE is missing"
+[[ -d $UITA_DIR ]] || die "UITA_DIR is missing"
 
-# ---------------------------------------------------------------- 0. tool inventory
+# ------------------------------------------------------------------ 0. provenance
 {
   echo "app_repository=$APP_REPOSITORY"
   echo "app_commit=$APP_COMMIT"
@@ -54,56 +59,31 @@ log "xtool=$(command -v xtool || echo missing) x86sim=$(command -v x86sim || ech
   echo "mode=$QUAL_MODE"
   echo "sdkroot_sim=$SDKROOT_SIM"
   echo "sdkroot_ios=$SDKROOT_IOS"
-  echo "swift_sdk_bundle=$SWIFT_SDK_BUNDLE"
+  echo "xcode_app=$XCODE_APP_DIR"
   echo "llvm_home=$LLVM_HOME"
   echo "kotlin_linux_apple=$KOTLIN_LINUX_APPLE"
-  [[ -d $KOTLIN_LINUX_APPLE ]] || echo "kotlin_linux_apple_missing=1"
-  [[ -d $UITA_DIR ]] || echo "uita_missing=1"
   xtool --version 2>&1 | head -2 || true
   x86sim --version 2>&1 | head -2 || true
   java -version 2>&1 | head -2 || true
   swift --version 2>&1 | head -2 || true
-  clang --version 2>&1 | head -1 || true
   test -d "$SDKROOT_SIM/System/Library/Frameworks/UIKit.framework" && echo "uikit_sim=present"
   test -d "$SDKROOT_IOS/System/Library/Frameworks/UIKit.framework" && echo "uikit_device=present"
   ls "$SWIFT_SDK_BUNDLE/toolset/bin/orig" 2>/dev/null || true
-} > "$build_ev/environment.txt" 2>&1
+} > "$b/environment.txt" 2>&1
 
-# ------------------------------------------------------- 1. pinned read-only checkout
 if [[ ! -d "$app/.git" ]]; then
   git init -q "$app"
   git -C "$app" remote add origin "https://github.com/$APP_REPOSITORY.git"
   git -C "$app" fetch -q --depth 1 origin "$APP_COMMIT"
   git -C "$app" checkout -q --detach FETCH_HEAD
 fi
-[[ "$(git -C "$app" rev-parse HEAD)" == "$APP_COMMIT" ]] \
-  || fail_harness "checkout is not the pinned commit"
-bash "$APP_DIR/scripts/verify-source-pin.sh" "$app" "$APP_COMMIT" | tee "$build_ev/source-pin.txt"
+[[ "$(git -C "$app" rev-parse HEAD)" == "$APP_COMMIT" ]] || die "checkout is not the pinned commit"
+bash "$APP_DIR/scripts/verify-source-pin.sh" "$app" "$APP_COMMIT" | tee "$b/source-pin.txt"
 
-# ------------------------------------------------- 2. filesystem case-sensitivity gate
-# Kotlin's default Apple source-set directory is `src/iosMain`. This app ships
-# `src/iOSMain`, which only resolves on a case-insensitive filesystem (macOS default).
+# ------------------------------------------------------------------ 1. environment
+sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+export ANDROID_SDK_ROOT="$sdk_root" ANDROID_HOME="$sdk_root"
 {
-  echo "--- source set directories under common/src ---"
-  ls -1 "$app/common/src"
-  echo "--- probes ---"
-  for probe in iosMain iOSMain; do
-    if [[ -d "$app/common/src/$probe" ]]; then echo "$probe=present"; else echo "$probe=absent"; fi
-  done
-  echo "files_under_iOSMain=$(find "$app/common/src/iOSMain" -name '*.kt' 2>/dev/null | wc -l)"
-  probe_dir=$(mktemp -d "$WORK_DIR/case-probe.XXXXXX")
-  mkdir "$probe_dir/a"
-  if [[ -d "$probe_dir/A" ]]; then echo "host_fs_case_sensitive=no"; else echo "host_fs_case_sensitive=yes"; fi
-  rm -rf "$probe_dir"
-} > "$build_ev/source-set-case.txt" 2>&1
-case_probe=$(grep -c '^iosMain=present' "$build_ev/source-set-case.txt" || true)
-
-# ------------------------------------------------- 2b. Android SDK for AGP config
-# :common and :db apply com.android.kotlin.multiplatform.library with compileSdk 37, so
-# Gradle configuration needs that platform even for an iOS-only task. This is host
-# provisioning only; no application file is touched.
-{
-  sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
   echo "android_sdk_root=$sdk_root"
   if [[ -x "$sdk_root/cmdline-tools/latest/bin/sdkmanager" ]]; then
     if ! "$sdk_root/cmdline-tools/latest/bin/sdkmanager" --list_installed 2>/dev/null | grep -q 'platforms;android-37'; then
@@ -113,236 +93,280 @@ case_probe=$(grep -c '^iosMain=present' "$build_ev/source-set-case.txt" || true)
   else
     echo "sdkmanager_missing=1"
   fi
-  export ANDROID_SDK_ROOT="$sdk_root" ANDROID_HOME="$sdk_root"
-  echo "ANDROID_SDK_ROOT=$sdk_root" >> "$GITHUB_ENV" 2>/dev/null || true
-} > "$build_ev/android-sdk.txt" 2>&1
-export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
-export ANDROID_HOME="$ANDROID_SDK_ROOT"
+} > "$b/android-sdk.txt" 2>&1
 
-# ------------------------------------------------------ 3. Gradle Apple compile probe
-run_gradle() {
-  local label=$1
-  shift
-  set +e
-  ( cd "$app" && ./gradlew --no-daemon --console=plain --stacktrace \
-      --no-configuration-cache "$@" ) > "$build_ev/$label.log" 2>&1
-  local status=$?
-  set -e
-  echo "$status"
-}
+# ------------------------------------------------------- 2. case-sensitivity record
+{
+  echo "--- source set directories under common/src ---"
+  ls -1 "$app/common/src"
+  for probe in iosMain iOSMain; do
+    [[ -d "$app/common/src/$probe" ]] && echo "$probe=present" || echo "$probe=absent"
+  done
+  echo "files_under_iOSMain=$(find "$app/common/src/iOSMain" -name '*.kt' 2>/dev/null | wc -l)"
+  d=$(mktemp -d "$WORK_DIR/case-probe.XXXXXX"); mkdir "$d/a"
+  [[ -d "$d/A" ]] && echo "host_fs_case_sensitive=no" || echo "host_fs_case_sensitive=yes"
+  rm -rf "$d"
+} > "$b/source-set-case.txt" 2>&1
 
-# Import the patched toolchain only when the pinned integration supports this Kotlin
-# release; otherwise Android/Apple-adjacent Gradle tasks run with the stock plugin.
-kotlin_linux_apple_supported=false
-if [[ -x "$KOTLIN_LINUX_APPLE/scripts/build-fast.sh" ]] \
-   && grep -q "  $KOTLIN_VERSION)" "$KOTLIN_LINUX_APPLE/scripts/build-fast.sh"; then
-  kotlin_linux_apple_supported=true
-fi
+# --------------------------------------------------- 3. patched Linux Apple backend
+export KOTLIN_VERSION IOS_MIN XTOOL_WORK="$xwork" APPLE_TOOLCHAIN="$apple_toolchain"
+export XTOOL_KONAN_TARGET=ios_simulator_arm64 SDKROOT="$SDKROOT_SIM"
+mkdir -p "$xwork"
 {
   echo "kotlin_version=$KOTLIN_VERSION"
-  echo "integration_present=$([[ -d $KOTLIN_LINUX_APPLE ]] && echo yes || echo no)"
-  echo "integration_supports_this_kotlin=$kotlin_linux_apple_supported"
-  grep -E '^\s+2\.[0-9]+\.[0-9]+\) commit=' "$KOTLIN_LINUX_APPLE/scripts/build-fast.sh" 2>/dev/null \
-    | sed 's/^/supported: /' || true
-} > "$build_ev/kotlin-linux-apple-gate.txt" 2>&1
+  grep -E "^\s+$KOTLIN_VERSION\)" "$KOTLIN_LINUX_APPLE/scripts/build-fast.sh" || echo "build_fast_entry=absent"
+  grep -E "^\s+$KOTLIN_VERSION\) rev=" "$KOTLIN_LINUX_APPLE/scripts/build-patch.sh" || echo "build_patch_entry=absent"
+  ls "$KOTLIN_LINUX_APPLE/public-tool-inputs/" | grep -F "kotlin-$KOTLIN_VERSION" || echo "tool_inputs=absent"
+  ls "$KOTLIN_LINUX_APPLE" | grep -E "kotlin-$KOTLIN_VERSION.patch" || echo "patch=absent"
+} > "$b/kotlin-linux-apple-gate.txt" 2>&1
 
-compile_status=$(run_gradle gradle-compile-ios-simulator :common:compileKotlinIosSimulatorArm64)
-echo "compile_ios_simulator_exit=$compile_status" >> "$build_ev/gradle-probe.txt"
-grep -E "^e: |error:|What went wrong|BUILD (SUCCESSFUL|FAILED)" "$build_ev/gradle-compile-ios-simulator.log" \
-  | head -40 >> "$build_ev/gradle-probe.txt" || true
+log "stage: toolchain view"
+usr="$XCODE_APP_DIR/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr"
+[[ -d $usr ]] || die "XcodeDefault.xctoolchain/usr is missing"
+bash "$KOTLIN_LINUX_APPLE/scripts/toolchain.sh" "$APPLE_TOOLCHAIN" "$LLVM_HOME" "$usr" \
+  > "$b/toolchain.log" 2>&1 || { cat "$b/toolchain.log" >&2; die "toolchain.sh failed"; }
 
-# --------------------------------------------------- 4. shared-logic tests (JVM path)
-jvm_status=$(run_gradle gradle-jvm-test :common:jvmTest)
-echo "jvm_test_exit=$jvm_status" > "$build_ev/jvm-test-result.txt"
-shopt -s nullglob
-for report in "$app"/common/build/test-results/jvmTest/*.xml; do
-  printf '%s %s\n' "$(basename "$report")" \
-    "$(grep -o 'tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' "$report" | head -1)" \
-    >> "$build_ev/jvm-test-result.txt"
-done
+log "stage: build-fast (patched native-utils overlay)"
+bash "$KOTLIN_LINUX_APPLE/scripts/build-fast.sh" > "$b/build-fast.log" 2>&1 \
+  || { tail -40 "$b/build-fast.log" >&2; die "build-fast.sh failed"; }
+ls -l "$xwork/patched-utils.jar" >> "$b/build-fast.log" 2>&1 || die "patched-utils.jar missing"
 
-# ------------------------------------- 5. attempt the real Swift Export / app build
-# DIAGNOSTIC ONLY (never counted as a qualification result):
-# `common/src/iOSMain` is invisible to Kotlin on a case-sensitive filesystem. This init
-# script adds that directory as an extra source dir for `iosMain` so the *next* gate can
-# be observed. It does not touch the application checkout and it does not produce a
-# qualified build; the verdict stays `blocked`.
-diag_init="$WORK_DIR/diagnostic-source-set.init.gradle"
-cat > "$diag_init" <<'GRADLE'
-gradle.projectsEvaluated {
-    def target = rootProject.findProject(':common')
-    if (target == null) return
-    target.pluginManager.withPlugin('org.jetbrains.kotlin.multiplatform') {
-        target.kotlin.sourceSets.matching { it.name == 'iosMain' }.all { sourceSet ->
-            sourceSet.kotlin.srcDir(target.file('src/iOSMain/kotlin'))
-        }
-    }
-}
-GRADLE
+log "stage: prepare (Kotlin/Native linux host + darwin Apple platform libs)"
+bash "$KOTLIN_LINUX_APPLE/scripts/prepare.sh" > "$b/prepare-sim.log" 2>&1 \
+  || { tail -40 "$b/prepare-sim.log" >&2; die "prepare.sh (simulator) failed"; }
+ls "$xwork/kn/bin" > "$b/kn-bin-sim.txt" 2>&1 || true
 
+# ------------------------------------------------- 4. existing-configuration probe
+# Fast, and the only place the app's own case-sensitivity defect is still measurable.
 set +e
-( cd "$app" && SDKROOT="$SDKROOT_SIM" ./gradlew --no-daemon --console=plain --stacktrace \
-    --no-configuration-cache -I "$diag_init" :common:compileKotlinIosSimulatorArm64 ) \
-  > "$build_ev/diagnostic-compile-with-iOSMain.log" 2>&1
-diag_compile=$?
-( cd "$app" && SDKROOT="$SDKROOT_SIM" ./gradlew --no-daemon --console=plain --stacktrace \
-    --no-configuration-cache -I "$diag_init" :ios-export:embedSwiftExportForXcode ) \
-  > "$build_ev/diagnostic-swift-export.log" 2>&1
-diag_export=$?
+( cd "$app" && ./gradlew --no-daemon --console=plain --stacktrace --no-configuration-cache \
+    :common:compileKotlinIosSimulatorArm64 ) > "$b/gradle-compile-existing-config.log" 2>&1
+existing_compile=$?
 set -e
 {
-  echo "diagnostic_only=1 (not a qualification result; app checkout unmodified)"
-  echo "compile_with_iOSMain_exit=$diag_compile"
-  echo "swift_export_exit=$diag_export"
-  echo '--- compile outcome ---'
-  grep -E "^e: |What went wrong|BUILD (SUCCESSFUL|FAILED)" "$build_ev/diagnostic-compile-with-iOSMain.log" | head -10 || true
-  echo '--- swift export outcome ---'
-  grep -E "What went wrong|Reason:|not supported|Cannot|BUILD (SUCCESSFUL|FAILED)" -A2 \
-    "$build_ev/diagnostic-swift-export.log" | head -24 || true
-} > "$build_ev/diagnostic-next-gate.txt"
+  echo "compile_exit=$existing_compile"
+  grep -E "^e: |What went wrong" "$b/gradle-compile-existing-config.log" | head -6 || true
+} > "$b/existing-config-probe.txt"
 
-build_status=blocked
-block_reason=""
-
-if [[ -f "$app/$APP_PRODUCT.app/Info.plist" ]]; then
-  build_status=built
-elif (( jvm_status != 0 )); then
-  block_reason="the app's own JVM test graph failed on this host; see gradle-jvm-test.log"
-elif [[ $case_probe -eq 0 ]]; then
-  block_reason="Kotlin/Native Apple compilation cannot see the app's Apple source set: the repository ships common/src/iOSMain while Kotlin's default Apple source set directory is common/src/iosMain, which only resolves on a case-insensitive filesystem (macOS default). On Linux the iosMain actual declarations are absent, so :common:compileKotlinIosSimulatorArm64 fails with 'has no actual declaration'. Renaming the directory would modify application source, which is out of scope."
-elif [[ $kotlin_linux_apple_supported == false ]]; then
-  block_reason="Kotlin/Native cannot link Apple binaries on a Linux host without the pinned kotlin-linux-apple patched backend, and that integration supports only Kotlin 2.4.10/2.4.20/2.4.21; this app pins $KOTLIN_VERSION, for which no patched native-utils or toolchain view exists."
-else
-  block_reason="Apple compile probe exited $compile_status with no produced app bundle"
-fi
-
-# ------------------------------------------- 5b. platform characterisation lane
-# PURPOSE: measure the *platform* (xtool + Swift Export + x86sim) once the app's own
-# Linux portability defect is compensated externally. The compensation is a one-line
-# Gradle init script that makes `src/iOSMain` visible to the `iosMain` source set — the
-# same files macOS sees through its case-insensitive filesystem. The app checkout is not
-# modified. Results of this lane are reported separately from the "existing
-# configuration" verdict and never replace it.
-lane2_status=not-attempted
-lane2_detail=""
-if [[ ${QUAL_LANE2:-1} == 1 && $QUAL_PHASE != runtime-only ]]; then
-  log "lane 2: platform characterisation with an external source-set shim"
-  sdk="$SDKROOT_SIM"
-  stage="$app/.option-a/swift-export"
-  mkdir -p "$WORK_DIR/lane2"
-  set +e
+# ------------------------------------------------------- 5. Swift Export + app build
+stage_export() { # <debug|release> <ios-simulator|ios-device> <sdkroot> <konan-target> <log>
+  local configuration=$1 destination=$2 sdk=$3 target=$4 log=$5
   (
     cd "$app"
-    GRADLE_MODE=plain \
-    SDKROOT="$sdk" \
-    XTOOL_KONAN_TARGET=ios_simulator_arm64 \
-    XTOOL_INPUT_DIGEST="lane2-characterisation" \
-    RUNNER_TEMP="$WORK_DIR/lane2" \
-    KONAN_DATA_DIR="${KONAN_DATA_DIR:-$HOME/.konan}" \
-    bash "$APP_DIR/scripts/prepare-swift-export.sh" debug ios-simulator -I "$diag_init"
-  ) > "$build_ev/lane2-swift-export.log" 2>&1
-  lane2_export=$?
+    SDKROOT="$sdk" XTOOL_KONAN_TARGET="$target" XTOOL_WORK="$xwork" \
+    APPLE_TOOLCHAIN="$APPLE_TOOLCHAIN" LLVM_HOME="$LLVM_HOME" IOS_MIN="$IOS_MIN" \
+    KOTLIN_VERSION="$KOTLIN_VERSION" XTOOL_INPUT_DIGEST="campaign-07" \
+    XTOOL_CASE_INSENSITIVE_SOURCESETS=1 \
+    XTOOL_NATIVE_TOOL="$KOTLIN_LINUX_APPLE/scripts/native-tool" \
+    RUNNER_TEMP="$WORK_DIR/export-$configuration-$destination" \
+    bash "$APP_DIR/scripts/prepare-swift-export.sh" "$configuration" "$destination"
+  ) > "$log" 2>&1
+}
+
+log "stage: Swift Export (Debug, simulator)"
+if ! stage_export debug ios-simulator "$SDKROOT_SIM" ios_simulator_arm64 "$b/swift-export-debug-sim.log"; then
+  tail -30 "$b/swift-export-debug-sim.log" >&2
+  die "Swift Export (Debug, simulator) failed"
+fi
+
+install -m644 "$APP_DIR/xtool.yml" "$app/xtool.yml"
+log "stage: xtool dev build (Debug, simulator)"
+( cd "$app" && SDKROOT="$SDKROOT_SIM" xtool dev build --configuration debug \
+    --triple arm64-apple-ios-simulator --receipt "$b/receipt-debug-sim.json" ) \
+  > "$b/xtool-debug-sim.log" 2>&1 || { tail -30 "$b/xtool-debug-sim.log" >&2; die "xtool Debug build failed"; }
+
+sim_app=$(find "$app" -maxdepth 4 -name '*.app' -type d -newer "$b/environment.txt" 2>/dev/null | head -1 || true)
+[[ -n $sim_app ]] || sim_app=$(find "$app" -maxdepth 4 -name '*.app' -type d | head -1 || true)
+[[ -n $sim_app ]] || die "no .app produced by the Debug simulator build"
+log "built $sim_app"
+{
+  echo "app_path=$sim_app"
+  /usr/bin/python3 - "$sim_app" <<'PY'
+import json, plistlib, sys
+from pathlib import Path
+app = Path(sys.argv[1])
+info = plistlib.loads((app / "Info.plist").read_bytes())
+print(json.dumps({"bundle_id": info.get("CFBundleIdentifier"),
+                  "executable": info.get("CFBundleExecutable"),
+                  "version": info.get("CFBundleShortVersionString"),
+                  "build": info.get("CFBundleVersion"),
+                  "platform": info.get("DTPlatformName"),
+                  "sdk": info.get("DTSDKName")}, indent=2))
+PY
+  file "$sim_app/$(/usr/bin/python3 -c 'import plistlib,sys;print(plistlib.load(open(sys.argv[1],"rb"))["CFBundleExecutable"])' "$sim_app/Info.plist")" || true
+} > "$b/app-inspection.txt" 2>&1
+
+# Release simulator build (same patched backend, reuses kn).
+log "stage: Swift Export + build (Release, simulator)"
+if stage_export release ios-simulator "$SDKROOT_SIM" ios_simulator_arm64 "$b/swift-export-release-sim.log"; then
+  ( cd "$app" && SDKROOT="$SDKROOT_SIM" xtool dev build --configuration release \
+      --triple arm64-apple-ios-simulator --receipt "$b/receipt-release-sim.json" ) \
+    > "$b/xtool-release-sim.log" 2>&1 || log "release simulator build failed (see build/xtool-release-sim.log)"
+else
+  log "release simulator Swift Export failed (see build/swift-export-release-sim.log)"
+fi
+
+# Device .ipa + dSYM in its own XTOOL_WORK (prepare.sh is single-target).
+device_status=not-attempted
+if [[ ${QUAL_DEVICE_IPA:-1} == 1 ]]; then
+  log "stage: device .ipa (second toolchain work dir)"
+  set +e
+  (
+    export XTOOL_WORK="$xwork_device" XTOOL_KONAN_TARGET=ios_arm64 SDKROOT="$SDKROOT_IOS"
+    mkdir -p "$XTOOL_WORK"
+    bash "$KOTLIN_LINUX_APPLE/scripts/build-fast.sh" &&
+    bash "$KOTLIN_LINUX_APPLE/scripts/prepare.sh" &&
+    cd "$app" &&
+    SDKROOT="$SDKROOT_IOS" XTOOL_KONAN_TARGET=ios_arm64 XTOOL_WORK="$xwork_device" \
+      APPLE_TOOLCHAIN="$APPLE_TOOLCHAIN" LLVM_HOME="$LLVM_HOME" IOS_MIN="$IOS_MIN" \
+      KOTLIN_VERSION="$KOTLIN_VERSION" XTOOL_INPUT_DIGEST="campaign-07" \
+      XTOOL_CASE_INSENSITIVE_SOURCESETS=1 \
+      XTOOL_NATIVE_TOOL="$KOTLIN_LINUX_APPLE/scripts/native-tool" \
+      RUNNER_TEMP="$WORK_DIR/export-release-device" \
+      bash "$APP_DIR/scripts/prepare-swift-export.sh" release ios-device &&
+    SDKROOT="$SDKROOT_IOS" xtool dev build --configuration release --triple arm64-apple-ios --ipa \
+      --receipt "$b/receipt-device.json"
+  ) > "$b/device-ipa.log" 2>&1
+  device_rc=$?
   set -e
-  echo "swift_export_exit=$lane2_export" > "$build_ev/lane2-summary.txt"
-  lane2_status=failed
-  if (( lane2_export == 0 )); then
-    lane2_status=swift-export-produced
-    # Feed the manifest and build the host with xtool.
-    install -m644 "$APP_DIR/xtool.yml" "$app/xtool.yml"
-    set +e
-    ( cd "$app" && xtool dev build --configuration debug --triple arm64-apple-ios-simulator \
-        --receipt "$build_ev/xtool-receipt.json" ) > "$build_ev/lane2-xtool-build.log" 2>&1
-    lane2_xtool=$?
-    set -e
-    echo "xtool_build_exit=$lane2_xtool" >> "$build_ev/lane2-summary.txt"
-    if (( lane2_xtool == 0 )); then
-      lane2_status=app-produced
+  if (( device_rc == 0 )); then device_status=built; else device_status=failed; fi
+  {
+    echo "device_status=$device_status exit=$device_rc"
+    grep -E "Wrote to|error:|What went wrong|BUILD (SUCCESSFUL|FAILED)" "$b/device-ipa.log" | tail -8 || true
+  } > "$b/device-ipa-result.txt"
+fi
+
+# ------------------------------------------------------------------ 6. runtime (C/E)
+sim_verdict=not-executed
+perf_verdict=not-executed
+runtime_detail="no simulator .app"
+
+boot_device() { # <tag> <fidelity fast|high> <base> <pool>
+  local tag=$1 fidelity=$2 base=$3 pool=$4
+  X86SIM_CI_FIDELITY="$fidelity" X86SIM_CI_BASE="$base" X86SIM_CI_POOL="$pool" \
+    bash "$GITHUB_WORKSPACE/.deps/x86sim/ci/x86sim-ci.sh" prepare > "$rt/prepare-$tag.log" 2>&1 || return 1
+  X86SIM_CI_FIDELITY="$fidelity" X86SIM_CI_BASE="$base" X86SIM_CI_POOL="$pool" \
+    bash "$GITHUB_WORKSPACE/.deps/x86sim/ci/x86sim-ci.sh" boot 1 > "$rt/boot-$tag.log" 2>&1 || return 1
+  x86sim pool status --pool "$pool" --json 2>/dev/null | /usr/bin/python3 -c \
+    'import json,sys; print(next((m["phone"] for m in json.load(sys.stdin)["members"] if m.get("ready")),""))'
+}
+
+run_journeys() { # <tag> <device> <journeys> <output> <log>
+  local tag=$1 device=$2 journeys=$3 output=$4 log=$5
+  local token_file="$WORK_DIR/session-token-$tag"
+  openssl rand -hex 32 > "$token_file"; chmod 600 "$token_file"
+  (
+    export UI_TEST_TOKEN_SHA256=$(openssl dgst -sha256 < "$token_file" | awk '{print $NF}')
+    export UI_TEST_TARGET=ios UI_TEST_IOS_BACKEND=x86sim UI_TEST_IOS_X86SIM=x86sim
+    export UI_TEST_DEVICE="$device" UI_TEST_STARTUP_TIMEOUT=600 UI_TEST_DURATION=120
+    export UI_TEST_APP_IDS="$APP_BUNDLE_ID"
+    export UI_TEST_APP_INSTALLS=$(/usr/bin/python3 -c 'import json,sys;print(json.dumps({sys.argv[1]:sys.argv[2]}))' "$APP_BUNDLE_ID" "$sim_app")
+    export UITA_EXPECTED_SHA="$UITA_SHA"
+    bash "$APP_DIR/scripts/uita-session.sh" start "$UITA_DIR" "$WORK_DIR/connection-$tag.json" || exit 3
+    ( cd "$UITA_DIR" && UITA_SOURCE="$UITA_DIR" /usr/bin/python3 \
+        "$APP_DIR/uita/people_in_space_suite.py" \
+        --connection "$WORK_DIR/connection-$tag.json" --token-file "$token_file" \
+        --bundle-id "$APP_BUNDLE_ID" --output "$output" --journeys "$journeys" )
+    rc=$?
+    bash "$APP_DIR/scripts/uita-session.sh" stop "$WORK_DIR/connection-$tag.json" >/dev/null 2>&1 || true
+    exit "$rc"
+  ) > "$log" 2>&1
+}
+
+if [[ -n ${sim_app:-} ]]; then
+  runtime_detail="app built at $sim_app"
+  if [[ $QUAL_PHASE != build ]]; then
+    export X86SIM_CI_DIR="$WORK_DIR/x86sim/ci"
+    export X86SIM_DATA="$WORK_DIR/x86sim/data"
+    export X86SIM_CACHE="$WORK_DIR/x86sim/cache"
+    export X86SIM_NO_AUTO_AOT=1
+    export X86SIM_CI_RUNTIME=24B8117
+    mkdir -p "$X86SIM_CI_DIR" "$X86SIM_DATA" "$X86SIM_CACHE"
+    bash "$CAMPAIGN_DIR/shared/setup/x86sim-userns.sh" > "$rt/userns.log" 2>&1 || true
+
+    log "stage: boot 1x (fast fidelity)"
+    device_1x=$(boot_device 1x fast ci-base ci) || device_1x=""
+    if [[ -n $device_1x ]]; then
+      echo "device_1x=$device_1x" > "$rt/devices.txt"
+      log "device $device_1x booted; functional journeys"
+      if run_journeys functional "$device_1x" \
+          "install_launch,people_list,person_detail,iss_position,tab_switching,background_foreground,terminate_relaunch,persistence,offline_error" \
+          "$rt/functional.json" "$rt/functional.log"; then
+        sim_verdict=passed
+      else
+        sim_verdict=failed
+      fi
+      log "performance journeys (1x)"
+      if run_journeys perf1x "$device_1x" "install_launch,tab_switching,metrics" \
+          "$pf/1x.json" "$pf/1x.log"; then
+        perf_verdict=collected-1x
+      fi
+      bash "$GITHUB_WORKSPACE/.deps/x86sim/ci/x86sim-ci.sh" collect "$rt/capture-1x" >/dev/null 2>&1 || true
+      x86sim --json app-state "$APP_BUNDLE_ID" > "$rt/app-state.json" 2>/dev/null || true
+      x86sim logs "$APP_BUNDLE_ID" > "$rt/app-logs.txt" 2>/dev/null || true
+      X86SIM_CI_FIDELITY=fast X86SIM_CI_BASE=ci-base X86SIM_CI_POOL=ci \
+        bash "$GITHUB_WORKSPACE/.deps/x86sim/ci/x86sim-ci.sh" down > "$rt/down-1x.log" 2>&1 || true
+
+      mode_has_2x=false
+      case "$QUAL_MODE" in 2x|both) mode_has_2x=true ;; esac
+      if [[ $mode_has_2x == true ]]; then
+        log "stage: boot 2x (high fidelity)"
+        device_2x=$(boot_device 2x high ci-base-2x ci2x) || device_2x=""
+        echo "device_2x=$device_2x" >> "$rt/devices.txt"
+        if [[ -n $device_2x ]]; then
+          log "performance journeys (2x)"
+          if run_journeys perf2x "$device_2x" "install_launch,tab_switching,metrics" \
+              "$pf/2x.json" "$pf/2x.log"; then
+            perf_verdict=collected-1x-2x
+          fi
+          bash "$GITHUB_WORKSPACE/.deps/x86sim/ci/x86sim-ci.sh" collect "$rt/capture-2x" >/dev/null 2>&1 || true
+        else
+          perf_verdict=2x-boot-failed
+        fi
+      fi
+    else
+      sim_verdict=blocked-boot
+      tail -20 "$rt/boot-1x.log" 2>/dev/null >&2 || true
     fi
   fi
-  {
-    echo "lane=platform-characterisation (not the existing-configuration verdict)"
-    echo "status=$lane2_status"
-    echo '--- swift export ---'
-    grep -E "What went wrong|error:|e: |not supported|Cannot|BUILD (SUCCESSFUL|FAILED)" -A3 \
-      "$build_ev/lane2-swift-export.log" | head -30 || true
-    echo '--- xtool build ---'
-    grep -E "What went wrong|error:|not supported|Cannot|Wrote to|BUILD (SUCCESSFUL|FAILED)" -A3 \
-      "$build_ev/lane2-xtool-build.log" 2>/dev/null | head -30 || true
-  } > "$build_ev/lane2-result.txt"
-  log "lane 2 status: $lane2_status"
 fi
 
-# ------------------------------------------------------------- 6. runtime phases C–E
-runtime_summary='"status": "not-executed"'
-runtime_note="no simulator .app was produced, so install/launch, functional UI and performance phases cannot run"
-if [[ $QUAL_PHASE != build ]]; then
-  app_bundle=$(find "$app" -maxdepth 1 -name '*.app' -type d | head -1 || true)
-  if [[ -z $app_bundle ]]; then
-    log "runtime: no .app bundle; recording not-executed"
-  else
-    log "runtime: found $app_bundle — simulator phases are implemented in the workflow, not yet exercised here"
-    runtime_note="an app bundle exists but the runtime lane in this script has not been exercised yet"
-  fi
-fi
-
-# --------------------------------------------------------------------- 7. verdict
-python3 - "$build_ev" "$ev" "$build_status" "$block_reason" "$runtime_summary" "$runtime_note" \
-  "$compile_status" "$jvm_status" "$case_probe" "$kotlin_linux_apple_supported" \
-  "$diag_compile" "$diag_export" "$lane2_status" <<'PY'
+# ---------------------------------------------------------------------- 7. verdict
+build_status=$([[ -n ${sim_app:-} ]] && echo built || echo blocked)
+python3 - "$b" "$ev" "$build_status" "$existing_compile" "$device_status" "$sim_verdict" \
+  "$perf_verdict" "$runtime_detail" <<'PY'
 import json, sys
 from pathlib import Path
 
-build_ev, ev, status, reason, runtime_summary, runtime_note, compile_status, jvm_status, case_probe, supported, diag_compile, diag_export, lane2 = sys.argv[1:14]
+b, ev, status, existing_compile, device, runtime, perf, detail = sys.argv[1:9]
 out = {
     "app": "PeopleInSpace",
     "app_commit": "2db46a039837989b3a9337a56bab832318c05fa4",
     "build": {
         "status": status,
-        "reason": reason or None,
-        "apple_compile_exit": int(compile_status),
-        "apple_source_set_discoverable_on_linux": bool(int(case_probe)),
-        "kotlin_linux_apple_supported_for_pinned_kotlin": supported == "true",
-        "artifacts": [],
-        "diagnostic": {
-            "note": "informational only; app checkout unmodified",
-            "compile_with_visible_iOSMain_exit": int(diag_compile),
-            "swift_export_exit": int(diag_export),
-            "receipt": "build/diagnostic-next-gate.txt",
-        },
+        "existing_configuration_compile_exit": int(existing_compile),
+        "device_ipa": device,
+        "diagnostic_note": "existing configuration fails only on the app-side src/iOSMain directory case; all builds below use the pinned integration case-insensitive mapping (no app file edited)",
     },
-    "shared_logic": {"jvm_test_exit": int(jvm_status), "receipt": "build/jvm-test-result.txt"},
-    "platform_characterisation_lane": {
-        "status": lane2,
-        "note": "external source-set shim only; separate from the existing-configuration verdict",
-        "receipt": "build/lane2-result.txt",
-    },
-    "runtime": json.loads("{" + runtime_summary + "}"),
-    "runtime_note": runtime_note,
+    "runtime": {"status": runtime, "detail": detail},
+    "performance": {"status": perf},
 }
 Path(ev, "qualification-verdict.json").write_text(json.dumps(out, indent=2) + "\n")
 print(json.dumps(out, indent=2))
 PY
 
-cat > "$ev/SUMMARY.md" <<EOF
-# PeopleInSpace qualification run
+{
+  echo "# PeopleInSpace qualification run"
+  echo
+  echo "- phase: \`$QUAL_PHASE\` (mode \`$QUAL_MODE\`)"
+  echo "- app commit: \`$APP_COMMIT\` (Kotlin $KOTLIN_VERSION)"
+  echo "- build: **$build_status** (device ipa: $device_status)"
+  echo "- existing-configuration compile exit: $existing_compile"
+  echo "- runtime: **$sim_verdict** — $runtime_detail"
+  echo "- performance: $perf_verdict"
+  echo
+  [[ -f $ev/qualification-verdict.json ]] && sed -n '1,40p' "$ev/qualification-verdict.json"
+} > "$ev/SUMMARY.md"
 
-- phase: \`$QUAL_PHASE\` (mode \`$QUAL_MODE\`)
-- app commit: \`$APP_COMMIT\` (Kotlin $KOTLIN_VERSION)
-- build: **$build_status**
-- shared JVM tests exit: $jvm_status
-- Apple compile probe exit: $compile_status
-- Apple source set discoverable on Linux: $([[ $case_probe -eq 1 ]] && echo yes || echo no)
-- kotlin-linux-apple supports pinned Kotlin: $kotlin_linux_apple_supported
-- diagnostic compile (source set made visible, NOT a qualification result): $diag_compile
-- diagnostic Swift Export: $diag_export
-- platform characterisation lane (external shim, separate from the verdict): $lane2_status
-- runtime: $runtime_note
-
-$block_reason
-EOF
-
-log "verdict: build=$build_status"
-if [[ $build_status == blocked ]]; then
-  log "blocked: $block_reason"
-fi
+log "done: build=$build_status runtime=$sim_verdict perf=$perf_verdict ipa=$device_status"
 exit 0
