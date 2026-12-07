@@ -36,19 +36,16 @@ mode="${QUAL_MODE:-both}"
 log "phase=$phase mode=$mode xtool=$XTOOL_BIN xtool_rev=${XTOOL_REV:-unknown}"
 
 write_status() {
-  python3 - "$STATUS" <<'PY'
-import json, os, sys
-keys = {
-    "source_commit": os.environ.get("SOURCE_COMMIT", ""),
-    "xtool_rev": os.environ.get("XTOOL_REV", ""),
-    "sim_rev": os.environ.get("SIM_REV", ""),
-    "debug_sim": os.environ.get("STAGE_DEBUG_SIM", "not-run"),
-    "release_sim": os.environ.get("STAGE_RELEASE_SIM", "not-run"),
-    "device_ipa": os.environ.get("STAGE_DEVICE_IPA", "not-run"),
-    "unit_tests": os.environ.get("STAGE_UNIT_TESTS", "not-run"),
-    "runtime": os.environ.get("STAGE_RUNTIME", "not-run"),
-    "note": os.environ.get("STAGE_NOTE", ""),
-}
+  python3 - "$STATUS" "${SOURCE_COMMIT:-}" "${XTOOL_REV:-}" "${SIM_REV:-}" \
+    "${STAGE_DEBUG_SIM:-not-run}" "${STAGE_RELEASE_SIM:-not-run}" \
+    "${STAGE_DEVICE_IPA:-not-run}" "${STAGE_UNIT_TESTS:-not-run}" \
+    "${STAGE_RUNTIME:-not-run}" "${STAGE_NOTE:-}" <<'PY'
+import json, sys
+keys = dict(zip(
+    ("source_commit", "xtool_rev", "sim_rev", "debug_sim", "release_sim",
+     "device_ipa", "unit_tests", "runtime", "note"),
+    sys.argv[2:],
+))
 with open(sys.argv[1], "w", encoding="utf-8") as stream:
     json.dump(keys, stream, indent=2, sort_keys=True)
     stream.write("\n")

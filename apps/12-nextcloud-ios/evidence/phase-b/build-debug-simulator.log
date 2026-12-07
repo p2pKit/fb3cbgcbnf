@@ -1,0 +1,9 @@
+Compiling original host 'Nextcloud' for arm64-apple-ios17.0-simulator...
+/home/runner/work/_temp/campaign-private/work/app-source/BackgroundUploadExtension/NCBackgroundUploadExtensionManager.swift:7:8: error: no such module 'NextcloudKit'
+  5 | import Foundation
+  6 | import Photos
+  7 | import NextcloudKit
+    |        `- error: no such module 'NextcloudKit'
+  8 | 
+  9 | @available(iOS 27, *)
+Error: exited(1)
