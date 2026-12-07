@@ -252,6 +252,32 @@ note "xtool bundled lib dir: ${XTOOL_LIB:-not found}"
 cat "$EVIDENCE_DIR/01b-git-transport.md"
 
 # --------------------------------------------------------------------------- #
+# 1c. strip-bitcode / toolset metadata probe
+# --------------------------------------------------------------------------- #
+section "strip-bitcode tooling probe"
+{
+  echo "# strip-bitcode tooling"
+  echo
+  echo "## bundle toolset/bin"
+  ls -la "${SWIFT_SDK_BUNDLE:-/nonexistent}/toolset/bin" 2>&1 | head -40
+  echo
+  echo "## bitcode_strip anywhere in the bundle"
+  find "${SWIFT_SDK_BUNDLE:-/nonexistent}" -maxdepth 7 -name 'bitcode_strip*' -print 2>/dev/null | head -5
+  echo "(end)"
+  echo
+  echo "## host alternatives"
+  command -v llvm-strip llvm-objcopy dsymutil ld64.lld 2>&1
+  echo
+  echo "## toolset JSON (full)"
+  for f in "${SWIFT_SDK_BUNDLE:-/nonexistent}"/toolset*.json; do
+    echo "### $f"
+    cat "$f" 2>/dev/null
+    echo
+  done
+} > "$EVIDENCE_DIR/01c-strip-bitcode.md" 2>&1
+cat "$EVIDENCE_DIR/01c-strip-bitcode.md"
+
+# --------------------------------------------------------------------------- #
 # 2. Attempt A — the application's own build entry point
 # --------------------------------------------------------------------------- #
 BUDGET_REMAINING=$(remaining)
@@ -324,6 +350,25 @@ note "manifest: $SCHEMA_DIR/xtool.yml (glob block replaced by a literal file lis
 BUDGET_REMAINING=$(remaining)
 record_attempt "03-attempt-b-external-manifest" 600 "$SCHEMA_DIR" \
   xtool dev build -c debug --receipt "$EVIDENCE_DIR/03-attempt-b-receipt.json"
+
+# B2: the same source list with absolute paths. This distinguishes "v2 host.sources
+# cannot resolve parent-relative entries" from "the file list itself is wrong".
+section "Attempt B2 — absolute source paths"
+mkdir -p "$WORK_DIR/ff-schema-abs"
+python3 - "$SCHEMA_DIR/xtool.yml" "$WORK_DIR/ff-schema-abs/xtool.yml" "$FF" <<'ABS_EOF'
+import pathlib, sys
+src, dst, ff = sys.argv[1], sys.argv[2], sys.argv[3]
+text = pathlib.Path(src).read_text()
+text = text.replace("../firefox-ios/", str(ff) + "/firefox-ios/")
+pathlib.Path(dst).write_text(text)
+print("absolute_entries=" + str(text.count(str(ff) + "/firefox-ios/")))
+ABS_EOF
+if out_of_time; then
+  note "SKIPPING B2: time budget exhausted"
+else
+  BUDGET_REMAINING=$(remaining)
+  record_attempt "03b-attempt-b2-absolute-paths" 600 "$WORK_DIR/ff-schema-abs" xtool dev build -c debug
+fi
 
 # --------------------------------------------------------------------------- #
 # 4b. Attempt E — device (ARM64 iPhoneOS) release, only if a simulator app exists
@@ -415,6 +460,56 @@ else
     done
   } > "$EVIDENCE_DIR/05-swiftpm-matrix.md"
   cat "$EVIDENCE_DIR/05-swiftpm-matrix.md"
+fi
+
+# --------------------------------------------------------------------------- #
+# 5b. Minimal independent repro: does *any* SwiftPM test bundle build here?
+# --------------------------------------------------------------------------- #
+if out_of_time || [ -z "$SWIFT_FORM_NAME" ]; then
+  note "SKIPPING minimal test-bundle repro"
+else
+  section "minimal SwiftPM test-bundle repro"
+  mkdir -p "$WORK_DIR/mini/Sources/Mini" "$WORK_DIR/mini/Tests/MiniTests"
+  cat > "$WORK_DIR/mini/Package.swift" <<'PKG_EOF'
+// swift-tools-version:5.9
+import PackageDescription
+let package = Package(
+    name: "Mini",
+    platforms: [.iOS(.v15)],
+    products: [.library(name: "Mini", targets: ["Mini"])],
+    targets: [
+        .target(name: "Mini"),
+        .testTarget(name: "MiniTests", dependencies: ["Mini"]),
+    ]
+)
+PKG_EOF
+  cat > "$WORK_DIR/mini/Sources/Mini/Mini.swift" <<'SRC_EOF'
+public struct Mini {
+    public init() {}
+    public func answer() -> Int { 42 }
+}
+SRC_EOF
+  cat > "$WORK_DIR/mini/Tests/MiniTests/MiniTests.swift" <<'TEST_EOF'
+import XCTest
+@testable import Mini
+
+final class MiniTests: XCTestCase {
+    func testAnswer() { XCTAssertEqual(Mini().answer(), 42) }
+}
+TEST_EOF
+  BUDGET_REMAINING=$(remaining)
+  record_attempt "08-mini-tests-compile" 600 "$WORK_DIR/mini" \
+    swift build "${SWIFT_FORM_ARGS[@]}" -c debug --build-tests
+  {
+    echo "# minimal test-bundle repro"
+    echo
+    echo "package: $WORK_DIR/mini (no dependencies, iOS 15 library + XCTest target)"
+    echo "command: swift build ${SWIFT_FORM_ARGS[*]} -c debug --build-tests"
+    echo
+    echo "products:"
+    find "$WORK_DIR/mini/.build/out/Products" -maxdepth 2 -name '*.xctest' -print 2>/dev/null | head -5
+  } > "$EVIDENCE_DIR/08-mini-repro.md"
+  cat "$EVIDENCE_DIR/08-mini-repro.md"
 fi
 
 # --------------------------------------------------------------------------- #
