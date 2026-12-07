@@ -8,9 +8,11 @@ using standard free `ubuntu-24.04` GitHub-hosted runners.
 - **Pinned source:** `1785d95b792aae529a5b9036edbe69ac833a11e3`
 - **Execution repository:** the application's own repository, isolated branch
   `qualify/ios-linux-campaign` (per the campaign's in-repo execution policy)
-- **Status:** **PARTIAL** — Phase A complete; Debug simulator build and Phase B
-  verification pass. Release/device builds and Phases C–E are blocked by the
-  private-repo runner's 8 GB RAM / ~9–13 GB free disk (see `REPORT.md`).
+- **Status:** **FAIL / INCOMPLETE** — Phase A complete; Debug simulator build,
+  install and Kotlin/Native tests pass. The app aborts at first Compose UI
+  presentation on both 1x and 2x (reproducible SIGABRT), so functional and
+  performance qualification could not proceed. Release/device builds remain
+  incomplete on the private runner. See `REPORT.md`.
 
 | Document | Contents |
 |---|---|

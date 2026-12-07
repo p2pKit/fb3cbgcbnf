@@ -43,24 +43,24 @@ Results:
 | arm64 iPhoneOS Release `.ipa`/`.dSYM` | **NOT COMPLETED** — runner shutdown during link |
 | Host tests | **PASS** — 32 suites / 290 tests, 0 failures |
 
-## Phases C, D, E — blocked by runner disk
+## Phases C, D, E — runtime launch failure
 
-The runtime jobs downloaded the debug artifact, extracted the app and K/N test
-binary, and extracted Apple's simulator parts (`CoreSimulator 1174.21`, 192
-files). They then failed decrypting the pinned iOS 27.2 runtime:
+Disk cleanup freed the filesystem to 36 GB and the runtime downloaded, decrypted
+and unpacked successfully. The Apple simulator parts were extracted and the
+device booted. Results on both 1x and 2x:
 
-```
-write /mnt/x86sim/data/runtimes/ios-27.2-24B8117-arm64/decrypted/runtime:
-no space left on device
-```
+- install: **ok** (68.5 s / 102.4 s);
+- Kotlin/Native tests: **11/11 pass** (1x);
+- app launch: process starts, then **SIGABRT after 57–61 s** without presenting
+  the first screen; accessibility tree remains SpringBoard;
+- cold/warm ready: timed out; 0/10 stability cycles.
 
-A qualification-only cleanup step freed the disk to **36 GB**; the runtime then
-downloaded, decrypted and unpacked successfully. The remaining limit is CPU/RAM:
-on 2 vCPU / 8 GB, JIT boot did not reach the home screen within 40 minutes and
-AOT pre-translation did not finish within 45 minutes. The drivers are complete
-and will run unchanged on a 4 vCPU / 16 GB runner:
-`run-simulator.sh` (install/launch/lifecycle/AX/functional), `twafiq_suite.py`,
-`run-perf.sh` (1x and 2x), and `run-native-tests.sh` (Kotlin/Native common tests).
+Crash evidence: SwiftUI/UIKit layout while inserting the hosted Compose view
+controller, `libc++abi std::terminate` / `__cxa_throw`; immediately preceded by a
+failed `com.apple.metal.simulator` bootstrap lookup (`xpc_error=3`). No Kotlin
+exception is logged. This is a reproducible runtime failure, not a disk issue;
+root cause is not attributed to a specific platform component without a macOS
+reference, so no issue was filed.
 
 ## Issue filing
 

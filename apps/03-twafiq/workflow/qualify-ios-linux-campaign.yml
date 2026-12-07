@@ -295,8 +295,8 @@ jobs:
       - name: Add swap for the Kotlin/Native Release link
         run: |
           if ! swapon --show | grep -q swapfile; then
-            sudo fallocate -l 8G /mnt/swapfile || \
-              sudo dd if=/dev/zero of=/mnt/swapfile bs=1M count=8192 status=none
+            sudo fallocate -l 16G /mnt/swapfile || \
+              sudo dd if=/dev/zero of=/mnt/swapfile bs=1M count=16384 status=none
             sudo chmod 600 /mnt/swapfile
             sudo mkswap /mnt/swapfile
             sudo swapon /mnt/swapfile
@@ -381,8 +381,8 @@ jobs:
       - name: Add swap for the Kotlin/Native Release link
         run: |
           if ! swapon --show | grep -q swapfile; then
-            sudo fallocate -l 8G /mnt/swapfile || \
-              sudo dd if=/dev/zero of=/mnt/swapfile bs=1M count=8192 status=none
+            sudo fallocate -l 16G /mnt/swapfile || \
+              sudo dd if=/dev/zero of=/mnt/swapfile bs=1M count=16384 status=none
             sudo chmod 600 /mnt/swapfile
             sudo mkswap /mnt/swapfile
             sudo swapon /mnt/swapfile

@@ -14,10 +14,10 @@ The private app is **not** run in the public centralized campaign runner; all so
 | Dimension | Verdict | Basis |
 |---|---|---|
 | **Build qualification** | **PARTIAL — Debug simulator PASS; Release simulator and device IPA not completed** | The Debug ARM64 simulator `.app` was built and structurally verified. The Release simulator and arm64 iPhoneOS Release builds reached a successful Gradle compile but the xtool link was terminated by the private runner (8 GB RAM / 2 vCPU) with a runner shutdown signal. |
-| **Runtime / install / launch** | **BLOCKED — runner CPU/memory capacity** | The disk blocker was solved (cleanup freed 36 GB; the runtime downloaded, decrypted and unpacked successfully). On the 2 vCPU / 8 GB private runner the simulator did not reach the home screen within 40 minutes with JIT, and AOT pre-translation remained CPU-bound beyond 45 minutes. |
-| **Functional UI** | **NOT EXECUTED** | Depends on a booted simulator. The 16-case suite is prepared. |
-| **Performance / stability** | **NOT EXECUTED** | Depends on a booted simulator. The 1x/2x drivers are prepared. |
-| **Overall** | **PARTIAL / BLOCKED** | The Linux Apple toolchain builds and verifies the Debug app; runtime acceptance is blocked by the private-repo runner's memory/disk, not by an application or platform defect. |
+| **Runtime / install / launch** | **FAIL — reproducible launch crash** | After the disk and boot blockers were removed, the app installed and launched on both 1x and 2x. It then aborted (SIGABRT) after 57–61 s without presenting its first screen. The accessibility tree remained SpringBoard. |
+| **Functional UI** | **NOT EXECUTED** | The app UI never appeared; the 16-case suite could not start. |
+| **Performance / stability** | **NOT MEANINGFUL** | Cold/warm launch-to-ready timed out; 10/10 stability cycles failed; no FPS samples. |
+| **Overall** | **FAIL / INCOMPLETE** | The Debug app builds and installs, and the Kotlin/Native tests pass, but the app crashes at first Compose UI presentation on the pinned simulator. Release/device builds also remain incomplete on the private runner. |
 
 No platform defect is claimed. Nothing was filed in
 `p2pKit/fb3cbgcbnf/issues` or `ios-linux/xtool/issues`, because the blockers are
@@ -95,51 +95,53 @@ differ). Branch head used: `9baa511`.
 32 suites / 290 tests, 0 failures, 0 errors, 0 skipped; Android debug APK
 assembled. This is not an iOS runtime result.
 
-## 4. Phases C/D/E — blocked by runner capacity
+## 4. Runtime result — reproducible launch crash
 
-Both 1x and 2x runtime jobs successfully:
+The qualification-only cleanup freed the disk (72 GB root: 36 GB free) and the
+pinned iOS 27.2 runtime downloaded, decrypted and unpacked successfully. The
+Apple simulator parts were extracted, the device booted, and the Debug app was
+installed on both 1x and 2x.
 
-1. downloaded the debug artifact from the build run (cross-run download works);
-2. extracted the `.app` and Kotlin/Native test binary;
-3. decrypted the re-keyed private Xcode store and extracted Apple's simulator
-   parts (`CoreSimulator 1174.21`, 192 files) into the simulator data directory.
+| Step | 1x | 2x |
+|---|---|---|
+| Install | 68.5 s, `ok` | 102.4 s, `ok` |
+| Cold launch | pid assigned; ready never reached | pid assigned; ready never reached |
+| App process | **SIGABRT after 57.4 s** | **SIGABRT after 61.5 s** |
+| Accessibility tree | SpringBoard only | SpringBoard only |
+| Kotlin/Native tests | **11/11 pass** | not applicable |
+| Stability cycles | 0/10 | 0/10 |
 
-The disk limit was then removed with a qualification-only cleanup step:
+Crash evidence (sanitized): the abort occurs during SwiftUI/UIKit layout while
+inserting the hosted Compose view controller
+(`UIViewController _setViewAppearState:`, `_UIHostingView` managed subview),
+with `libc++abi` `std::terminate` / `__cxa_throw` in the backtrace. Immediately
+before the abort the os_log records a failed bootstrap lookup for
+`com.apple.metal.simulator` (`xpc_error=3`). No Kotlin exception or app-level
+error is logged. The app's own Kotlin/Native test executable passes in the same
+guest.
 
-```
-Filesystem      Size  Used Avail Use% Mounted on
-/dev/root        72G   36G   36G  50% /
-```
+This is a reproducible runtime failure of the app's first Compose UI
+presentation on the pinned simulator, not a disk or capacity issue. Root cause
+was **not** attributed with sufficient confidence to `x86sim`/`metal2vulkan`
+versus Compose/iOS-27.2 interop, so no platform issue was filed. A macOS
+reference or a minimal Compose fixture on the same runtime would be required to
+separate the components.
 
-With 36 GB free, the pinned iOS 27.2 runtime **downloaded, decrypted and unpacked
-successfully** (`runtime fetch` real time 554 s), and the 8 GB archive was deleted
-to make room for AOT. The device was created and started, but on the 2 vCPU /
-8 GB private runner:
-
-- JIT boot did not reach the home screen within a 40-minute wait;
-- explicit AOT pre-translation remained CPU-bound for more than 45 minutes
-  without completing;
-- `x86sim wait home` therefore never returned success, so the install/launch
-  steps could not start.
-
-Release/device builds with an 8 GB swapfile also remained non-viable: the device
-build step reached Gradle success but the job did not return artifacts, and the
-Release link stayed in progress until the runner was shut down.
-
-Phases C (install/launch/lifecycle), D (16-case functional UI) and E (1x/2x
-performance/stability) therefore remain **not executed**. The drivers are
-complete and will run unchanged on a runner with 4 vCPU / 16 GB; the private
-free runner's 2 vCPU / 8 GB CPU budget is the remaining limit.
+Phases C (full lifecycle), D (16-case functional UI) and E (performance) could
+not proceed because the app UI never appeared. The drivers remain ready.
 
 ## 5. Remedy required
 
 The qualification needs a runner with:
 
-- **4 vCPU / ≥16 GB RAM** for Release/device Kotlin/Native linking and simulator
-  boot/AOT (the current 2 vCPU / 8 GB runner shuts down the link and cannot
-  complete JIT boot within 40 minutes or AOT within 45 minutes), and
-- **≥36 GB free disk** (already achievable with the cleanup step; runtime
-  download/decrypt/unpack now succeeds).
+- **4 vCPU / ≥16 GB RAM** for Release/device Kotlin/Native linking (the current
+  2 vCPU / 8 GB runner still shuts down the link even with swap), and
+- **≥36 GB free disk** (already achieved; runtime download/decrypt/unpack now
+  succeeds).
+
+For the runtime failure, a macOS reference or a minimal Compose fixture on the
+same pinned runtime is the next diagnostic step; it is not a runner-capacity
+issue.
 
 A standard public-repo `ubuntu-24.04` runner (4 vCPU / 16 GB) satisfies both; this
 private repository's free runner does not. The private source cannot be moved to
