@@ -15,6 +15,7 @@ SIM_TRIPLE="arm64-apple-ios-simulator"
 : "${EVIDENCE_DIR:?}" "${WORK_DIR:?}" "${APP_DIR:?}"
 FF="$WORK_DIR/firefox-ios"
 R="$WORK_DIR/verify"
+MINI="$R/mini"
 START=$(date +%s)
 mkdir -p "$EVIDENCE_DIR" "$R"
 exec > >(tee -a "$EVIDENCE_DIR/verify.console.log") 2>&1
@@ -178,7 +179,6 @@ attempt "03c-diag-native-buildsystem" 300 "$MINI" \
 # #25 — test bundles
 # --------------------------------------------------------------------------- #
 section "#25 minimal test-bundle repro"
-MINI="$R/mini"
 mkdir -p "$MINI/Sources/Mini" "$MINI/Tests/MiniTests"
 cat > "$MINI/Package.swift" <<'PKG'
 // swift-tools-version:5.9
