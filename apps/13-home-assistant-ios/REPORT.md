@@ -113,7 +113,9 @@ watchOS platform is outside the pinned platform's contract. **Not a defect.**
 the campaign repository's variable. The authorized central runner that executed
 these runs still pins the campaign baseline `…@sha256:af4642ca…`, and blocker 2
 below is independent of the store, so the build verdict does not depend on that
-digest. It has not been exercised here.
+digest. A later in-repo dispatch with the second digest stopped before the SDK
+step on an unrelated workflow path issue (`/mnt` not writable), so it is not
+build evidence.
 
 ---
 
@@ -203,8 +205,11 @@ mirrored in sanitized form under `evidence/2026-12-07/`.
 | 5. Component identified | ✅ store contents, not `x86sim`/`xtool` logic | ✅ app build tooling |
 | 6. No duplicate | n/a | n/a |
 
-Neither blocker is a platform defect, so filing would be incorrect. The findings
-are recorded here and in `CHECKPOINT.md`.
+Neither blocker is a platform defect, so neither was filed. One **secondary**
+platform gap discovered while attempting the workaround was confirmed and filed
+against the right component: `x86sim`'s `xcodebuild` accepts `-target` but does
+not honour it and fails with no diagnostic — https://github.com/p2pKit/fb3cbgcbnf/issues/1
+(severity low; it is not the reason this app cannot build).
 
 **What would unblock qualification (outside the read-only policy):** a pinned
 store that includes `WatchOS.platform`, and either a macOS host for the `CodeGen`

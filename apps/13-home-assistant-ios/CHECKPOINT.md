@@ -52,8 +52,10 @@ Full list and sanitized excerpts: `evidence/2026-12-07/RUNS.md`.
 
 ## Issues filed
 
-None. Neither blocker is a platform defect; see `REPORT.md` §7 for the rubric
-walk-through.
+- [#1](https://github.com/p2pKit/fb3cbgcbnf/issues/1) — `x86sim` `xcodebuild` accepts
+  `-target` but ignores it, falling back to a nonexistent scheme and exiting 65
+  with no diagnostic. Low severity; discovered while trying a watch-free build.
+  The two blockers themselves are not platform defects (see `REPORT.md` §7).
 
 ## Next action if the campaign continues
 

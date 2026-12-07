@@ -43,8 +43,8 @@ env:
   UITA_REV: eb4aa1116513de6228b23a599782a7a2c2e16f41
   XCODE_REF: ${{ vars.QUALIFICATION_COMPONENT_REGISTRY_REF }}
   IOS_RUNTIME: 24B8117
-  X86SIM_DATA: /mnt/x86sim/data
-  X86SIM_CACHE: /mnt/x86sim/cache
+  X86SIM_DATA: ${{ runner.temp }}/x86sim-data
+  X86SIM_CACHE: ${{ runner.temp }}/x86sim-cache
 
 jobs:
   # ---------------------------------------------------------------------------
@@ -160,7 +160,7 @@ jobs:
   build:
     name: Phase B — build qualification
     needs: [prerequisites, source-audit]
-    if: needs.prerequisites.outputs.ready == 'true'
+    if: needs.prerequisites.outputs.ready == 'true' && vars.QUALIFY_IN_REPO_BUILD == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -397,7 +397,7 @@ jobs:
   unit-tests:
     name: Phase B — unit tests (simulator)
     needs: [prerequisites, build]
-    if: needs.prerequisites.outputs.ready == 'true'
+    if: needs.prerequisites.outputs.ready == 'true' && vars.QUALIFY_IN_REPO_BUILD == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -520,7 +520,7 @@ jobs:
   runtime:
     name: Phase C–E — runtime, features, performance (${{ matrix.fidelity }})
     needs: [prerequisites, build]
-    if: needs.prerequisites.outputs.ready == 'true'
+    if: needs.prerequisites.outputs.ready == 'true' && vars.QUALIFY_IN_REPO_BUILD == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     strategy:
