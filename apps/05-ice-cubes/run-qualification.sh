@@ -347,6 +347,37 @@ else
 
     run_step "runtime:$fid:ax-tree" 180 bash -c \
       "'$X86SIM_BIN' --phone '$device' snapshot --json > '$out/launch-tree.json'"
+
+    # Did the app actually come to the front? Poll for up to 3 minutes and keep a timeline: a
+    # slow first frame (CPU-only rendering) and a hung main thread look identical in one snapshot.
+    : > "$out/front-timeline.txt"
+    for i in $(seq 1 18); do
+      "$X86SIM_BIN" --phone "$device" snapshot --json > "$out/front-$i.json" 2>/dev/null || true
+      line=$(python3 - "$out/front-$i.json" "$APP_ID" "$i" <<'PYFRONT'
+import json, sys
+try:
+    d = json.load(open(sys.argv[1]))
+except Exception:
+    print(f"poll={sys.argv[3]} unreadable"); raise SystemExit(0)
+front = ",".join(d.get("front") or []) or "?"
+busy = d.get("busy") or []
+busy_ids = ",".join(str(b.get("bundle_id") or b) if isinstance(b, dict) else str(b) for b in busy)
+hi = any((e.get("label") or "").startswith("\u201c") or "Would Like to" in (e.get("label") or "")
+         for e in d.get("elements", []))
+print(f"poll={sys.argv[3]} front={front} app_front={'yes' if sys.argv[2] in front else 'no'} "
+      f"busy={busy_ids or '-'} permission_alert={'yes' if hi else 'no'}")
+PYFRONT
+)
+      echo "$line" >> "$out/front-timeline.txt"
+      case "$line" in *"app_front=yes"*) break ;; esac
+      sleep 10
+    done
+    cat "$out/front-timeline.txt" | tee -a "$EVIDENCE_DIR/host.txt"
+    if grep -q "app_front=yes" "$out/front-timeline.txt"; then
+      journal "runtime:$fid:front" "ok" 0 "" "$(tail -1 "$out/front-timeline.txt")"
+    else
+      journal "runtime:$fid:front" "failed" 0 "" "app never reached the front within 180 s: $(tail -1 "$out/front-timeline.txt")"
+    fi
     run_step "runtime:$fid:screenshot" 180 "$X86SIM_BIN" --phone "$device" screenshot "$out/launch.png"
 
     # lifecycle: home → relaunch, then terminate → relaunch
@@ -360,9 +391,11 @@ else
     # Phase D/E through ui-test-actions (ios / x86sim backend) driven by our probe script.
     if [[ -d "${UITA_DIR:-}" && -f "$UITA_DIR/lifecycle.py" ]]; then
       local token_sha conn_out="$WORK_DIR/github-output-$fid"
-      token_sha=$(python3 -c 'import secrets,hashlib;print(hashlib.sha256(secrets.token_hex(32).encode()).hexdigest())')
+      # One secret, hashed once: the previous version hashed a *different* random token, so every
+      # agent.py call got HTTP 401 (client_auth) and the whole Phase D/E suite failed at health.
       python3 -c 'import secrets;print(secrets.token_hex(32))' > "$WORK_DIR/ui-token-$fid"
       chmod 600 "$WORK_DIR/ui-token-$fid"
+      token_sha=$(python3 -c 'import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],"rb").read().strip()).hexdigest())' "$WORK_DIR/ui-token-$fid")
       : > "$conn_out"
       echo "::group::uita session ($fid)"
       (
@@ -402,10 +435,24 @@ READY
 
     # SwiftPM unit tests need a live phone: run them in the 1x pass, before the device goes away.
     if [[ "$fid" == "1x" ]] && (( $(remaining) > 1500 )); then
+      if ! "$X86SIM_BIN" test --help 2>&1 | grep -qi xctest; then :; fi
+      # Probe once: the slim SDK store may lack Contents/Developer/Platforms/iPhoneSimulator.platform      # /Developer/Library/Frameworks/XCTest.framework, in which case every suite fails identically.
+      first_pkg=""
       for pkg in Models NetworkClient Env StatusKit Account Timeline; do
-        [[ -f "$SRC/Packages/$pkg/Package.swift" ]] || continue
-        run_step "tests:$pkg" 500 "$X86SIM_BIN" dev test --xctest "$SRC/Packages/$pkg"
+        if [[ -f "$SRC/Packages/$pkg/Package.swift" ]]; then first_pkg=$pkg; break; fi
       done
+      if [[ -n "$first_pkg" ]]; then
+        run_step "tests:probe" 500 "$X86SIM_BIN" dev test --xctest "$SRC/Packages/$first_pkg"
+        if grep -q "no XCTest frameworks" "$LOGS/tests_probe.log" 2>/dev/null; then
+          journal "tests:all" "blocked" 0 "" "Darwin SDK store has no XCTest.framework for iPhoneSimulator (see ios-linux/xtool issue)"
+        else
+          for pkg in Models NetworkClient Env StatusKit Account Timeline; do
+            [[ "$pkg" == "$first_pkg" ]] && continue
+            [[ -f "$SRC/Packages/$pkg/Package.swift" ]] || continue
+            run_step "tests:$pkg" 500 "$X86SIM_BIN" dev test --xctest "$SRC/Packages/$pkg"
+          done
+        fi
+      fi
     fi
 
     # No pool: capture the phone directly, then stop and delete it.
