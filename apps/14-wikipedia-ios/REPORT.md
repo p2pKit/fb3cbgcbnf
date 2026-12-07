@@ -286,6 +286,12 @@ error is gone and the same XIB advances to a single standard attribute,
 `<button enabled>` (see <https://github.com/ios-linux/xtool/issues/42#issuecomment-7475342145>).
 The 5-package matrix remains green (78/69/69/70/73 s).
 
+**x86sim `585058e79` (PR #63)** adds the `<textField>` attributes and a non-strict
+warn-and-drop retry; `clipsSubviews` is gone and the same XIB now stops on
+`<textField>` `connections` plus constraint margin attributes
+(<https://github.com/ios-linux/xtool/issues/42#issuecomment-7480139081>). Matrix
+green.
+
 **x86sim `c598f9007` (PR #62)** adds the `<button>` attributes
 (`enabled`/`selected`/`highlighted`/`hidden`/`tintColor`/insets); the same XIB now
 stops on `<textField clipsSubviews>` — the fourth attribute iteration on one file
