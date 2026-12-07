@@ -286,6 +286,12 @@ error is gone and the same XIB advances to a single standard attribute,
 `<button enabled>` (see <https://github.com/ios-linux/xtool/issues/42#issuecomment-7475342145>).
 The 5-package matrix remains green (78/69/69/70/73 s).
 
+**x86sim `36751f4945` (PR #64)** adds `<textField>` `connections`/control events
+and constraint margin attributes; the same XIB now stops on
+`<userDefinedRuntimeAttribute type="number">` containing `<real>` (valid IB input)
+— <https://github.com/ios-linux/xtool/issues/42#issuecomment-7481644515>. Matrix
+green.
+
 **x86sim `585058e79` (PR #63)** adds the `<textField>` attributes and a non-strict
 warn-and-drop retry; `clipsSubviews` is gone and the same XIB now stops on
 `<textField>` `connections` plus constraint margin attributes
