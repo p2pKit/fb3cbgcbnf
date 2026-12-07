@@ -424,7 +424,7 @@ if [[ -n ${sim_app:-} ]]; then
       echo "device_1x=$device_1x" > "$rt/devices.txt"
       log "device $device_1x booted; functional journeys"
       if run_journeys functional "$device_1x" \
-          "install_launch,people_list,person_detail,iss_position,tab_switching,background_foreground,terminate_relaunch,persistence,crash_repro,offline_error" \
+          "install_launch,iss_tap_crash,people_list,person_detail,iss_position,tab_switching,background_foreground,terminate_relaunch,persistence,crash_repro,offline_error" \
           "$rt/functional.json" "$rt/functional.log"; then
         sim_verdict=passed
       else
@@ -438,6 +438,18 @@ if [[ -n ${sim_app:-} ]]; then
       bash "$GITHUB_WORKSPACE/.deps/x86sim/ci/x86sim-ci.sh" collect "$rt/capture-1x" >/dev/null 2>&1 || true
       x86sim --json app-state "$APP_BUNDLE_ID" > "$rt/app-state.json" 2>/dev/null || true
       x86sim logs "$APP_BUNDLE_ID" > "$rt/app-logs.txt" 2>/dev/null || true
+      # Priority evidence for the arm64jit NSException capture: keep every line that names
+      # the Objective-C exception, the hook, or the reason.
+      {
+        echo "--- x86sim logs (exception lines) ---"
+        grep -aE "objc_exception|NSException|reason:|exception_throw|SIGABRT|__cxa_rethrow|terminating" \
+          "$rt/app-logs.txt" | head -80 || true
+        echo "--- capture app.log (exception lines) ---"
+        grep -aE "objc_exception|NSException|reason:|exception_throw|SIGABRT|__cxa_rethrow|terminating" \
+          "$rt/capture-1x/devices/app.log" 2>/dev/null | head -80 || true
+      } > "$rt/crash-objc-exception.txt"
+      grep -aE "NSException|reason:|objc_exception" "$rt/crash-objc-exception.txt" | head -20 \
+        | while IFS= read -r line; do log "crash: $line"; done
       X86SIM_CI_FIDELITY=fast X86SIM_CI_BASE=ci-base X86SIM_CI_POOL=ci \
         bash "$GITHUB_WORKSPACE/.deps/x86sim/ci/x86sim-ci.sh" down > "$rt/down-1x.log" 2>&1 || true
 
@@ -465,6 +477,32 @@ if [[ -n ${sim_app:-} ]]; then
   fi
 fi
 
+# ------------------------------- 6b. artifactKind: swiftExport (xtool PR #63) check
+swexport_status=not-attempted
+if [[ ${QUAL_SWIFTEXPORT_ARTIFACT:-1} == 1 && -n ${sim_app:-} ]]; then
+  log "stage: artifactKind=swiftExport build (xtool packager)"
+  cp -a "$app/xtool.yml" "$b/xtool-hand-assembled.yml"
+  install -m644 "$APP_DIR/xtool-swiftexport.yml" "$app/xtool.yml"
+  set +e
+  ( cd "$app" && SDKROOT="$SDKROOT_SIM" xtool dev build --configuration debug \
+      --triple arm64-apple-ios-simulator --receipt "$b/receipt-swiftexport.json" ) \
+    > "$b/xtool-swiftexport.log" 2>&1
+  swexport_rc=$?
+  set -e
+  if (( swexport_rc == 0 )) && [[ -d "$app/xtool/PeopleInSpace.app" ]]; then
+    swexport_status=built
+    swexport_app=$(find "$app" -maxdepth 4 -name 'PeopleInSpace.app' -type d -newer "$b/environment.txt" | head -1 || true)
+  else
+    swexport_status=failed
+  fi
+  {
+    echo "artifact_kind=swiftExport status=$swexport_status exit=$swexport_rc"
+    grep -E "Producing framework|Swift Export|error:|What went wrong|Wrote to|Cannot" "$b/xtool-swiftexport.log" | head -40 || true
+  } > "$b/swiftexport-artifact-result.txt"
+  cp -a "$b/xtool-hand-assembled.yml" "$app/xtool.yml"
+  log "artifactKind=swiftExport: $swexport_status"
+fi
+
 # ---------------------------------------------------------------------- 7. verdict
 build_status=$([[ -n ${sim_app:-} ]] && echo built || echo blocked)
 python3 - "$b" "$ev" "$build_status" "$existing_compile" "$device_status" "$sim_verdict" \
@@ -472,7 +510,7 @@ python3 - "$b" "$ev" "$build_status" "$existing_compile" "$device_status" "$sim_
 import json, sys
 from pathlib import Path
 
-b, ev, status, existing_compile, device, runtime, perf, detail = sys.argv[1:9]
+b, ev, status, existing_compile, device, runtime, perf, detail, swexport = sys.argv[1:10]
 out = {
     "app": "PeopleInSpace",
     "app_commit": "2db46a039837989b3a9337a56bab832318c05fa4",
@@ -480,6 +518,7 @@ out = {
         "status": status,
         "existing_configuration_compile_exit": int(existing_compile),
         "device_ipa": device,
+        "swift_export_artifact_kind": swexport,
         "diagnostic_note": "existing configuration fails only on the app-side src/iOSMain directory case; all builds below use the pinned integration case-insensitive mapping (no app file edited)",
     },
     "runtime": {"status": runtime, "detail": detail},

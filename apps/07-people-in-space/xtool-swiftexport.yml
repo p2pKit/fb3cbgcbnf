@@ -1,0 +1,49 @@
+# External Option A manifest — `artifactKind: swiftExport` (xtool PR #63 / 01c30fb4).
+#
+# This variant lets xtool drive the whole Kotlin 2.5 Swift Export path itself: the Gradle
+# task below links the exported static library, and SwiftExportPackager discovers the
+# generated Swift modules and bridge module maps, sorts them topologically, compiles them
+# and links the host. The harness only has to supply the Gradle bridge.
+#
+# Used by run-qualification.sh as a check alongside the hand-assembled path; the application
+# checkout is still never modified (the manifest and bridge are copied in).
+
+version: 2
+product: PeopleInSpace
+bundleID: dev.johnoreilly.peopleinspace
+
+host:
+  moduleName: "PeopleInSpaceSwiftUI"
+  executableName: "PeopleInSpaceSwiftUI"
+  deploymentTarget: "18.0"
+  marketingVersion: "1.0"
+  buildVersion: "1"
+  swiftLanguageMode: "5"
+  sources:
+    - "PeopleInSpaceSwiftUI/PeopleInSpaceSwiftUI/iOSApp.swift"
+    - "PeopleInSpaceSwiftUI/PeopleInSpaceSwiftUI/ContentView.swift"
+    - "PeopleInSpaceSwiftUI/PeopleInSpaceSwiftUI/Observing.swift"
+    - "PeopleInSpaceSwiftUI/PeopleInSpaceSwiftUI/ISSPositionScreen.swift"
+    - "PeopleInSpaceSwiftUI/PeopleInSpaceSwiftUI/NativeISSMapView.swift"
+    - "PeopleInSpaceSwiftUI/PeopleInSpaceSwiftUI/NativeViewFactory.swift"
+  infoPath: "PeopleInSpaceSwiftUI/PeopleInSpaceSwiftUI/Info.plist"
+  debugSwiftDefines: ["DEBUG"]
+  emitDSYM: true
+  linkedFrameworks: ["MapKit"]
+  linkedLibraries: ["sqlite3"]
+
+frameworks:
+  - artifactKind: "swiftExport"
+    producer: "gradle"
+    root: "."
+    wrapper: ".option-a/gradle-bridge"
+    module: ":ios-export"
+    name: "PeopleInSpaceShared"
+    linkage: "static"
+    gradleTask: ":ios-export:linkSwiftExportBinary{GradleTarget}Static{GradleTarget}"
+    gradleArgs:
+      - "-Pkotlin.disableSwiftPMImport=true"
+      - "-Pkotlin.apple.xcodeCompatibility.nowarn=true"
+    linkGradleArgs:
+      - "-Pkotlin.native.disableCompilerDaemon=true"
+      - "-Pkotlin.native.jvmArgs=-Xmx5g"

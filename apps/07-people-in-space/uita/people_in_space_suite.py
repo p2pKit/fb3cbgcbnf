@@ -51,6 +51,7 @@ JOURNEYS = (
     "offline_error",
     "metrics",
     "crash_repro",
+    "iss_tap_crash",
 )
 
 
@@ -438,6 +439,42 @@ class Suite:
                 pid=before.get("pid"),
             )
 
+    def journey_iss_tap_crash(self):
+        """Launch, tap the ISS Position tab, and watch for the abort (#60 capture)."""
+        self.terminate()
+        sleep(1.0)
+        self.launch(restart=False, label="iss-tap")
+        self.try_wait(self.app_selector(accessibility_id="person0"), timeout_ms=30000)
+        before = self.status()
+        tapped = False
+        for _ in range(6):
+            try:
+                self.ui.click(self.app_selector(accessibility_id=TAB_ISS_ID), settle="fast")
+                tapped = True
+                break
+            except Exception:
+                sleep(1.0)
+        crashed = False
+        labels = []
+        for _ in range(20):
+            state = self.status()
+            if state and state.get("running") is False:
+                crashed = True
+                break
+            try:
+                labels = [label for label in self.visible_labels() if "ISS" in label]
+            except Exception:
+                pass
+            sleep(1.0)
+        self.ok(
+            "iss_tap_crash",
+            "tapped the ISS Position tab and observed the process state",
+            tapped=tapped,
+            crashed=crashed,
+            visible_iss_labels=labels[:6],
+            pid_before=before.get("pid"),
+        )
+
     # -------------------------------------------------------------------- drive
     def run(self, selected):
         dispatch = {
@@ -452,6 +489,7 @@ class Suite:
             "offline_error": self.journey_offline_error,
             "metrics": self.journey_metrics,
             "crash_repro": self.journey_crash_repro,
+            "iss_tap_crash": self.journey_iss_tap_crash,
         }
         for name in selected:
             try:

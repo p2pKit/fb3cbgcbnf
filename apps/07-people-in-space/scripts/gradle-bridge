@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Let xtool's Swift Export packager drive Gradle through the pinned Linux Apple backend.
+set -euo pipefail
+: "${KOTLIN_LINUX_APPLE:?}"
+exec "$KOTLIN_LINUX_APPLE/scripts/native-tool" gradle "$PWD/gradlew" "$@"
