@@ -197,3 +197,39 @@ emitted `momc` invocations for the Core Data models. The two errors are:
 |---|---|
 | [ios-linux/xtool#22](https://github.com/ios-linux/xtool/issues/22) | SwiftPM builds: Swift Build stages `actool`/`ibtool`/`momc` as non-executable files |
 | [ios-linux/xtool#27](https://github.com/ios-linux/xtool/issues/27) | Slim SDK omits `Platforms/*/Library/Application Support`, breaking Messages sticker-pack targets |
+
+## R10 — runtime probe (new runner pins)
+
+| Field | Value |
+|---|---|
+| Run | [47737980138](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47737980138) |
+| Pins | `x86sim 0.11.0-179-gc9f3034c`, `xtool 4912891f` (runner re-provisioned) |
+| Results | strings-only harness rebuilt in 79 s; Apple's simulator parts reported **ok** (`CoreSimulator 1174.21`); `prepare` still aborts after `aot update` returns non-zero on an empty JIT cache |
+
+```
+harness-loc exit=0 seconds=79
+xcrt-setup exit=1 seconds=0     # store's Xcode.app has no XcodeSystemResources.pkg
+x86sim-prepare exit=1 seconds=3 # "setup needed: true", then aot update, then abort
+x86sim-boot exit=1 seconds=0
+```
+
+`xcrt` output, for the coordinator:
+
+```
+reading .../Xcode.app (the archive is streamed until the parts asked for)
+.../Xcode.app/Contents/Resources/Packages/XcodeSystemResources.pkg: No such file or directory
+```
+
+So the campaign's decrypted Xcode tree cannot supply the simulator parts; the
+new runner nevertheless reports them installed, which means it now preinstalls
+them itself. The remaining runtime blocker is `prepare`'s abort on `aot update`
+with an empty translation cache; `run-runtime-probe.sh` now falls back to
+creating and starting a device directly.
+
+## R11 — real project rebuild under the new pins
+
+| Field | Value |
+|---|---|
+| Run | [47739052978](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47739052978) |
+| Result | identical single error: `MessagesApplicationExtensionStub ... The file doesn't exist` |
+| Meaning | #27 reproduces on `xtool 4912891f` / `x86sim c9f3034c3`; the SDK fix is still outstanding |

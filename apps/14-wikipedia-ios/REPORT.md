@@ -145,7 +145,8 @@ Three runtime attempts were made; the simulator never reached the app.
 |---|---|
 | R4 `phase=all` | `x86sim-ci.sh install installed` created a self-referential symlink (`Too many levels of symbolic links`) — harness bug, fixed by reusing the runner's install |
 | R5 `phase=runtime` | `x86sim prepare` fails its setup check: **`SimulatorHID`, `CoreSimulatorBridge` are not set up** (`x86sim dev setup sdk --xip <Xcode>`) |
-| R6 `phase=runtime` | installs Apple's simulator parts with `x86sim dev setup sdk --xip "$XCODE_APP_DIR"` before `prepare` (result recorded in `EVIDENCE.md`) |
+| R6 `phase=runtime` | `x86sim dev setup sdk --xip` rejects a directory (`... is not a file`) |
+| R10 `phase=runtime` (new pins) | Apple's simulator parts now report **ok** on the runner; `prepare` still aborts after `x86sim aot update` returns non-zero with an empty translation cache; a direct `device create/start` fallback was added |
 
 R5 evidence:
 
@@ -158,11 +159,12 @@ warn  Graphics (Vulkan)    no Vulkan driver
 x86sim-prepare exit=1 seconds=3
 ```
 
-The central runner decrypts the Xcode 27.2 archive into `XCODE_APP_DIR` and
-installs the *Swift* SDK (`xtool sdk install --slim`) but never runs the x86sim
-step that extracts Apple's simulator parts and xctest agents. That step is
-required before any device can boot, so it affects every agent's runtime phase —
-recorded in §5 as a campaign-runner blocker, not as a Wikipedia finding.
+The store's Xcode tree cannot supply those parts either: `x86sim ctl xcrt setup
+--xip "$XCODE_APP_DIR"` fails because `Contents/Resources/Packages/XcodeSystemResources.pkg`
+is not in the decrypted archive. On the newer runner pins the parts are
+preinstalled (`ok  Apple's simulator parts  CoreSimulator 1174.21 from Xcode.xip`),
+so that half is solved centrally; the remaining pre-boot failure is
+`prepare` aborting after `aot update` with an empty JIT cache.
 
 Consequently: **no install, no launch, no lifecycle, no rotation, no ui-test-actions
 session, no 1x/2x metrics, no screenshots** for Wikipedia for iOS.
