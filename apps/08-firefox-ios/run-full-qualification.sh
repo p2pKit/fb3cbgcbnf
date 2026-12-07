@@ -175,9 +175,6 @@ attempt "08-xcodebuild-debug" 3200 "$FF" \
     ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
     CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY= \
     ENABLE_DEBUG_DYLIB=NO COMPILER_INDEX_STORE_ENABLE=NO \
-    EXCLUDED_SOURCE_FILE_NAMES="*.icon" \
-    ASSETCATALOG_COMPILER_APPICON_NAME="" \
-    ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES="" \
     build
 
 APP=$(find "$FF" -maxdepth 9 -type d -name 'Client.app' -path '*Debug-iphonesimulator*' -print -quit 2>/dev/null)
