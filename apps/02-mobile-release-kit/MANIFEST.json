@@ -170,11 +170,11 @@
     }
   ],
   "verdicts": {
-    "build": "PARTIAL (compile PASS, link PASS Debug+Release, platform .app/sign/.dmg PASS with ad-hoc verify open #70; this app's .app/.pkg still macOS-only)",
+    "build": "PARTIAL (compile/link/xtool .app/sign/dmg+verify all PASS on Ubuntu; this app's Tauri .app/.pkg/notarization remain macOS-only)",
     "runtime": "N/A (macOS-only assignment; binary not executable on Linux; no macOS runner, no simulator phase)",
     "automated_tests": "PARTIAL (Node suite PASS on Ubuntu; Rust macOS test binary builds but cannot run; macOS-native suites unavailable)",
     "overall": "PARTIAL",
-    "reported_at": "2026-12-07T19:50:00Z"
+    "reported_at": "2026-12-07T21:05:00Z"
   },
   "execution": {
     "central_runner": {
@@ -268,6 +268,11 @@
         "round": 15,
         "run_id": 47901062101,
         "purpose": "xtool sign --verify matrix after PR #67"
+      },
+      {
+        "round": 16,
+        "run_id": 47915332402,
+        "purpose": "verify PR #71 (#70): ad-hoc and DMG --verify"
       }
     ]
   },
@@ -408,10 +413,10 @@
     "signing": {
       "app_self_signed_hardened_verify": "PASS (no problems detected) \u2014 PR #67",
       "app_self_signed_hardened_timestamp_verify": "PASS",
-      "app_adhoc_verify": "FAIL (CMS error, issue #70); signature itself valid (flags 0x2, cdhash)",
-      "ios_adhoc_verify": "FAIL (same)",
-      "macho_adhoc_verify": "FAIL (same)",
-      "dmg_adhoc_verify": "FAIL (rcodesign has no DMG support, issue #70)",
+      "app_adhoc_verify": "PASS (exit 0) after PR #71",
+      "ios_adhoc_verify": "PASS (exit 0) after PR #71",
+      "macho_adhoc_verify": "PASS (exit 0) after PR #71",
+      "dmg_adhoc_verify": "PASS (exit 0) after PR #71 (UDIF-aware)",
       "p12_openssl3_default": "FAIL (incorrect password when decrypting PFX)",
       "application_binary": {
         "adhoc": "signed, flags 0x2, cdhash verified",
@@ -460,7 +465,7 @@
       "repo": "ios-linux/xtool",
       "number": 70,
       "title": "xtool sign --verify still fails for ad-hoc signatures (.app/.dmg/Mach-O) and for .dmg entirely",
-      "status": "open"
+      "status": "verified fixed in xtool 9944ec859ee5 (PR #71)"
     }
   ]
 }

@@ -14,7 +14,7 @@ blanket "impossible".
 | --- | --- | --- |
 | **Build — compile** | **PASS** | `cargo check --lib --target aarch64-apple-darwin` finishes with 0 errors; all 24 Objective-C/C sources compile to ARM64 Mach-O objects against `MacOSX.sdk`; `swiftc` type-checks a macOS target through the xtool bundle |
 | **Build — link** | **PASS (Debug + Release)** | Debug: 239,082,656 B in 368 s. Release: 75,619,440 B in 12m48s (`mobile-release-kit-desktop`) and 17,237,312 B in 8m25s (`mrk`). All `MH_MAGIC_64/ARM64/EXECUTE`, `platform macos sdk 27.2 minos 26.0`. Requires the darwin-tools **LLD 21.1.6** linker — the host `ld64.lld` 20.1.2 cannot parse Xcode 27.2 stubs (xtool #32) |
-| **Build — package / sign** | **FAIL** (for this app) | The application's own chain needs macOS: `hdiutil`, `pkgbuild`, `productbuild`, `productsign`, `codesign`, `notarytool`, `stapler`, `xcodebuild`, `xcrun` are absent and its store-runtime build refuses non-Darwin (`exit 69`). **Platform capability is now largely green:** xtool produces a LaunchServices-valid `.app` (#44), `xtool sign` signs Mach-O/`.app`/`.dmg` including hardened runtime + TSA (certificate-backed `--verify` passes), and `xtool dmg` builds a structurally valid UDIF image. Ad-hoc/DMG `--verify` still fails (#70), and the app's Tauri `.app` cannot be assembled on Ubuntu |
+| **Build — package / sign** | **FAIL** (for this app) | The application's own chain needs macOS: `hdiutil`, `pkgbuild`, `productbuild`, `productsign`, `codesign`, `notarytool`, `stapler`, `xcodebuild`, `xcrun` are absent and its store-runtime build refuses non-Darwin (`exit 69`). **Platform capability is now largely green:** xtool produces a LaunchServices-valid `.app` (#44), `xtool sign` signs Mach-O/`.app`/`.dmg` including hardened runtime + TSA (certificate-backed `--verify` passes), and `xtool dmg` builds a structurally valid UDIF image. Ad-hoc and DMG `--verify` are now green (#70 fixed in PR #71), and the app's Tauri `.app` still cannot be assembled on Ubuntu |
 | **Runtime** | **N/A** | macOS-only assignment: the produced binary cannot execute on Linux (`cannot execute binary file: Exec format error`), no macOS runner was used, and no iOS Simulator phase is authorised |
 | **Automated tests** | **PARTIAL** | Node desktop suite: **2,633 pass / 0 fail / 1 skip** on `ubuntu-24.04`; the Rust macOS unit-test harness **builds** but cannot run; the Python suite executes but is not adjudicable outside the project's own harness; XCUITest / installed-app / `.pkg` journeys are macOS-only |
 | **Platform inputs** | **RESOLVED** | The pinned store **does** contain `MacOSX.platform` / `MacOSX.sdk` (`macosx27.2`), and `xtool sdk install --slim` exports `arm64-apple-macosx` / `x86_64-apple-macosx` triples |
@@ -68,7 +68,7 @@ product; the macOS build is a `cargo` + `tauri` + `cc`/ObjC + CPython + Apple-pa
 
 ## 3. Phase B results — measured, not inferred
 
-Fifteen authorized runs on `ubuntu-24.04`, each decrypting the pinned Xcode 27.2 store with
+Sixteen authorized runs on `ubuntu-24.04`, each decrypting the pinned Xcode 27.2 store with
 `extract_macos_sdk=true` and wiping it afterwards:
 
 | Round | Run | Purpose |
@@ -87,7 +87,8 @@ Fifteen authorized runs on `ubuntu-24.04`, each decrypting the pinned Xcode 27.2
 | 12 | [47888521826](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47888521826) | signing + zero-root `.dmg` first pass |
 | 13 | [47891874299](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47891874299) | independent signature inspection for every target kind |
 | 14 | (cancelled — superseded by the `--verify` fix) | DMG signature placement / p12 / iOS CodeResources |
-| 15 | [47901062101](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47901062101) | **`--verify` matrix after PR #67** |
+| 15 | [47901062101](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47901062101) | `--verify` matrix after PR #67 |
+| 16 | [47915332402](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47915332402) | **`--verify` matrix after PR #71 (#70): all five cases exit 0** |
 
 ### 3.1 The encrypted Xcode 27.2 store **does** contain macOS
 
@@ -279,16 +280,19 @@ self-signed identity (OpenSSL 3, `codeSigning` EKU, 2048-bit RSA) and with ad-ho
 | --- | --- | --- | --- |
 | macOS `.app`, self-signed PEM + `--hardened-runtime` | ✅ | **✅ `no problems detected!`** (PR #67) | ✅ `flags=0x00010000` (RUNTIME), CMS 6182 B, CDHash |
 | macOS `.app`, self-signed + hardened + `--timestamp` | ✅ | **✅** (Apple TSA contacted) | ✅ |
-| macOS `.app`, `--adhoc` | ✅ | ❌ `CMS error: missing further values` (#70) | ✅ `flags=0x2` (ADHOC), CDHash |
-| iOS `.app`, `--adhoc` | ✅ | ❌ same CMS error (#70) | ✅ `flags=0x2`, CDHash |
-| bare Mach-O, `--adhoc` | ✅ | ❌ same CMS error (#70) | ✅ `flags=0x2`/`0x10002`, CDHash |
-| `.dmg`, `--adhoc` | ✅ (321 B appended) | ❌ `verify command only works on Mach-O binaries; provided path is a Dmg` (#70) | ✅ SuperBlob `0xfade0cc0`, declared length 321 = actual |
+| macOS `.app`, `--adhoc` | ✅ | **✅ exit 0** (structural verify, PR #71) | ✅ `flags=0x2` (ADHOC), CDHash |
+| iOS `.app`, `--adhoc` | ✅ | **✅ exit 0** (PR #71) | ✅ `flags=0x2`, CDHash |
+| bare Mach-O, `--adhoc` | ✅ | **✅ exit 0** (PR #71) | ✅ `flags=0x2`/`0x10002`, CDHash |
+| `.dmg`, `--adhoc` | ✅ (321 B appended) | **✅ exit 0** (UDIF-aware, PR #71) | ✅ SuperBlob `0xfade0cc0`, declared 321 = actual |
 | `.p12` identity (OpenSSL 3 default encoding) | ❌ `incorrect password given when decrypting PFX data` | — | — |
 
 The application's **own** 239 MB `mobile-release-kit-desktop` Mach-O was signed on Ubuntu:
 ad-hoc (`flags=0x2`) and with the test identity + hardened runtime (`flags=0x10000`, CMS 6182 B,
 CDHash `35c3a52d…`), both structurally verified. So this product's binary can be signed without
 macOS even though its `.app` cannot be assembled there.
+
+Round 16 (xtool `9944ec859ee5`, PR #71) closed the last gap: ad-hoc and `.dmg`
+verification now exit 0 as well, so all six rows above are green.
 
 Independent verification used `apps/02-mobile-release-kit/verify-codesign.py`, which parses
 `LC_CODE_SIGNATURE` → `SuperBlob` → `CodeDirectory` and reports identifier, flags, CDHash and CMS
@@ -306,7 +310,7 @@ xorriso ISO9660/HFS+ hybrid, wrapped as UDIF. Verified independently
 | data fork | ✅ 452,608 B, 512-byte aligned, CRC-32 `0xde92a3d0` **recomputed and matched** |
 | XML `blkx` | ✅ parses, `mish` v1, checksum type 2 (CRC-32), value **matches**, chunk 0 = raw copy (`0x00000001`), 884 sectors |
 | volume contents | ✅ `ProbeKit.app` (`Contents/MacOS/ProbeKit`, `PkgInfo`, `Resources`, `_CodeSignature`) and the `/Applications` symlink (`lr-xr-xr-x 'Applications' -> '/Applications'`) |
-| signing | ✅ `xtool sign <dmg> --adhoc` appends a 321 B SuperBlob between the XML plist and the `koly` trailer (file grows by exactly 321 B); `--verify` unsupported (#70) |
+| signing | ✅ `xtool sign <dmg> --adhoc` appends a 321 B SuperBlob between the XML plist and the `koly` trailer (file grows by exactly 321 B) and **`--verify` now exits 0** (PR #71) |
 
 ## 4. Runtime verdict — `N/A`
 
@@ -353,7 +357,7 @@ compared against the documented baseline; component identified; duplicates check
 | [#33](https://github.com/ios-linux/xtool/issues/33) | macOS packaging path spawned Darwin-only `/usr/bin/derq` | **Fixed in xtool `8687ca425`** — verified; build now completes |
 | [#39](https://github.com/ios-linux/xtool/issues/39) | Swift Build product path hard-coded `Debug-iphoneos` for non-simulator triples | **Fixed in xtool `eeb1eba1`** — verified; `.app` now produced |
 | [#44](https://github.com/ios-linux/xtool/issues/44) | macOS `.app` used the iOS layout and kept iOS `Info.plist` keys | **Fixed in xtool `d3a10c399`** — verified: valid `Contents/MacOS` bundle, macOS plist keys, iOS keys stripped |
-| [#70](https://github.com/ios-linux/xtool/issues/70) | `xtool sign --verify` cannot verify ad-hoc signatures (`.app`/`.dmg`/Mach-O) or DMGs at all | Open — signing works, verification of those cases does not |
+| [#70](https://github.com/ios-linux/xtool/issues/70) | `xtool sign --verify` could not verify ad-hoc signatures or DMGs | **Fixed in xtool `9944ec859ee5` (PR #71)** — verified: all five cases exit 0 |
 
 No issue was filed against the application: its macOS-only guards (`uname -s == Darwin`,
 absolute `/usr/bin/*` tool paths, exact rustc tuple pinning in
@@ -374,7 +378,7 @@ in its behaviour is a platform defect. No fix was implemented for anything.
 | Execute the macOS binary | **No** (`Exec format error`) | macOS |
 | `.app` assembly | **No** | tauri bundler + `codesign` |
 | `.dmg` (from a macOS `.app`) | **Yes** — `xtool dmg`, verified koly/CRC-32/blkx | — |
-| Code signing (Mach-O / `.app` / `.dmg`) | **Yes** — ad-hoc, PEM identity, hardened runtime, TSA; certificate-backed `--verify` passes | Developer ID *certificates* still come from Apple |
+| Code signing (Mach-O / `.app` / `.dmg`) | **Yes** — ad-hoc, PEM identity, hardened runtime, TSA; `--verify` passes for all of them | Developer ID *certificates* still come from Apple |
 | `.pkg` build + Developer ID Installer signature | **No** | `pkgbuild`/`productbuild`/`productsign` |
 | Notarization + stapling | **No** | `notarytool`/`stapler` + Apple credentials |
 | Ruby/Fastlane store runtime (`darwin64-*-cc`) | **No** | `xcrun` + macOS SDK; app hard-fails off Darwin |
@@ -433,8 +437,8 @@ Key run links: [1](https://github.com/ios-linux/ios-linux-qualification/actions/
 ## 10. What would move this to PASS
 
 1. **Package/sign for this application:** signing and DMG packaging now exist on the platform
-   (Mach-O/`.app`/`.dmg` signing incl. hardened runtime + TSA; verified UDIF `.dmg`; ad-hoc/DMG
-   `--verify` tracked in #70). What remains is specific to this product: its Tauri `.app` cannot
+   (Mach-O/`.app`/`.dmg` signing incl. hardened runtime + TSA; verified UDIF `.dmg`; ad-hoc and DMG
+   `--verify` now pass (#70 fixed in PR #71)). What remains is specific to this product: its Tauri `.app` cannot
    be assembled on Ubuntu (no Linux-hosted macOS bundler), and a signed `.pkg` still needs
    `pkgbuild`/`productsign`/`notarytool`/`stapler` plus Developer ID assets.
 2. **Link without a caveat** (`#32`): the runner now selects darwin-tools LLD 21, but the

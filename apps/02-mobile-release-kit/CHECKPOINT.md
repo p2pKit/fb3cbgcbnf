@@ -1,6 +1,6 @@
 # CHECKPOINT — Agent 02: Mobile Release Kit (macOS on Ubuntu)
 
-Last updated: 2026-12-07 (round 15) · branch `agent-02-mobile-release-kit` ·
+Last updated: 2026-12-07 (round 16) · branch `agent-02-mobile-release-kit` ·
 overall verdict **PARTIAL**.
 
 ## 1. Pin and harness
@@ -9,7 +9,7 @@ overall verdict **PARTIAL**.
 | --- | --- |
 | Application | `Apdelrahman1911/mobile-release-kit@d0e72a06e565d689967f8839e026d40764ea881b` (MIT, public) |
 | Runner | `campaign-14app-runner.yml` @ `ios-linux/ios-linux-qualification` `main` (`1b55527` at round 15) |
-| xtool | `f2b975aa7388` (PR #67) — earlier rounds used `4af76c88`, `8687ca425`, `eeb1eba1`, `d3a10c399`, `01c30fb46` |
+| xtool | `9944ec859ee5` (PR #71) — earlier rounds used `4af76c88`, `8687ca425`, `eeb1eba1`, `d3a10c399`, `01c30fb46`, `f2b975aa7388` |
 | Store | encrypted Xcode 27.2 (27B52), `extract_macos_sdk=true`; `MacOSX.sdk` `macosx27.2` |
 | Script | `apps/02-mobile-release-kit/run-qualification.sh` |
 | Helpers | `verify-dmg.py` (UDIF/koly/CRC-32/blkx), `verify-codesign.py` (SuperBlob/CodeDirectory) |
@@ -27,8 +27,9 @@ overall verdict **PARTIAL**.
 | Rust macOS test binary | ✅ builds, cannot run on Linux | §3.3 |
 | `xtool dev build --triple arm64-apple-macosx26.0` | ✅ `.app` with `Contents/MacOS` | §3.3b (#44) |
 | `xtool sign` Mach-O / `.app` / `.dmg` | ✅ ad-hoc, PEM identity, hardened runtime, TSA | §3.6 |
-| `xtool sign --verify` (certificate-backed `.app`) | ✅ `no problems detected!` | §3.6 (PR #67) |
-| `xtool sign --verify` (ad-hoc, and any `.dmg`) | ❌ CMS-only verify path | #70 |
+| `xtool sign --verify` — certificate-backed `.app` | ✅ `no problems detected!` | §3.6 (PR #67) |
+| `xtool sign --verify` — ad-hoc `.app` / Mach-O / iOS `.app` | ✅ exit 0 (structural) | §3.6 (PR #71) |
+| `xtool sign --verify` — `.dmg` | ✅ exit 0 (UDIF-aware) | §3.6 (PR #71) |
 | `xtool dmg` zero-root UDIF | ✅ koly + CRC-32 + blkx + `/Applications` symlink | §3.7 |
 | `.pkg` / notarization / stapling | ❌ macOS-only tools | §3.4 |
 | Application's Tauri `.app` | ❌ needs a macOS bundler | §3.4 |
@@ -42,7 +43,7 @@ overall verdict **PARTIAL**.
 | --- | --- |
 | Build — compile | **PASS** |
 | Build — link | **PASS** (Debug + Release, with darwin-tools LLD 21) |
-| Build — package/sign (platform) | **PARTIAL** — `.app`, signing and `.dmg` work; ad-hoc/DMG verify open (#70) |
+| Build — package/sign (platform) | **PASS** — `.app`, signing (adhoc/PEM/hardened/TSA) and `.dmg` work and verify |
 | Build — package/sign (this app) | **FAIL** — Tauri `.app`, `.pkg`, notarization need macOS |
 | Runtime | **N/A** (macOS-only assignment; binary not executable on Linux) |
 | Automated tests | **PARTIAL** |
@@ -50,10 +51,12 @@ overall verdict **PARTIAL**.
 
 ## 4. Open items
 
-1. **#70** — `xtool sign --verify` for ad-hoc signatures and for `.dmg` (rcodesign CMS-only).
-2. **#32** residual — clang `-fuse-ld=lld` resolves its own LLD 20; consumers still need
-   `--ld-path`/`-B` (wrapper itself is fixed and verified).
-3. This application's `.pkg`/notarization remain macOS-only; no Linux-hosted Tauri macOS bundler.
+1. **#32** residual — clang `-fuse-ld=lld` resolves its own LLD 20; consumers still need
+   `--ld-path`/`-B` (the wrapper itself is fixed and verified).
+2. This application's Tauri `.app`/`.pkg`/notarization remain macOS-only; no Linux-hosted
+   Tauri macOS bundler.
+3. Observation only: `--p12` rejects an OpenSSL 3 default-encoded PKCS#12 ("incorrect password");
+   the PEM `--signing-cert/--signing-key` path is verified working.
 
 ## 5. Closed items (verified fixed)
 
@@ -63,6 +66,7 @@ overall verdict **PARTIAL**.
 | #33 `/usr/bin/derq` | xtool `8687ca425` | round 8 |
 | #39 `Debug-iphoneos` product path | xtool `eeb1eba1` | round 10 |
 | #44 iOS-shaped macOS bundle | xtool `d3a10c399` | round 11 |
+| #70 ad-hoc / DMG `--verify` | xtool `9944ec859ee5` (PR #71) | round 16 |
 
 ## 6. Reproduction
 
