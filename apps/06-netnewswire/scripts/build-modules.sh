@@ -46,14 +46,20 @@ echo "== building NetNewsWire module graph ($configuration / $triple) =="
 		# xtool's packer can fail copying a dynamic product it lists twice.
 		# The SwiftPM build products are still complete and are what this
 		# harness stages; accept that failure only when they exist.
-		product_dir=$(find -L "$probe/out/Products" "$probe/.build" -type f -name 'libRSCore.dylib' 2>/dev/null | head -n1)
-		if [[ -z "$product_dir" ]]; then
-			echo "xtool dev build failed before producing module products" >&2
+		product_dir="$probe/.build/out/Products/Debug-iphonesimulator"
+		if [[ "$configuration" == release ]]; then
+			product_dir="$probe/.build/out/Products/Release-iphonesimulator"
+		fi
+		if [[ "$triple" == arm64-apple-ios ]]; then
+			product_dir="${product_dir/iphonesimulator/iphoneos}"
+		fi
+		if [[ ! -f "$product_dir/libRSCore.dylib" ]]; then
+			echo "xtool dev build failed before producing module products (status $status)" >&2
 			ls -la "$probe" >&2 || true
-			find -L "$probe" -maxdepth 4 -name 'lib*.dylib' 2>/dev/null | head -n 20 >&2 || true
+			find -L "$probe" -maxdepth 6 -name 'lib*.dylib' 2>/dev/null | head -n 20 >&2 || true
 			exit "$status"
 		fi
-		echo "note: xtool packer failed after a successful SwiftPM build; staging products directly" >&2
+		echo "note: xtool packer failed after a successful SwiftPM build; staging products from $product_dir" >&2
 	fi
 )
 
