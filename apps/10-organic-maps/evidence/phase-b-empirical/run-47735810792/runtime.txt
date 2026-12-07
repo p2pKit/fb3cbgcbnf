@@ -1,0 +1,2 @@
+candidate_app=/home/runner/work/_temp/campaign-private/work/dd-debug/Build/Products/Debug-iphonesimulator/Organic Maps (Debug).app
+device=ci

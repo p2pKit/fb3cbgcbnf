@@ -1,0 +1,14 @@
+/home/runner/work/_temp/campaign-evidence/xcodebuild-debug.log:3142:CompileMetalFile /home/runner/work/_temp/campaign-private/work/organicmaps/libs/shaders/Metal/transit.metal (in target 'shaders_metal' from project 'shaders')
+/home/runner/work/_temp/campaign-evidence/xcodebuild-debug.log:3145:error: unable to spawn process 'metal' (No such file or directory) (in target 'shaders_metal' from project 'shaders')
+/home/runner/work/_temp/campaign-evidence/xcodebuild-debug.log:3148:CompileMetalFile /home/runner/work/_temp/campaign-private/work/organicmaps/libs/shaders/Metal/traffic.metal (in target 'shaders_metal' from project 'shaders')
+/home/runner/work/_temp/campaign-evidence/xcodebuild-debug.log:3151:error: unable to spawn process 'metal' (No such file or directory) (in target 'shaders_metal' from project 'shaders')
+/home/runner/work/_temp/campaign-evidence/xcodebuild-debug.log:3160:** BUILD FAILED **
+/home/runner/work/_temp/campaign-evidence/xcodebuild-debug.log:3164:	CompileMetalFile /home/runner/work/_temp/campaign-private/work/organicmaps/libs/shaders/Metal/transit.metal (in target 'shaders_metal' from project 'shaders')
+/home/runner/work/_temp/campaign-evidence/xcodebuild-debug.log:3165:	CompileMetalFile /home/runner/work/_temp/campaign-private/work/organicmaps/libs/shaders/Metal/traffic.metal (in target 'shaders_metal' from project 'shaders')
+/home/runner/work/_temp/campaign-evidence/xcodebuild-release.log:2420:CompileMetalFile /home/runner/work/_temp/campaign-private/work/organicmaps/libs/shaders/Metal/transit.metal (in target 'shaders_metal' from project 'shaders')
+/home/runner/work/_temp/campaign-evidence/xcodebuild-release.log:2423:error: unable to spawn process 'metal' (No such file or directory) (in target 'shaders_metal' from project 'shaders')
+/home/runner/work/_temp/campaign-evidence/xcodebuild-release.log:2426:CompileMetalFile /home/runner/work/_temp/campaign-private/work/organicmaps/libs/shaders/Metal/traffic.metal (in target 'shaders_metal' from project 'shaders')
+/home/runner/work/_temp/campaign-evidence/xcodebuild-release.log:2429:error: unable to spawn process 'metal' (No such file or directory) (in target 'shaders_metal' from project 'shaders')
+/home/runner/work/_temp/campaign-evidence/xcodebuild-release.log:2449:** BUILD FAILED **
+/home/runner/work/_temp/campaign-evidence/xcodebuild-release.log:2453:	CompileMetalFile /home/runner/work/_temp/campaign-private/work/organicmaps/libs/shaders/Metal/transit.metal (in target 'shaders_metal' from project 'shaders')
+/home/runner/work/_temp/campaign-evidence/xcodebuild-release.log:2454:	CompileMetalFile /home/runner/work/_temp/campaign-private/work/organicmaps/libs/shaders/Metal/traffic.metal (in target 'shaders_metal' from project 'shaders')

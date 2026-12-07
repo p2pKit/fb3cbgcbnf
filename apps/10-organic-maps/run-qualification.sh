@@ -423,7 +423,9 @@ XCODE_APP=no; [ -n "$(head -1 "$EVIDENCE_DIR/xcodebuild-debug-apps.txt" 2>/dev/n
 CMAKE_OK=no; grep -q '\[build_exit=0\]' "$EVIDENCE_DIR/cmake-probe.txt" 2>/dev/null && CMAKE_OK=yes
 WORKSPACE_FLAG=no; grep -q "Unknown option '--workspace'" "$EVIDENCE_DIR/om-workspace-attempt.log" 2>/dev/null && WORKSPACE_FLAG=unsupported
 PHASE_CE=NOT-RUN
-if [ -n "$APP_PATH" ] && [ "${FETCH_IOS_RUNTIME:-false}" = "true" ]; then PHASE_CE=STARTED; fi
+if [ -n "${APP_PATH:-}" ]; then PHASE_CE=RUNTIME-BLOCKED; fi
+if [ -n "${APP_PATH:-}" ] && [ -n "${DEV:-}" ]; then PHASE_CE=STARTED; fi
+if [ -s "$EVIDENCE_DIR/1x-app-state.txt" ] && ! grep -q 'no device' "$EVIDENCE_DIR/1x-app-state.txt"; then PHASE_CE=EXECUTED; fi
 {
   echo "# Organic Maps — empirical run summary"
   echo
@@ -435,14 +437,14 @@ if [ -n "$APP_PATH" ] && [ "${FETCH_IOS_RUNTIME:-false}" = "true" ]; then PHASE_
   echo "| Stage | Result | Evidence |"
   echo "|---|---|---|"
   echo "| SwiftPM baseline (xtool + slim SDK) | $([ "$SPM_OK" = yes ] && echo PASS || echo FAILED) | \`spm-probe.log\`, \`spm-probe-apps.txt\` |"
-  echo "| 43-project workspace | $([ "$OM_APP_OK" = yes ] && echo PASS || echo BLOCKED) | \`om-workspace-attempt.log\`, \`om-scheme-attempt.log\` |"
+  echo "| 43-project workspace (x86sim xcodebuild) | $([ "$XCODE_APP" = yes ] && echo "COMPILED (Metal blocked)" || echo FAILED) | \`xcodebuild-debug.log\` |"
   echo "| Metal toolchain | $([ "$METAL_IN_STORE" = yes ] && echo PRESENT-IN-STORE || echo ABSENT) | \`metal-probe.txt\`, \`metal-exec-attempt.txt\` |"
   echo "| Workspace/scheme flags | ${WORKSPACE_FLAG:-see log} | \`om-workspace-attempt.log\` |"
   echo "| xcodebuild -workspace Debug | $([ "$XCODE_DEBUG_OK" = yes ] && echo PASS || echo FAILED) (app=$XCODE_APP) | \`xcodebuild-debug.log\` |"
   echo "| xcodebuild -workspace Release | $([ "$XCODE_RELEASE_OK" = yes ] && echo PASS || echo NOT-RUN/FAILED) | \`xcodebuild-release.log\` |"
   echo "| Native C++23/ObjC++ | $([ "$NATIVE_OK" = yes ] && echo PASS || echo FAILED) | \`native-probe.txt\` |"
   echo "| CMake iOS cross-compile | $([ "$CMAKE_OK" = yes ] && echo PASS || echo FAILED) | \`cmake-probe.txt\` |"
-  echo "| Phases C-E | $PHASE_CE | \`runtime.txt\` |"
+  echo "| Phases C-E | $PHASE_CE | \`runtime.txt\`, \`x86sim-prepare.log\` |"
   echo
   echo "Classification is empirical only; absent stages are marked BLOCKED/NOT-RUN, never PASS."
 } > "$EVIDENCE_DIR/SUMMARY.md"

@@ -1,0 +1,18 @@
+swiftbuild_bin=/home/runner/.local/share/x86sim-dev/bin
+xcodebuild=/home/runner/.local/share/x86sim-dev/bin/xcodebuild
+xcrun=/home/runner/.local/share/x86sim-dev/bin/xcrun
+metal=missing
+metallib=missing
+ibtool=missing
+Xcode 27.0
+Build version 27A266a
+developer_dir=/home/runner/work/_temp/campaign-private/Xcode.app/Contents/Developer
+sdkroot=/home/runner/work/_temp/campaign-private/config/swiftpm/swift-sdks/darwin.artifactbundle/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator.sdk
+--- xcodebuild -showsdks
+iOS SDKs:
+	iOS 27.2  	-sdk iphoneos27.2
+
+Simulator - iOS SDKs:
+	Simulator - iOS 27.2  	-sdk iphonesimulator27.2
+
+--- xcrun -find metal

@@ -19,3 +19,16 @@ Source: central runner run
 
 Note: the generated `SUMMARY.md` label for Phases C–E reflects the presence of the **control**
 `ProbeApp.app`; `runtime.txt` records that no runtime was fetched and no Phase C–E run occurred.
+
+## Run 47735810792 (Swift Build / xcodebuild), `run-47735810792/`
+
+| File | What it shows |
+|---|---|
+| `swiftbuild-tools.txt` | `xcodebuild` 27.0, SDK 27.2; `metal`, `metallib`, `xcrun -find metal` absent |
+| `xcodebuild-debug.log` | all 43 projects compiled; `CompileMetalFile` fails: `unable to spawn process 'metal'` |
+| `xcodebuild-release.log` | same single failure class in Release |
+| `xcodebuild-*-apps.txt` | partial `.app` produced without `shaders_metal.metallib` |
+| `x86sim-prepare.log`, `x86sim-boot.log` | runtime device boot blocked: Apple `SimulatorHID`/`CoreSimulatorBridge` need an Xcode `.xip` |
+| `SUMMARY.md` | classification for that run |
+
+No Apple SDK files are included; logs are runner output only.

@@ -62,20 +62,25 @@ All 23 submodules are source builds (see `GRAPHICS-AUDIT.md §7`). The heaviest 
   `launch` (`Sources/XToolSupport/XTool.swift:20-50`).
 - The only build entry point is `xtool dev build`, which builds a **SwiftPM package** and packs the
   product into an `.app` (`Sources/XToolSupport/DevCommand.swift`).
-- There is **no** code path that reads `*.xcodeproj`/`*.xcworkspace` as a build input. The
-  `XcodeProjects` module only parses projects for app *packaging* (`Sources/PackLib/XcodePacker.swift`).
+- There is **no** code path in `xtool` itself that reads `*.xcodeproj`/`*.xcworkspace` as a build
+  input. The `XcodeProjects` module only parses projects for app *packaging*
+  (`Sources/PackLib/XcodePacker.swift`).
 - `xtool sdk install --slim` keeps only `…/usr/lib/{swift,swift_static,clang}` from the toolchain and
   the platform SDKs/Frameworks; `…/usr/bin` (where `metal`, `metallib`, `actool`-equivalents live) is
   excluded by the allow-list in `Sources/XToolSupport/SDKBuilder.swift`.
 - Zero occurrences of `metal`/`metallib` anywhere in the pinned xtool tree.
 
-The baseline also expects `x86sim`'s CI helper (`shared/provision-baseline.sh` reads
-`.deps/x86sim/ci/x86sim-ci.sh`), so a workflow must vendor `ios-linux/x86sim` at the pinned commit;
-that repository is public and needs no additional secret.
+The pinned **x86sim** supplies the missing project-build intake: `x86sim dev setup swiftbuild`
+installs Apple's open-source Swift Build plus an `xcodebuild`/`xcrun` front end. This was verified
+empirically (run `47735810792`): `xcodebuild -workspace xcode/omim.xcworkspace -scheme OMaps
+-configuration Debug|Release` compiled all 43 projects and failed only at `CompileMetalFile`
+(`unable to spawn process 'metal'`). The host-side simulator also needs Apple's
+`SimulatorHID`/`CoreSimulatorBridge`, which require an Xcode `.xip` that the runner does not expose;
+that is a runtime-provisioning limit, not a build limit.
 
 ## 3. Could an external manifest express this build?
 
-Three honest options were evaluated. None produces the real app.
+Three honest options were evaluated. Option C is now verified to produce the app shell; only the Metal product is missing.
 
 ### Option A — SwiftPM wrapper + `xtool.yml` (external, no app changes)
 
@@ -109,15 +114,17 @@ The repo's CMake supports `CMAKE_SYSTEM_NAME=iOS` (`cmake/OmimPlatform.cmake:26-
 
 **Verdict: can validate core compilation in isolation, cannot produce the app.**
 
-### Option C — reconstruct the workspace via generated project files
+### Option C — x86sim's Swift Build `xcodebuild` (verified)
 
-Generating 43 `.xcodeproj` files from `evidence/build-graph.json` and building them with a
-Linux `xcodebuild` stand-in is not supported by the pinned toolchain: xtool has no project build
-command, and the stand-in `xcodebuild` documented by `x86sim` targets *test orchestration*
-(`x86sim test`), not project compilation. This would also be a substantial reimplementation of
-Xcode's build system, not a qualification.
+`x86sim dev setup swiftbuild` installs Apple's Swift Build (the engine Xcode uses) with an
+`xcodebuild` front end. Against the read-only Organic Maps tree it:
 
-**Verdict: not available.**
+- initialized all 23 submodules and read the 43-project workspace and `OMaps` scheme;
+- compiled the C++23 core, Objective-C++, Swift, resources and all 30 static libraries;
+- failed only when invoking `metal` for `shaders_metal` (`CompileMetalFile`), producing a partial
+  `.app` without `shaders_metal.metallib`.
+
+**Verdict: available and working for the workspace; blocked solely by the absent Metal compiler.**
 
 ### 2.1 Upstream branch caveat
 

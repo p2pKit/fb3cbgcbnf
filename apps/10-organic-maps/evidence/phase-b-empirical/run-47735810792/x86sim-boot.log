@@ -1,0 +1,7 @@
+### x86sim boot pool device
+$ bash /home/runner/work/ios-linux-qualification/ios-linux-qualification/.deps/x86sim/ci/x86sim-ci.sh boot 1
+::group::pool ci: 1 device(s) from ci-base
+pool: making ci-template from saved ci-base
+x86sim pool: saved restore ci-base: no saved state ci-base (x86sim saved list)
+
+[exit=1]

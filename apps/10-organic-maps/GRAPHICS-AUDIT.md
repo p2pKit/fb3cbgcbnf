@@ -99,6 +99,12 @@ does not exist. The same run proves the native path works: C++23/ObjC++ compile 
 arm64 simulator Mach-O, and a CMake iOS build produces `libprobe.a`. Evidence:
 `evidence/phase-b-empirical/metal-probe.txt`, `native-probe.txt`, `cmake-probe.txt`.
 
+**Build-path confirmation (run `47735810792`).** `x86sim dev setup swiftbuild` + `xcodebuild
+-workspace xcode/omim.xcworkspace -scheme OMaps` compiled every target and stopped only at
+`CompileMetalFile`, with `error: unable to spawn process 'metal' (No such file or directory)`.
+This is the exact tool the Metal-library target needs; there is no Linux fallback in the pinned
+baseline. Logs: `evidence/phase-b-empirical/run-47735810792/xcodebuild-debug.log`.
+
 ## 5. Runtime translation path (informational, untested)
 
 The pinned `x86sim 0b82626e6` / `metal2vulkan e6a538c6b` executes Metal over Vulkan. Its own

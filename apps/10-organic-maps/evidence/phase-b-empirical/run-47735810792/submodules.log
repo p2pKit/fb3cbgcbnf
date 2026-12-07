@@ -1,0 +1,116 @@
+### submodule init
+$ git submodule update --init --recursive --depth 1 --jobs 4
+Submodule '3party/BLAKE3' (https://github.com/BLAKE3-team/BLAKE3) registered for path '3party/BLAKE3'
+Submodule '3party/CMake-MetalShaderSupport' (https://github.com/dpogue/CMake-MetalShaderSupport.git) registered for path '3party/CMake-MetalShaderSupport'
+Submodule '3party/Vulkan-Headers' (https://github.com/KhronosGroup/Vulkan-Headers.git) registered for path '3party/Vulkan-Headers'
+Submodule '3party/boost_headers' (https://github.com/organicmaps/boost_headers.git) registered for path '3party/boost_headers'
+Submodule '3party/expat' (https://github.com/libexpat/libexpat.git) registered for path '3party/expat'
+Submodule '3party/fast_float' (https://github.com/fastfloat/fast_float.git) registered for path '3party/fast_float'
+Submodule '3party/fast_obj' (https://github.com/thisistherk/fast_obj) registered for path '3party/fast_obj'
+Submodule '3party/freetype/freetype' (https://github.com/organicmaps/freetype.git) registered for path '3party/freetype/freetype'
+Submodule '3party/gflags' (https://github.com/gflags/gflags) registered for path '3party/gflags'
+Submodule '3party/glaze' (https://github.com/stephenberry/glaze) registered for path '3party/glaze'
+Submodule '3party/glfw' (https://github.com/glfw/glfw.git) registered for path '3party/glfw'
+Submodule '3party/glm' (https://github.com/g-truc/glm.git) registered for path '3party/glm'
+Submodule '3party/googletest' (https://github.com/google/googletest.git) registered for path '3party/googletest'
+Submodule '3party/harfbuzz/harfbuzz' (https://github.com/harfbuzz/harfbuzz.git) registered for path '3party/harfbuzz/harfbuzz'
+Submodule '3party/icu/icu' (https://github.com/unicode-org/icu.git) registered for path '3party/icu/icu'
+Submodule '3party/imgui/imgui' (https://github.com/ocornut/imgui) registered for path '3party/imgui/imgui'
+Submodule '3party/minizip-ng' (https://github.com/zlib-ng/minizip-ng.git) registered for path '3party/minizip-ng'
+Submodule '3party/pugixml/pugixml' (https://github.com/zeux/pugixml.git) registered for path '3party/pugixml/pugixml'
+Submodule '3party/utfcpp' (https://github.com/nemtrif/utfcpp.git) registered for path '3party/utfcpp'
+Submodule '3party/zlib-ng' (https://github.com/zlib-ng/zlib-ng.git) registered for path '3party/zlib-ng'
+Submodule 'tools/kothic' (https://github.com/organicmaps/kothic.git) registered for path 'tools/kothic'
+Submodule 'tools/osmctools' (https://github.com/organicmaps/osmctools.git) registered for path 'tools/osmctools'
+Submodule 'tools/python/twine' (https://github.com/organicmaps/twine.git) registered for path 'tools/python/twine'
+Cloning into '/home/runner/work/_temp/campaign-private/work/organicmaps/3party/BLAKE3'...
+Cloning into '/home/runner/work/_temp/campaign-private/work/organicmaps/3party/CMake-MetalShaderSupport'...
+Cloning into '/home/runner/work/_temp/campaign-private/work/organicmaps/3party/expat'...
+Cloning into '/home/runner/work/_temp/campaign-private/work/organicmaps/3party/Vulkan-Headers'...
+Cloning into '/home/runner/work/_temp/campaign-private/work/organicmaps/3party/fast_float'...
+Cloning into '/home/runner/work/_temp/campaign-private/work/organicmaps/3party/fast_obj'...
+Cloning into '/home/runner/work/_temp/campaign-private/work/organicmaps/3party/boost_headers'...
+Cloning into '/home/runner/work/_temp/campaign-private/work/organicmaps/3party/gflags'...
+Cloning into '/home/runner/work/_temp/campaign-private/work/organicmaps/3party/glfw'...
+Cloning into '/home/runner/work/_temp/campaign-private/work/organicmaps/3party/glm'...
+Cloning into '/home/runner/work/_temp/campaign-private/work/organicmaps/3party/freetype/freetype'...
+Cloning into '/home/runner/work/_temp/campaign-private/work/organicmaps/3party/glaze'...
+Cloning into '/home/runner/work/_temp/campaign-private/work/organicmaps/3party/googletest'...
+Cloning into '/home/runner/work/_temp/campaign-private/work/organicmaps/3party/icu/icu'...
+Cloning into '/home/runner/work/_temp/campaign-private/work/organicmaps/3party/imgui/imgui'...
+Cloning into '/home/runner/work/_temp/campaign-private/work/organicmaps/3party/minizip-ng'...
+Cloning into '/home/runner/work/_temp/campaign-private/work/organicmaps/3party/utfcpp'...
+Cloning into '/home/runner/work/_temp/campaign-private/work/organicmaps/3party/pugixml/pugixml'...
+Cloning into '/home/runner/work/_temp/campaign-private/work/organicmaps/tools/kothic'...
+Cloning into '/home/runner/work/_temp/campaign-private/work/organicmaps/3party/zlib-ng'...
+Cloning into '/home/runner/work/_temp/campaign-private/work/organicmaps/tools/osmctools'...
+Cloning into '/home/runner/work/_temp/campaign-private/work/organicmaps/tools/python/twine'...
+Cloning into '/home/runner/work/_temp/campaign-private/work/organicmaps/3party/harfbuzz/harfbuzz'...
+From https://github.com/BLAKE3-team/BLAKE3
+ * branch            8aa5145039b972ba30e98e788752d37d14568824 -> FETCH_HEAD
+Submodule path '3party/BLAKE3': checked out '8aa5145039b972ba30e98e788752d37d14568824'
+Submodule path '3party/CMake-MetalShaderSupport': checked out '85010b874b5b33286dc74e53ce9e8c9eaa8b59b9'
+From https://github.com/KhronosGroup/Vulkan-Headers
+ * branch            6433e5c70bb9ec995f72d767934acaff8ef11ae3 -> FETCH_HEAD
+Submodule path '3party/Vulkan-Headers': checked out '6433e5c70bb9ec995f72d767934acaff8ef11ae3'
+Submodule path '3party/boost_headers': checked out '62e2e655e5dbf4531c3a891e6e0becc46944805a'
+From https://github.com/libexpat/libexpat
+ * branch            b8fedbbfd826c220dca5cd758816cc8be1b68897 -> FETCH_HEAD
+Submodule path '3party/expat': checked out 'b8fedbbfd826c220dca5cd758816cc8be1b68897'
+From https://github.com/fastfloat/fast_float
+ * branch            34164f547b7df3f5d794ff67e9f885c36819ebfc -> FETCH_HEAD
+Submodule path '3party/fast_float': checked out '34164f547b7df3f5d794ff67e9f885c36819ebfc'
+Submodule path '3party/fast_obj': checked out 'd620667f10a548dee94dbc8c144bb22f79162176'
+Submodule path '3party/freetype/freetype': checked out '85c8efe0afa5ad0df35114e317a065f544943c52'
+Submodule 'dlg' (https://github.com/nyorain/dlg.git) registered for path '3party/freetype/freetype/subprojects/dlg'
+Cloning into '/home/runner/work/_temp/campaign-private/work/organicmaps/3party/freetype/freetype/subprojects/dlg'...
+From https://github.com/nyorain/dlg
+ * branch            395ccad2c1e0daae535c4d20bb0a3f2424648e17 -> FETCH_HEAD
+Submodule path '3party/freetype/freetype/subprojects/dlg': checked out '395ccad2c1e0daae535c4d20bb0a3f2424648e17'
+From https://github.com/gflags/gflags
+ * branch            33bb3461e10864b5406353d3a1fb7ff34c2314b8 -> FETCH_HEAD
+Submodule path '3party/gflags': checked out '33bb3461e10864b5406353d3a1fb7ff34c2314b8'
+From https://github.com/stephenberry/glaze
+ * branch            98bd97183db1806b834245d4292eaef713fc184f -> FETCH_HEAD
+Submodule path '3party/glaze': checked out '98bd97183db1806b834245d4292eaef713fc184f'
+From https://github.com/glfw/glfw
+ * branch            7c9ea952338b792cb2f70d7c663e498725073797 -> FETCH_HEAD
+Submodule path '3party/glfw': checked out '7c9ea952338b792cb2f70d7c663e498725073797'
+From https://github.com/g-truc/glm
+ * branch            e7970a8b26732f1b0df9690f7180546f8c30e48e -> FETCH_HEAD
+Submodule path '3party/glm': checked out 'e7970a8b26732f1b0df9690f7180546f8c30e48e'
+From https://github.com/google/googletest
+ * branch            52eb8108c5bdec04579160ae17225d66034bd723 -> FETCH_HEAD
+Submodule path '3party/googletest': checked out '52eb8108c5bdec04579160ae17225d66034bd723'
+From https://github.com/harfbuzz/harfbuzz
+ * branch            56feae4035bdd48f62ba2b8d8c16232d4d89b3a4 -> FETCH_HEAD
+Submodule path '3party/harfbuzz/harfbuzz': checked out '56feae4035bdd48f62ba2b8d8c16232d4d89b3a4'
+From https://github.com/unicode-org/icu
+ * branch              21d1eb0f306e1141c10931e914dfc038c06121da -> FETCH_HEAD
+Submodule path '3party/icu/icu': checked out '21d1eb0f306e1141c10931e914dfc038c06121da'
+From https://github.com/ocornut/imgui
+ * branch            8936b58fe26e8c3da834b8f60b06511d537b4c63 -> FETCH_HEAD
+Submodule path '3party/imgui/imgui': checked out '8936b58fe26e8c3da834b8f60b06511d537b4c63'
+From https://github.com/zlib-ng/minizip-ng
+ * branch            7b2387161c542fa9f427352dcdef76097d0d692b -> FETCH_HEAD
+Submodule path '3party/minizip-ng': checked out '7b2387161c542fa9f427352dcdef76097d0d692b'
+From https://github.com/zeux/pugixml
+ * branch            c8033ce9d039e7f9d134877c363397b3cfe20816 -> FETCH_HEAD
+Submodule path '3party/pugixml/pugixml': checked out 'c8033ce9d039e7f9d134877c363397b3cfe20816'
+From https://github.com/nemtrif/utfcpp
+ * branch            819011bb01628fe1aa2f1da9f2c842a48fd5680b -> FETCH_HEAD
+Submodule path '3party/utfcpp': checked out '819011bb01628fe1aa2f1da9f2c842a48fd5680b'
+From https://github.com/zlib-ng/zlib-ng
+ * branch            12731092979c6d07f42da27da673a9f6c7b13586 -> FETCH_HEAD
+Submodule path '3party/zlib-ng': checked out '12731092979c6d07f42da27da673a9f6c7b13586'
+From https://github.com/organicmaps/kothic
+ * branch            1f60310c87c821647df684970ddfc0e37f444823 -> FETCH_HEAD
+Submodule path 'tools/kothic': checked out '1f60310c87c821647df684970ddfc0e37f444823'
+From https://github.com/organicmaps/osmctools
+ * branch            45bb767d7939aaca39901d494c080fc4e7916ba7 -> FETCH_HEAD
+Submodule path 'tools/osmctools': checked out '45bb767d7939aaca39901d494c080fc4e7916ba7'
+From https://github.com/organicmaps/twine
+ * branch            779807f7b5d0679937f2d74a516f50a82d74e403 -> FETCH_HEAD
+Submodule path 'tools/python/twine': checked out '779807f7b5d0679937f2d74a516f50a82d74e403'
+
+[exit=0]

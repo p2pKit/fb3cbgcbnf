@@ -14,7 +14,7 @@
 
 | Dimension | Verdict | Basis |
 |---|---|---|
-| **Build** | **BLOCKED — platform capability (empirically confirmed)** | On the pinned central runner: xtool 4af76c88 has no `--workspace`/`--scheme` flags and no Metal compiler; the 43-project app cannot be built. A SwiftPM app and native C++23/ObjC++/CMake probes do build. |
+| **Build** | **BLOCKED at the Metal step (empirically confirmed)** | `xcodebuild -workspace` compiled all 43 projects (C++23, ObjC++, Swift, resources) and failed only with `unable to spawn process 'metal'`; the partial `.app` lacks `shaders_metal.metallib`. |
 | **Runtime** | **NOT TESTED** | No Organic Maps `.app`/`.ipa` was produced; no install, launch or lifecycle was executed. |
 | **Feature** | **NOT EXERCISED** | Feature inventory and a-priori testability recorded; gestures/search/routing/offline maps/simulated location remain unverified. |
 | **Overall** | **NOT QUALIFIED — build blocked** | A build is a precondition for every runtime and feature claim; without it no compatibility statement can be made. |
@@ -108,49 +108,46 @@ Run under qualification: **<https://github.com/ios-linux/ios-linux-qualification
 
 ### 4.2 Empirical build verification
 
+Two central runs: `47734367775` (first regression of the build path) and `47735810792` (final, with
+runtime attempt). Both succeeded as workflows; the qualification result is inside the logs.
+
 | Check | Result | Evidence |
 |---|---|---|
-| Pinned xtool identity | `xtool ios-linux-4af76c880729`, `--version` exit 0 | `evidence/phase-b-empirical/xtool-help.txt` |
-| Control: SwiftPM app via xtool + slim SDK | **PASS** — `ProbeApp.app` produced in 47 s (`Build complete!`) | `evidence/phase-b-empirical/spm-probe.log` |
-| Organic Maps workspace intake | **FAIL** — `Error: Unknown option '--workspace'` (exit 64) | `evidence/phase-b-empirical/om-workspace-attempt.log` |
-| Organic Maps scheme intake | **FAIL** — `Error: Unknown option '--scheme'` (exit 64) | `evidence/phase-b-empirical/om-scheme-attempt.log` |
-| Pinned tree at runtime | `389c466c…`; 43 `project.pbxproj`; 1 088 app source entries; metal-library target present | `evidence/phase-b-empirical/om-workspace-facts.txt` |
-| Metal compiler in Xcode 27.2 store | **ABSENT** — no `metal`/`metallib` file anywhere in `$XCODE_APP_DIR` | `evidence/phase-b-empirical/metal-probe.txt` |
-| Metal compiler in slim SDK / PATH | **ABSENT** — no `metal`, `metallib`, `xcrun`; no `metal-toolchain` subcommand | same |
-| C++23 compile, arm64 iOS simulator | **PASS** (warning: libc++ says selected platform unsupported) | `evidence/phase-b-empirical/native-probe.txt` |
-| Objective-C++ ARC compile | **PASS** | same |
-| `ld64.lld` link to arm64 Mach-O dylib | **PASS** | same |
-| CMake `CMAKE_SYSTEM_NAME=iOS` build | **PASS** — `libprobe.a` from C++23 + ObjC++ | `evidence/phase-b-empirical/cmake-probe.txt` |
-| actool | present, reports 27.0 (bundle 25098) | `evidence/phase-b-empirical` (resource-tools) |
+| Pinned xtool identity | `xtool ios-linux-4af76c880729` | `evidence/phase-b-empirical/xtool-help.txt` |
+| Control: SwiftPM app via xtool + slim SDK | **PASS** — `ProbeApp.app` in 47 s | `evidence/phase-b-empirical/spm-probe.log` |
+| `x86sim dev setup swiftbuild` | **PASS** — Swift Build 6.4.0 + sweetpad, `xcodebuild` 27.0, SDK 27.2 | `run-47735810792/swiftbuild-tools.txt` |
+| `xcodebuild -workspace … -scheme OMaps -configuration Debug` | **All 43 projects compiled; BUILD FAILED only at `CompileMetalFile`** — `error: unable to spawn process 'metal' (No such file or directory)` | `run-47735810792/xcodebuild-debug.log` |
+| Same for Release | **Same single failure class** (`transit.metal`, `traffic.metal`) | `run-47735810792/xcodebuild-release.log` |
+| Partial `.app` produced | **Yes** — `Organic Maps (Debug).app` / `Organic Maps.app` (without `shaders_metal.metallib`) | `run-47735810792/xcodebuild-*-apps.txt` |
+| Metal in Xcode store / slim SDK / PATH | **ABSENT** — no `metal`, `metallib`, `xcrun`; `xcrun -find metal` empty | `metal-probe.txt`, `run-47735810792/swiftbuild-tools.txt` |
+| C++23 / ObjC++ / `ld64.lld` probe | **PASS** (arm64 Mach-O) | `native-probe.txt` |
+| CMake iOS build | **PASS** (`libprobe.a`) | `cmake-probe.txt` |
+| Runtime boot for Phases C–E | **BLOCKED by host provisioning** — `x86sim` reports Apple's `SimulatorHID`/`CoreSimulatorBridge` not set up (needs an Xcode `.xip`), so no base device and no install/launch | `run-47735810792/x86sim-prepare.log`, `x86sim-boot.log` |
 
-The control build is decisive: xtool, the slim SDK, Swift, and the linker work on this runner; the
-failure is specific to **Organic Maps' project format and Metal library**, not a general toolchain
-breakage.
+This is the decisive empirical result: **the `.xcworkspace` / multi-target native pipeline works**.
+Swift Build compiled the C++23 core, Objective-C++, Swift, resources and all 30 static libraries. The
+only failing step is the Metal-library target, because the `metal` executable is absent.
 
-### 4.3 Platform blockers (confirmed empirically)
+### 4.3 Platform blocker (confirmed empirically)
 
-1. **No Xcode-project/workspace intake in the pinned revision.**
-   - `xtool dev build` exposes only `--configuration/--sign/--ipa/--triple/--receipt/--framework-only`
-     and signing options; `--workspace` and `--scheme` are rejected at argument parsing (exit 64).
-   - The pinned CLI has no build command that reads `*.xcodeproj`/`*.xcworkspace`; 43 projects and
-     72 targets cannot be expressed by a SwiftPM package, and no `Package.swift` exists.
-2. **No Metal shader compiler in the pinned revision.**
-   - The app emits a `com.apple.product-type.metal-library` product and loads
-     `shaders_metal.metallib` at runtime (`libs/shaders/metal_program_pool.mm:224-226`).
-   - The decrypted Xcode store contains no `metal`/`metallib`; neither does the slim SDK, and the
-     pinned CLI has no `metal-toolchain` command.
-   - Upstream CI installs the component explicitly (`xcodebuild -downloadComponent MetalToolchain`),
-     which has no Linux equivalent in the pinned build.
+1. **No Metal shader compiler.** The app emits a `com.apple.product-type.metal-library` product and
+   loads `shaders_metal.metallib` at runtime (`libs/shaders/metal_program_pool.mm:224-226`). The
+   workspace build invokes:
+   ```
+   metal -c -target air64-apple-ios15.0-simulator … -o transit.air
+   error: unable to spawn process 'metal' (No such file or directory)
+   ```
+   No `metal`/`metallib` exists in the decrypted Xcode store, the slim SDK, the Swift Build bin dir or
+   PATH. Upstream CI installs Apple's component explicitly; the pinned Linux baseline has no
+   equivalent.
+2. **`xtool dev build` alone cannot consume the workspace.** `--workspace` and `--scheme` are rejected
+   as unknown options (exit 64). This is a narrower CLI gap; it does **not** block the build, because
+   `x86sim`'s `xcodebuild` shim does consume the workspace successfully.
 
-**Build verdict: BLOCKED (empirical).** A SwiftPM control app and native C++/ObjC++/CMake probes
-pass, but the actual 43-project Organic Maps app cannot be built because both required project and
-shader toolchains are absent from the pinned component.
-
-**Branch nuance.** The `pre/2.x` branch (`4f542c6d`, release `2.0.0-beta.2`) contains an unreleased
-Xcode/PIF pipeline and a Metal-via-Wine path that the pinned revision lacks. The remaining scope is tracked in the
-platform fork:
-- <https://github.com/ios-linux/xtool/issues/16> — workspace/multi-target native project builds
-- <https://github.com/ios-linux/xtool/issues/15> — reproducible Metal toolchain provisioning
+**Build verdict: BLOCKED at the Metal step only.** The project/workspace gap in
+<https://github.com/ios-linux/xtool/issues/16> is narrower than first reported: the build pipeline
+exists and works; the remaining build blocker is the Metal shader toolchain
+(<https://github.com/ios-linux/xtool/issues/15>).
 
 ### 4.4 Artifacts that were therefore not produced
 
@@ -160,30 +157,23 @@ toolchain probe, not the application, and was not runtime-qualified.)
 
 ## 5. Phases C–E — runtime, UITA, performance
 
-**Not run — no Organic Maps installable artifact.** x86sim was provisioned on the runner, but the
-iOS runtime was intentionally not fetched (`fetch_ios_runtime=false`) and only a SwiftPM control
-`.app` existed, so no application lifecycle, gesture, UITA journey or performance measurement was
-executed. The ready-to-run sequence (gated on a real Organic Maps `.app`) is:
-
-- `x86sim` boot in 1x (`fast`) and 2x (`high`) fidelity with iOS 27.2 `24B8117`;
-- `x86sim install` / `launch` / `terminate` / relaunch, `app-state`, `logs`, screenshots;
-- `x86sim location set 48.8584,2.2945` (documented parity with `simctl location`);
-- pan/pinch via `x86sim swipe`/`pinch`, plus the UITA journey
-  (`uitest/qualify_organic_maps.py`) covering launch, first map frame, pan, pinch, search ("Vienna"),
-  routing and final screenshot;
-- `uitest/measure_modes.py` for 1x/2x evidence, which reports `insufficient-evidence` instead of
-  fabricated FPS/launch numbers.
+**Not executed — host runtime provisioning blocked.** The build produced a partial `.app` (no
+Metal library), and the runner's x86sim lacks Apple's `SimulatorHID`/`CoreSimulatorBridge` because it
+only receives a slim SDK, not an Xcode `.xip` (`x86sim-prepare.log`). No device could be created, so
+install/launch/location/gestures/UITA/performance were not run. The script contains the full sequence
+and will execute it automatically once a device boots; it also fetches the iOS 27.2 runtime lazily.
 
 ## 6. Feature verdicts
 
 | Area | Verdict | Reason |
 |---|---|---|
-| Complex C++ compilation (1 158 `.cpp`, C++23) | **PASS (probe only)** | C++23 arm64-simulator compile + `ld64.lld` link succeeded; full 23-submodule core not built |
-| Objective-C++ compilation (127 `.mm`) | **PASS (probe only)** | ObjC++ ARC + Foundation link succeeded; app translation units not built |
-| CMake iOS cross-compilation | **PASS (probe only)** | `CMAKE_SYSTEM_NAME=iOS` configured and built `libprobe.a` (C++23 + ObjC++) |
-| Swift integration (412 files, frameworks, widget/Live Activity) | **PARTIAL** | xtool SwiftPM control app built; Organic Maps Swift/ObjC++ app and extensions not built |
-| Bridging header ↔ `SwiftBridge.h` | **NOT TESTED** | Requires the Xcode app build |
-| Graphics: Drape Metal | **BUILD-BLOCKED (confirmed)** | No `metal`/`metallib` in store/SDK/PATH; runtime translation unverified |
+| Complex C++ compilation (1 158 `.cpp`, C++23) | **PASS (build)** | All C++ targets across 43 projects compiled under Swift Build; only Metal failed |
+| Objective-C++ compilation (127 `.mm`) | **PASS (build)** | App target and ObjC++ libraries compiled with ARC |
+| CMake iOS cross-compilation | **PASS (probe)** | `CMAKE_SYSTEM_NAME=iOS` built `libprobe.a` |
+| Swift integration (412 files, widget/Live Activity) | **PASS (compile)** | App target and extension compiled; not executed |
+| Bridging header ↔ `SwiftBridge.h` | **PASS (compile)** | App target compiled with the bridging header; see build log |
+| App launch / runtime | **NOT TESTED** | Partial app (no metallib); no bootable device on runner |
+| Graphics: Drape Metal | **BUILD-BLOCKED (confirmed)** | `CompileMetalFile` fails with `unable to spawn process 'metal'`; no metallib, so runtime unverified |
 | Graphics: OpenGL ES fallback | **NOT TESTED** | Non-default path; needs app preference + GLES driver |
 | Offline maps / download | **NOT TESTED** | Needs app + network download |
 | Gestures (pan/zoom/rotate) | **NOT TESTED** | Pan/zoom automatable; rotate not exposed by UITA |
@@ -198,8 +188,10 @@ No `p2pKit/fb3cbgcbnf` issue was opened: the 6-criterion rubric (`BASELINE.md §
 there is no reproduced runtime failure and the root cause is a toolchain capability gap, not a
 platform bug. Duplicate scan was empty. Two platform-fork capability requests track the gaps and are
 explicitly labelled non-runtime-bugs:
-- <https://github.com/ios-linux/xtool/issues/16> — Xcode workspace/multi-target native build support
-- <https://github.com/ios-linux/xtool/issues/15> — reproducible Metal toolchain provisioning
+- <https://github.com/ios-linux/xtool/issues/15> — reproducible Metal toolchain provisioning (the
+  only observed build blocker; exact `CompileMetalFile` log attached)
+- <https://github.com/ios-linux/xtool/issues/16> — narrowed to the `xtool dev build` CLI gap and any
+  residual Metal-library handling: `x86sim`'s `xcodebuild` already builds the workspace successfully
 
 ## 8. Confidence and limitations
 
@@ -240,6 +232,7 @@ gh workflow run campaign-14app-runner.yml -R ios-linux/ios-linux-qualification -
 | `evidence/build-graph.json` | 43 projects / 72 targets, product types, shell phases, digest |
 | `evidence/summary.md` | human-readable static audit |
 | `evidence/phase-b-empirical/` | sanitized central-runner logs: xtool rejection, Metal probe, native/CMake probes, control SwiftPM build |
+| `evidence/phase-b-empirical/run-47735810792/` | full `xcodebuild -workspace` Debug/Release logs, Metal failure, Swift Build setup, runtime provisioning block |
 | `run-qualification.sh` | empirical Phase B–E script executed by the central runner |
 | `FEATURES.md` | 26-group feature inventory with source paths |
 | `GRAPHICS-AUDIT.md` | Metal/GLES API surface, shaders, toolchain gap |

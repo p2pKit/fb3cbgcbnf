@@ -1,0 +1,33 @@
+### x86sim prepare (runtime + base device)
+$ bash /home/runner/work/ios-linux-qualification/ios-linux-qualification/.deps/x86sim/ci/x86sim-ci.sh prepare
+::group::setup check
+x86Sim 0.11.0-177-g0b82626e · data /home/runner/work/_temp/campaign-private/work/x86sim-data
+ok    Processor            AMD EPYC 9V45 96-Core Processor, 4 threads
+ok    Linux kernel         7.0.0-1020-azure
+ok    Memory               16 GB
+ok    Disk space           93 GB free in /home/runner/work/_temp/campaign-private/work/x86sim-data
+warn  Graphics (Vulkan)    no Vulkan driver
+                           Install your GPU's Vulkan driver (NVIDIA's driver, or Mesa RADV / ANV) and vulkan-icd-loader. Without it devices draw on the CPU (a device's GPU setting has CPU for that): slower.
+ok    Programs             curl, openssl, setsid, ip, ipsw, 7-Zip
+ok    Resource limits      systemd user manager: devices get a disk IO cap and low CPU priority
+fail  Apple's simulator parts Apple's simulator parts (SimulatorHID, CoreSimulatorBridge) are not set up: x86sim dev setup sdk --xip <Xcode.xip> (or x86sim account download-xcode)
+                           Phones need Apple's SimulatorHID and CoreSimulatorBridge from Xcode.xip (a free Apple ID): x86sim dev setup sdk --xip <Xcode.xip> (or x86sim account download-xcode).
+ok    Darling              runs without root (user namespace)
+setup needed: true
+::endgroup::
+::group::runtime 24B8117 from Apple (about 8 GB)
+iOS 27.2 (24B8117): 8.3 GB from https://updates.cdn-apple.com/MobileAssets2026/mobileassets/141-80506/62007CA2-455C-4F69-A922-09C601BD342D/com_apple_MobileAsset_iOSSimulatorRuntime/B44D97BD-6914-485B-B8CB-74E785E36289.aar
+  % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
+                                 Dload  Upload   Total   Spent    Left  Speed
+  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0  3 7936M    3  251M    0     0   210M      0  0:00:37  0:00:01  0:00:36  210M  7 7936M    7  633M    0     0   300M      0  0:00:26  0:00:02  0:00:24  300M 13 7936M   13 1035M    0     0   334M      0  0:00:23  0:00:03  0:00:20  334M 18 7936M   18 1450M    0     0   352M      0  0:00:22  0:00:04  0:00:18  352M 22 7936M   22 1756M    0     0   343M      0  0:00:23  0:00:05  0:00:18  351M 24 7936M   24 1964M    0     0   321M      0  0:00:24  0:00:06  0:00:18  348M 26 7936M   26 2142M    0     0   301M      0  0:00:26  0:00:07  0:00:19  302M 29 7936M   29 2314M    0     0   285M      0  0:00:27  0:00:08  0:00:19  254M 31 7936M   31 2485M    0     0   273M      0  0:00:29  0:00:09  0:00:20  207M 33 7936M   33 2671M    0     0   264M      0  0:00:30  0:00:10  0:00:20  182M 36 7936M   36 2872M    0     0   258M      0  0:00:30  0:00:11  0:00:19  181M 38 7936M   38 3070M    0     0   253M      0  0:00:31  0:00:12  0:00:19  185M 41 7936M   41 3275M    0     0   250M      0  0:00:31  0:00:13  0:00:18  192M 43 7936M   43 3475M    0     0   246M      0  0:00:32  0:00:14  0:00:18  197M 46 7936M   46 3682M    0     0   243M      0  0:00:32  0:00:15  0:00:17  202M 48 7936M   48 3880M    0     0   241M      0  0:00:32  0:00:16  0:00:16  202M 51 7936M   51 4082M    0     0   238M      0  0:00:33  0:00:17  0:00:16  202M 53 7936M   53 4276M    0     0   236M      0  0:00:33  0:00:18  0:00:15  200M 56 7936M   56 4468M    0     0   233M      0  0:00:33  0:00:19  0:00:14  198M 58 7936M   58 4657M    0     0   231M      0  0:00:34  0:00:20  0:00:14  195M 61 7936M   61 4861M    0     0   230M      0  0:00:34  0:00:21  0:00:13  195M 63 7936M   63 5056M    0     0   228M      0  0:00:34  0:00:22  0:00:12  194M 66 7936M   66 5253M    0     0   227M      0  0:00:34  0:00:23  0:00:11  195M 68 7936M   68 5455M    0     0   226M      0  0:00:35  0:00:24  0:00:11  196M 71 7936M   71 5656M    0     0   225M      0  0:00:35  0:00:25  0:00:10  199M 73 7936M   73 5858M    0     0   224M      0  0:00:35  0:00:26  0:00:09  199M 76 7936M   76 6059M    0     0   223M      0  0:00:35  0:00:27  0:00:08  198M 78 7936M   78 6261M    0     0   222M      0  0:00:35  0:00:28  0:00:07  201M 81 7936M   81 6457M    0     0   221M      0  0:00:35  0:00:29  0:00:06  200M 83 7936M   83 6649M    0     0   220M      0  0:00:35  0:00:30  0:00:05  198M 86 7936M   86 6845M    0     0   220M      0  0:00:36  0:00:31  0:00:05  197M 88 7936M   88 7038M    0     0   219M      0  0:00:36  0:00:32  0:00:04  197M 91 7936M   91 7232M    0     0   218M      0  0:00:36  0:00:33  0:00:03  194M 93 7936M   93 7430M    0     0   217M      0  0:00:36  0:00:34  0:00:02  194M 96 7936M   96 7621M    0     0   217M      0  0:00:36  0:00:35  0:00:01  194M 98 7936M   98 7813M    0     0   216M      0  0:00:36  0:00:36 --:--:--  193M100 7936M  100 7936M    0     0   215M      0  0:00:36  0:00:36 --:--:--  193M
+   • Using pure Go implementation for AEA decryption
+   • Extracted AEA to /home/runner/work/_temp/campaign-private/work/x86sim-data/runtimes/ios-27.2-24B8117-arm64/decrypted/runtime
+ERROR: Dangerous link via another link was ignored : Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/usr/lib/swift/libswiftWebKit.dylib : ../../../System/Library/Frameworks/WebKit.framework/WebKit
+/home/runner/work/_temp/campaign-private/work/x86sim-data/runtimes/ios-27.2-24B8117-arm64
+::endgroup::
+::group::pre-translated image
+[planning]  0/0 chunks (0 skipped), 0 blocks, 0 MB, 0s elapsed
+[assembling] 411 of 411 chunks need rebuilding 411/411 chunks (0 skipped), 0 blocks, 0 MB, 3s elapsed, ETA 0s
+x86sim-aot: nothing to pre-translate yet
+
+[exit=1]

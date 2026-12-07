@@ -8,9 +8,9 @@ Pinned app revision: `organicmaps/organicmaps@389c466cf6c90d229cf2256b011a822fe6
 | Phase | Status | Evidence |
 |---|---|---|
 | A — source, feature, graphics audit | **COMPLETE** | `FEATURES.md`, `GRAPHICS-AUDIT.md`, `BUILD-ANALYSIS.md`, `evidence/facts.json`, `evidence/build-graph.json`, `evidence/summary.md` |
-| B — build qualification | **BLOCKED (empirically confirmed)** | `evidence/phase-b-empirical/`; central runner run `47728515010` |
-| C — runtime install/launch/lifecycle | **NOT RUN** | No Organic Maps `.app`; runtime not fetched |
-| D — UITA journey | **NOT RUN** | Script ready; requires a built app and a live UITA session |
+| B — build qualification | **BLOCKED only at Metal (empirically confirmed)** | `evidence/phase-b-empirical/run-47735810792/`; runs `47734367775`, `47735810792` |
+| C — runtime install/launch/lifecycle | **BLOCKED by host runtime** | Partial `.app`; x86sim lacks `SimulatorHID`/`CoreSimulatorBridge` (needs Xcode `.xip`) |
+| D — UITA journey | **NOT RUN** | Script ready; needs a bootable device |
 | E — 1x/2x performance & stability | **NOT RUN** | `uitest/measure_modes.py` refuses to invent metrics |
 
 ## Execution path (shared credential blocker resolved)
@@ -20,7 +20,8 @@ runner `ios-linux/ios-linux-qualification` (`campaign-14app-runner.yml`, `main`)
 pinned xtool/x86sim/actool/UITA and decrypted Xcode 27.2 store, unsets secrets, runs
 `apps/10-organic-maps/run-qualification.sh`, and uploads `$EVIDENCE_DIR`.
 
-- Final run: **<https://github.com/ios-linux/ios-linux-qualification/actions/runs/47728515010>** (success)
+- Build runs: **<https://github.com/ios-linux/ios-linux-qualification/actions/runs/47734367775>**,
+  **<https://github.com/ios-linux/ios-linux-qualification/actions/runs/47735810792>** (both success)
 - Artifact: `campaign-10-organic-maps-evidence` (7-day retention)
 
 ## Empirical results
@@ -29,15 +30,15 @@ pinned xtool/x86sim/actool/UITA and decrypted Xcode 27.2 store, unsets secrets, 
 |---|---|
 | Pinned xtool identity | `xtool ios-linux-4af76c880729` |
 | SwiftPM control app (xtool + slim SDK) | **PASS** — `ProbeApp.app`, 47 s |
-| Organic Maps workspace (`--workspace`) | **FAIL** — `Unknown option '--workspace'`, exit 64 |
-| Organic Maps scheme (`--scheme`) | **FAIL** — `Unknown option '--scheme'`, exit 64 |
-| Metal compiler in Xcode store / slim SDK / PATH | **ABSENT** (no `metal`, `metallib`, `xcrun`, no `metal-toolchain` command) |
-| C++23 + ObjC++ + `ld64.lld` arm64 simulator | **PASS** (Mach-O objects + dylib) |
+| `x86sim dev setup swiftbuild` | **PASS** — Swift Build 6.4.0, `xcodebuild` 27.0, SDK 27.2 |
+| `xcodebuild -workspace … OMaps` Debug | **Compiled all 43 projects; failed only at `CompileMetalFile`** |
+| `xcodebuild -workspace … OMaps` Release | **Same single failure class** |
+| Metal compiler in store / SDK / dev bin / PATH | **ABSENT**; `xcrun -find metal` empty |
+| C++23 + ObjC++ + `ld64.lld` arm64 simulator | **PASS** |
 | CMake `CMAKE_SYSTEM_NAME=iOS` | **PASS** (`libprobe.a`) |
-| actool | present (27.0 / 25098) |
+| Runtime device boot | **BLOCKED** — Apple `SimulatorHID`/`CoreSimulatorBridge` not provisioned |
 
-The control build isolates the failure to Organic Maps' project format and Metal library, not a
-general toolchain breakage.
+The project/workspace pipeline works; the only build blocker is `metal`.
 
 ## Platform capability issues filed (non-runtime-bug tracking)
 
@@ -55,8 +56,8 @@ not a reproduced platform bug).
 
 ## Next actions (in order)
 
-1. Track `ios-linux/xtool` #15/#16; when the pinned component gains workspace builds and a Metal compiler,
-   re-run the same script.
+1. Track `ios-linux/xtool` #15 (Metal); #16 is narrowed to the `xtool dev build` CLI gap, since
+   `x86sim`'s `xcodebuild` builds the workspace.
 2. Set `fetch_ios_runtime=true` and `phase=all`; if an Organic Maps `.app` is produced, the script's
    Phase C–E branch installs, launches, sets the simulated location and collects metrics.
 3. Keep Organic Maps as the external acceptance workload for both platform-fork issues.
