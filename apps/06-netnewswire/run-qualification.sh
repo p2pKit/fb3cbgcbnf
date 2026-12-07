@@ -312,7 +312,9 @@ if [[ "$build_status" != success ]]; then
 fi
 
 run_mode() {
-	local mode=$1 fidelity=$2 device="nnw-$mode"
+	local mode=$1
+	local fidelity=$2
+	local device="nnw-$mode"
 	local app="$EVIDENCE_DIR/build/release-sim/NetNewsWire.app"
 	local out="$EVIDENCE_DIR/runtime/$mode"
 	mkdir -p "$out"
