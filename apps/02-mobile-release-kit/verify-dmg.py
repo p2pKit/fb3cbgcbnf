@@ -70,7 +70,13 @@ def main() -> int:
     print(f"fork_bytes={len(fork)}")
     check(len(fork) == data_fork_len, "fork_length_matches", f"{len(fork)}")
     check(len(fork) % 512 == 0, "fork_sector_aligned")
-    check(fork[0:2] in (b"\x45\x43", b"\x42\x44", b"\x48\x2b", b"\x48\x58"), "fork_has_volume_signature", repr(fork[0:16]))
+    # HFS+ puts its volume header at offset 1024; a xorriso ISO9660 volume has
+    # "CD001" at 0x8001. Either is a valid payload for this container.
+    hfs_plus = fork[1024:1026] == b"H+"
+    iso9660 = fork[32769:32774] == b"CD001"
+    print(f"volume_signature_hfs_plus={hfs_plus} volume_signature_iso9660={iso9660}")
+    check(hfs_plus or iso9660, "fork_has_known_volume_signature",
+          f"hfs_plus={hfs_plus} iso9660={iso9660}")
 
     actual = zlib.crc32(fork) & 0xFFFFFFFF
     print(f"recomputed_crc32=0x{actual:08x}")
