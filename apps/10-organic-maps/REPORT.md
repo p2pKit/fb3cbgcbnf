@@ -44,6 +44,10 @@ claims a passing run.
 
 ### 3.1 Build graph (machine-extracted)
 
+Actions evidence (run `47725885977`): the static audit passed on `ubuntu-24.04` and reported the
+pinned revision, 43/72 graph, 14 Metal shaders, 23 submodules and `static_assertions: PASS`
+(<https://github.com/p2pKit/fb3cbgcbnf/actions/runs/47725885977>).
+
 - **43** `.xcodeproj` projects, **72** native targets, product types including
   `com.apple.product-type.metal-library`.
 - The `OMaps` app target has **1 088** source build entries and links **30** in-tree static libraries
@@ -106,7 +110,9 @@ The two required secrets are **not provisioned**:
 This is corroborated by an anonymous pull probe: `ghcr.io/v2/ios-linux/qualification-xtool-ci`
 returned **HTTP 403** for the pinned digest. Without these secrets the pinned baseline cannot even be
 provisioned, so no build command can run. The workflow (`build-qualification`) records this state and
-does not pretend otherwise.
+does not pretend otherwise. Actions run `47725885977` shows the Phase B job confirming
+`IOS_LINUX_GHCR_TOKEN=missing` and `QUALIFICATION_COMPONENT_AGE_IDENTITY=missing` while the Phase A
+job passed (<https://github.com/p2pKit/fb3cbgcbnf/actions/runs/47725885977>).
 
 ### 4.2 Independent platform blockers (would persist after secrets are added)
 

@@ -38,6 +38,10 @@ packages are private and the token is genuinely required.
 
 ## Workflow artifact
 
+Actions run `47725885977` (branch push, `fe84ea5`): Phase A **success**,
+Phase B **success (records the missing secrets)**, Phases C–E **skipped** —
+<https://github.com/p2pKit/fb3cbgcbnf/actions/runs/47725885977>.
+
 `.github/workflows/qualify-10-organic-maps.yml`:
 - `static-audit` runs on every push to the branch and needs no secrets (it produces the Phase A
   evidence in Actions).
