@@ -123,11 +123,11 @@ Xcode's build system, not a qualification.
 
 The `pre/2.x` development branch (`4f542c6d`, release `2.0.0-beta.2`) does contain an Xcode/PIF
 build pipeline (`BuildCoordinator`, `XcodeBuildDescriber`, `XcodePIFBuilder`) that the pinned
-revision lacks. It is unreleased, has known gaps (#487 custom configurations, #476 intent
-definitions), and has not been exercised on a 43-project workspace. The pinned baseline therefore
+revision lacks. It is unreleased, has known gaps (custom scheme configurations and
+intent-definition files), and has not been exercised on a 43-project workspace. The pinned baseline therefore
 still blocks; the remaining work is tracked in
-<https://github.com/xtool-org/xtool/issues/495> (workspace/native multi-target builds) and
-<https://github.com/xtool-org/xtool/issues/494> (Metal toolchain provisioning).
+<https://github.com/ios-linux/xtool/issues/16> (workspace/native multi-target builds) and
+<https://github.com/ios-linux/xtool/issues/15> (Metal toolchain provisioning).
 
 **Empirically confirmed (central runner `47728515010`).** On the pinned component an xtool SwiftPM
 control app builds (`ProbeApp.app`, 47 s), while `xtool dev build --workspace …` and `--scheme …` are

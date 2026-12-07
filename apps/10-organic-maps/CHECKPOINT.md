@@ -41,8 +41,8 @@ general toolchain breakage.
 
 ## Platform capability issues filed (non-runtime-bug tracking)
 
-- <https://github.com/xtool-org/xtool/issues/495> — Xcode workspace / multi-target native project build support.
-- <https://github.com/xtool-org/xtool/issues/494> — Metal shader compilation / toolchain provisioning on Linux.
+- <https://github.com/ios-linux/xtool/issues/16> — Xcode workspace / multi-target native project build support.
+- <https://github.com/ios-linux/xtool/issues/15> — Metal shader compilation / toolchain provisioning on Linux.
 
 No `p2pKit/fb3cbgcbnf` platform defect was filed; the 6-criterion rubric is not met (capability gap,
 not a reproduced platform bug).
@@ -55,8 +55,8 @@ not a reproduced platform bug).
 
 ## Next actions (in order)
 
-1. Track xtool #494/#495; when the pinned component gains workspace builds and a Metal compiler,
+1. Track `ios-linux/xtool` #15/#16; when the pinned component gains workspace builds and a Metal compiler,
    re-run the same script.
 2. Set `fetch_ios_runtime=true` and `phase=all`; if an Organic Maps `.app` is produced, the script's
    Phase C–E branch installs, launches, sets the simulated location and collects metrics.
-3. Keep Organic Maps as the external acceptance workload for both upstream issues.
+3. Keep Organic Maps as the external acceptance workload for both platform-fork issues.

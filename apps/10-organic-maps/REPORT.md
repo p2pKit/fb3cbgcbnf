@@ -20,9 +20,9 @@
 | **Overall** | **NOT QUALIFIED — build blocked** | A build is a precondition for every runtime and feature claim; without it no compatibility statement can be made. |
 
 No `p2pKit/fb3cbgcbnf` platform defect was filed: the blockers are toolchain capability gaps, not
-reproducible platform bugs that pass the 6-criterion rubric. Two upstream capability requests track
-them: [xtool#495](https://github.com/xtool-org/xtool/issues/495) and
-[xtool#494](https://github.com/xtool-org/xtool/issues/494).
+reproducible platform bugs that pass the 6-criterion rubric. Two platform-fork capability requests track
+them: [xtool#16](https://github.com/ios-linux/xtool/issues/16) and
+[xtool#15](https://github.com/ios-linux/xtool/issues/15).
 
 ## 2. What was actually executed
 
@@ -146,11 +146,11 @@ breakage.
 pass, but the actual 43-project Organic Maps app cannot be built because both required project and
 shader toolchains are absent from the pinned component.
 
-**Upstream nuance.** The `pre/2.x` branch (`4f542c6d`, release `2.0.0-beta.2`) contains an unreleased
-Xcode/PIF pipeline and a Metal-via-Wine path (PR #471) that the pinned revision lacks. The remaining
-scope is tracked upstream:
-- <https://github.com/xtool-org/xtool/issues/495> — workspace/multi-target native project builds
-- <https://github.com/xtool-org/xtool/issues/494> — reproducible Metal toolchain provisioning
+**Branch nuance.** The `pre/2.x` branch (`4f542c6d`, release `2.0.0-beta.2`) contains an unreleased
+Xcode/PIF pipeline and a Metal-via-Wine path that the pinned revision lacks. The remaining scope is tracked in the
+platform fork:
+- <https://github.com/ios-linux/xtool/issues/16> — workspace/multi-target native project builds
+- <https://github.com/ios-linux/xtool/issues/15> — reproducible Metal toolchain provisioning
 
 ### 4.4 Artifacts that were therefore not produced
 
@@ -196,10 +196,10 @@ executed. The ready-to-run sequence (gated on a real Organic Maps `.app`) is:
 
 No `p2pKit/fb3cbgcbnf` issue was opened: the 6-criterion rubric (`BASELINE.md §6`) is not satisfied —
 there is no reproduced runtime failure and the root cause is a toolchain capability gap, not a
-platform bug. Duplicate scan was empty. Two upstream capability requests track the gaps and are
+platform bug. Duplicate scan was empty. Two platform-fork capability requests track the gaps and are
 explicitly labelled non-runtime-bugs:
-- <https://github.com/xtool-org/xtool/issues/495> — Xcode workspace/multi-target native build support
-- <https://github.com/xtool-org/xtool/issues/494> — reproducible Metal toolchain provisioning
+- <https://github.com/ios-linux/xtool/issues/16> — Xcode workspace/multi-target native build support
+- <https://github.com/ios-linux/xtool/issues/15> — reproducible Metal toolchain provisioning
 
 ## 8. Confidence and limitations
 

@@ -89,9 +89,9 @@ provide**. This is a capability gap, not a bug in the app, and it cannot be work
 modifying the app or substituting a shader compiler (both forbidden).
 
 **Upstream status.** The `pre/2.x` branch (`4f542c6d`, `2.0.0-beta.2`) has an initial Metal-on-Linux
-path (PR #471) that installs Apple's *Windows* Metal Developer Tools and runs `metal.exe` under Wine;
+path that installs Apple's *Windows* Metal Developer Tools and runs `metal.exe` under Wine;
 provisioning is manual, not integrated with `xtool sdk install`, and not covered by CI. The gap is
-tracked in <https://github.com/xtool-org/xtool/issues/494>.
+tracked in <https://github.com/ios-linux/xtool/issues/15>.
 
 **Empirically confirmed (run `47728515010`).** On the pinned central runner the decrypted Xcode 27.2
 store, the slim SDK and `PATH` contain no `metal`, `metallib` or `xcrun`, and `xtool metal-toolchain`
