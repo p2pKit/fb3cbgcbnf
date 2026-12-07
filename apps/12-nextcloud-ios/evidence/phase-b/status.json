@@ -1,0 +1,11 @@
+{
+  "debug_sim": "failed",
+  "device_ipa": "not-run",
+  "note": "debug simulator build failed; later stages not attempted",
+  "release_sim": "not-run",
+  "runtime": "not-run",
+  "sim_rev": "0b82626e615b3f3547b6d52e8d2c9a41e78e8391",
+  "source_commit": "3171ade58735a5e376f155e5bdc874d65bc27ea1",
+  "unit_tests": "not-run",
+  "xtool_rev": "4af76c8807293861beb9fe948b781477ec3d35bf"
+}

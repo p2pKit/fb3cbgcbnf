@@ -159,6 +159,10 @@ same download; this is an app CI convention, not a platform defect.
 5. A SwiftPM-product producer (or pre-staged cross-built frameworks) for the 23 source packages.
 6. A test-bundle product plus `.xctestrun` generation for `x86sim test`.
 
+The concrete pinned-v2 defects discovered here are filed as
+[ios-linux/xtool#20](https://github.com/ios-linux/xtool/issues/20) (Objective-C header search and
+bridging-PCH framework search paths), with this application as the exact repro.
+
 None of these may be implemented by this qualification effort: the app, xtool, x86sim and
 Apple SDKs are read-only. The honest verdict is therefore a build-system block, with the exact
 failing stage captured in the Actions evidence.
@@ -189,7 +193,7 @@ to isolate the failure chain:
 | [47728166043](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47728166043) | plist fixed | `'NCEndToEndEncryption.h' file not found` while building the bridging-header PCH; no header search paths |
 | [47728847580](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47728847580) | header-map paths added | `'OpenSSL/OpenSSL.h' file not found`; binary package was not staged |
 | [47729695575](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47729695575) | OpenSSL xcframework declared | still `'OpenSSL/OpenSSL.h' file not found`; `swiftc -F` is not forwarded to the Clang importer |
-| [47730256347](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47730256347) | `-Xcc -F` importer path added | **`no such module 'NextcloudKit'`** after a 5-minute whole-module compile |
+| [47732591252](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47732591252) | `-Xcc -F` importer path added | **`no such module 'NextcloudKit'`** after a 5-minute whole-module compile |
 
 The last run is the decisive empirical result: with the bridging header and OpenSSL resolved, the
 Swift host cannot see the source-built SwiftPM modules. That is B5, exactly as predicted. The

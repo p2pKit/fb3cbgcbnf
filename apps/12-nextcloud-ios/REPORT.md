@@ -1,0 +1,289 @@
+# Nextcloud for iOS — Independent Qualification Report
+
+**Agent 12** · branch `agent-12-nextcloud-ios` · application **Nextcloud for iOS** (`nextcloud/ios`)
+
+| Field | Value |
+|---|---|
+| Pinned revision | `3171ade58735a5e376f155e5bdc874d65bc27ea1` (master, 2026-12-06) |
+| License / access | GPL-3.0-or-later (`LICENSE.txt`) with App Store exception (`COPYING.iOS`); public repository |
+| Platform baseline | xtool `4af76c8807293861beb9fe948b781477ec3d35bf` · x86sim `0b82626e615b3f3547b6d52e8d2c9a41e78e8391` · Xcode 27.2 / 27B52 · iOS 27.2 (24B8117) · Swift 6.4.3 |
+| Build host | GitHub-hosted `ubuntu-24.04`, 4 vCPU / 16 GB, via authorized `ios-linux/ios-linux-qualification` runner |
+| Execution date | 2026-12-07 |
+
+## Verdicts
+
+| Dimension | Verdict | Basis |
+|---|---|---|
+| **Build** | **BLOCKED — external build system cannot represent this Xcode project** | Six real Actions runs; final run fails at `no such module 'NextcloudKit'`; source audit identifies further non-expressible inputs (generated Swift/Obj-C header, intent codegen, extensions, xibs/stringsdict/icon) |
+| **Runtime** | **NOT RUN — no simulator `.app` was produced** | x86sim install/launch/lifecycle never reachable |
+| **Feature** | **IMPLEMENTED IN SOURCE — NOT RUNTIME-VERIFIED** | All nine focus areas have real implementations; no runtime evidence can be claimed |
+| **Overall** | **BLOCKED (build)** | No app bundle, therefore no launch, feature or performance verdict |
+
+This is a **platform/toolchain verdict**, not an application defect: the app builds in its own
+Xcode CI. The pinned external Linux host is not able to consume this project's build graph.
+
+---
+
+## 1. Scope and method
+
+The assignment covers file management, the File Provider extensions, document pickers, uploads
+and downloads, background transfers, synchronization, authentication, offline storage and media
+previews. Because the app is an Xcode project with eight extensions, the method was:
+
+1. Pin the exact upstream commit and verify license/access.
+2. Parse the real `Nextcloud.xcodeproj` (target membership, resources, build settings, entitlements,
+   SwiftPM pins) without modifying it.
+3. Map each focus area to concrete source and configuration.
+4. Express the main target in the pinned **external `xtool.yml` v2 host** format, staging only
+   public, pinned third-party inputs.
+5. Execute the build on the authorized central runner, iterate on harness-level configuration
+   only, and record the exact failure at each stage.
+6. If a simulator `.app` had been produced, run x86sim 1x/2x and UITA against an isolated
+   Nextcloud server. That path is prepared (`run-runtime.sh`, `uitest_nextcloud.py`) but was not
+   reachable.
+
+No application source, project setting, dependency, `xtool`, `x86sim`, `metal2vulkan`,
+`ui-test-actions` or Apple SDK/runtime file was modified.
+
+### Artifacts
+
+| Artifact | Location |
+|---|---|
+| Static audit (machine-readable) | [`audit.json`](./audit.json) |
+| Static audit (summary) | [`AUDIT-SUMMARY.md`](./AUDIT-SUMMARY.md) |
+| Feature inventory | [`INVENTORY.md`](./INVENTORY.md) |
+| Build-system analysis | [`BUILD-AUDIT.md`](./BUILD-AUDIT.md) |
+| Generated Release manifest | [`xtool.yml`](./xtool.yml) |
+| Phase B sanitized logs | [`evidence/phase-b/`](./evidence/phase-b/) |
+| Public Phase A run | https://github.com/p2pKit/fb3cbgcbnf/actions/runs/47728165244 |
+| Final Phase B run | https://github.com/ios-linux/ios-linux-qualification/actions/runs/47732591252 |
+| Evidence artifact | `campaign-12-nextcloud-ios-evidence` (7-day retention) |
+
+---
+
+## 2. Phase A — source and feature inspection (complete)
+
+### 2.1 Project shape
+
+- **12 native targets:** 1 app, 8 app extensions, 3 test bundles.
+- **Main app:** 455 Swift files, 4 Objective-C files, 1 shared `.intentdefinition`, 49 localized
+  intent-string references, 208 resource entries.
+- **Extensions:** File Provider (33 sources), File Provider UI (34), Share (101), Notification
+  Service (54), Widget (118), Widget intent handler (105), Action Assistant (10), Background
+  Upload (36, **ExtensionKit**).
+- **Dependencies:** 36 SwiftPM pins — 23 source-built (NextcloudKit, Realm/Realm Core, GRDB,
+  Alamofire, …), 13 binary distributions (Firebase/Google, OpenSSL, VLCKit).
+- **No** CocoaPods, Carthage, Tuist, Bazel or shell build phases. All dependencies are in
+  `Package.resolved`.
+- **Mixed-language:** `SWIFT_INSTALL_OBJC_HEADER=YES`; four `.m` files import the generated
+  Swift header through `iOSClient/NCBridgeSwift.h`.
+- **Code generation:** one `.intentdefinition` shared by app/Widget/Widget-intent targets.
+- **Resources not natively supported by the pinned external tool:** 25 `.xib`, 107
+  `.stringsdict`, one Icon Composer `AppIcon.icon`, plus 158 `.lproj` directories.
+- **Required app input not in the repository:** `GoogleService-Info.plist` (upstream CI downloads
+  Firebase's public mock; this harness does the same).
+
+### 2.2 Focus-area implementation summary
+
+| Focus area | Source status | Key implementation |
+|---|---|---|
+| File management | Complete | WebDAV via NextcloudKit (`readFileOrFolderAsync`, create/delete/move), Realm-backed tree, list/grid/search/sort, context menus (`NCContextMenuActions`) |
+| File Provider | Complete | `NSFileProviderExtension` + enumerator/item/actions/thumbnail/domain; `com.apple.fileprovider-nonui`; multiple domains, enumeration, folder picking; separate `com.apple.fileprovider-actionsui` UI extension; app-group/keychain shared storage |
+| Document pickers | Complete | `UIDocumentPickerViewController(forOpeningContentTypes: [.data])`, `UIDocumentInteractionController`, share sheet, `LSSupportsOpeningDocumentsInPlace`, `UIFileSharingEnabled` |
+| Uploads / downloads | Complete | Foreground chunked upload, background URLSession upload/download (`NKBackground`), WWAN/extension sessions, transfer UI |
+| Background transfers | Complete | `handleEventsForBackgroundURLSession`, `BGAppRefreshTask`/`BGProcessingTask` (`com.nextcloud.refreshTask`, `com.nextcloud.processingTask`), background auto-upload, ExtensionKit Photos background upload |
+| Synchronization | Complete | Timer-driven metadata pipeline, PROPFIND reconciliation, auto-upload since-date/diff, chunk state, Live Photo pairs, conflict handling |
+| Authentication | Complete | Login Flow v2 via NextcloudKitUI/`ASWebAuthenticationSession`; app-password exchange; MDM managed config; client certificate (PKCS#12/OpenSSL); Keychain; passcode/Face ID |
+| Offline storage | Complete | `offline == true` Realm directories + local files, provider storage, offline detection, context-menu toggle |
+| Media previews | Complete | QuickLook, PDFKit, image/zoom, AVPlayer + MobileVLCKit fallback, rich documents/direct editing, thumbnails |
+
+The full mapping with file paths is in [`INVENTORY.md`](./INVENTORY.md).
+
+---
+
+## 3. Phase B — build qualification (executed, blocked)
+
+### 3.1 What was attempted
+
+`run-qualification.sh` (invoked by the centralized runner after it decrypted the Xcode 27.2
+store, installed the slim SDK, provisioned xtool/x86sim/actool and unset all secrets):
+
+1. Clone `nextcloud/ios@3171ade58` and verify the commit.
+2. Fetch Firebase's public mock `GoogleService-Info.plist`.
+3. Run the static audit and generate the external manifest.
+4. Stage the exact pinned OpenSSL 3.6.5000 xcframework.
+5. `xtool dev build --configuration debug --triple arm64-apple-ios-simulator`.
+6. On success: Release simulator, device `.ipa`/`.dSYM`, then runtime.
+
+### 3.2 Empirical failure chain
+
+| Run | Configuration change | First failure |
+|---|---|---|
+| [47727533430](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47727533430) | initial | harness bug: mock Firebase plist parsed as JSON |
+| [47728166043](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47728166043) | plist parsed with `plistlib` | `'NCEndToEndEncryption.h' file not found` (bridging-header PCH; no Clang include paths) |
+| [47728847580](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47728847580) | Xcode header-map equivalent added | `'OpenSSL/OpenSSL.h' file not found` (binary package absent) |
+| [47729695575](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47729695575) | OpenSSL xcframework declared | still not found; `swiftc -F` is not forwarded to the Clang importer |
+| [47732591252](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47732591252) | `-Xcc -F` importer path added | **`no such module 'NextcloudKit'`** after a 5-minute whole-module compile |
+
+Exact final diagnostic (sanitized):
+
+```
+Compiling original host 'Nextcloud' for arm64-apple-ios17.0-simulator...
+.../BackgroundUploadExtension/NCBackgroundUploadExtensionManager.swift:7:8:
+error: no such module 'NextcloudKit'
+Error: exited(1)
+```
+
+Result: **no Debug simulator `.app`**, therefore Release simulator, device `.ipa`/`.dSYM`, unit
+tests and all runtime phases were not attempted. The per-stage status is in
+[`evidence/phase-b/SUMMARY.md`](./evidence/phase-b/SUMMARY.md).
+
+### 3.3 Why this is structural, not a one-line manifest fix
+
+The pinned `xtool.yml` v2 host path can compile an original Swift/Objective-C host, but it
+cannot express this project's build semantics:
+
+1. **B1 — generated Swift header / Objective-C header map.** Four `.m` files (including the
+   E2EE implementation) import `NCBridgeSwift.h`, which imports the generated
+   `Nextcloud-Swift.h`. `OriginalHostCompiler` compiles Objective-C without project include
+   paths and never emits the generated header (`OriginalHostCompiler.swift:156-185, 273-302`).
+   Even after all Swift modules are staged, the Objective-C pass cannot succeed.
+2. **B2 — `.intentdefinition` generation.** No Linux `intentbuilderc`; the app references
+   generated intent types.
+3. **B3 — extension graph.** Eight app extensions must be embedded; the v2 host assembler builds
+   one `.app` and ignores `schema.extensions`. `BackgroundUploadExtension` is ExtensionKit, which
+   the pinned xtool explicitly does not support (`Appex.md:81`).
+4. **B4 — resource compilers.** No `.xib`, no `.stringsdict`, no Icon Composer `.icon`.
+5. **B5 — source-built SwiftPM graph.** 23 packages (NextcloudKit, Realm/Realm Core, GRDB,
+   Alamofire, …) have no v2 producer; the final run empirically stops at `NextcloudKit`.
+6. **B6 — test bundles.** No `.xctest`/`.xctestrun` product from the external host path, so the
+   36-file Swift Testing target and the XCUITest target cannot run.
+
+Details and file-level evidence: [`BUILD-AUDIT.md`](./BUILD-AUDIT.md).
+
+### 3.4 Build verdict by required artifact
+
+| Required artifact | Verdict |
+|---|---|
+| Debug Simulator `.app` | **Not produced** — blocked at Swift module resolution; Obj-C header pass remains structurally unsupported |
+| Release Simulator `.app` | **Not attempted** (depends on Debug) |
+| ARM64 iPhoneOS Release `.ipa` / `.dSYM` | **Not attempted**; `xtool dev build --ipa` + `host.emitDSYM` are available in principle if the host links |
+| Unit tests | **Not attempted / unsupported** by the v2 host path (no test-bundle product) |
+
+---
+
+## 4. Phases C–E — runtime, UITA, performance (not reached)
+
+Because no `.app` existed, none of the following ran:
+
+- x86sim install, launch, lifecycle (foreground/background/suspend/resume/terminate)
+- 1x (`402x874`, scale 1) and 2x (`804x1748`, scale 2) fidelity runs
+- UITA authentication, browsing, create/rename/delete, upload/download, offline relaunch,
+  document picker, File Provider/Files app, media previews
+- Startup, memory, action-timing and stability metrics
+
+The harness for these phases is committed and ready:
+
+- `run-runtime.sh` — boots the pinned runtime, starts an isolated
+  `nextcloud:30-apache@sha256:4ba4dff…` container on `127.0.0.1:8080` with `admin/admin`,
+  configures English/anti-bruteforce, seeds fixtures, runs UITA, collects 2x evidence, cleans up.
+- `uitest_nextcloud.py` — debug app-password login, remote folder browse, create folder,
+  document-picker upload, text/PDF/image/video previews, offline download + server-stop +
+  relaunch + preview, Files-app File Provider browse, transfers screen; explicit skips for
+  interactive Login Flow v2, client-certificate auth and system-suspension forensics.
+- Dispatch once a build succeeds:
+
+```bash
+gh workflow run campaign-14app-runner.yml \
+  -R ios-linux/ios-linux-qualification --ref main \
+  -f agent_branch=agent-12-nextcloud-ios \
+  -f app_slug=12-nextcloud-ios \
+  -f script_relpath=apps/12-nextcloud-ios/run-qualification.sh \
+  -f phase=all -f mode=both \
+  -f provision_x86sim=true -f fetch_ios_runtime=true -f extract_macos_sdk=false
+```
+
+### Runtime risk register (unverified hypotheses, not findings)
+
+| Area | Expected x86sim risk | Reason |
+|---|---|---|
+| File Provider extension | **High** | System extension host, `fileproviderd`, domain registration, app-group containers and Files app integration are exactly the areas the baseline requires empirical verification for |
+| Background URLSession / BGTaskScheduler | Medium–high | Suspension/scheduling is controlled by the simulator host; only observable through transfer state and logs |
+| ExtensionKit Photos background upload | **High / expected unsupported** | ExtensionKit target; pinned xtool cannot even build it |
+| Widgets / Action Assistant / Notification Service | High | Embedded extensions cannot be built; system extension hosting unverified |
+| Login Flow v2 / client certificate | Medium | Requires interactive Safari session and a TLS server; automated path uses app passwords |
+| VLCKit media | Medium | Large binary framework, video decode under Metal-over-Vulkan |
+| Realm / GRDB database | Medium | Realm 20 source build and simulator file locking are untested |
+| Core file management, previews, offline | Medium | Standard UIKit/QuickLook/PDFKit/AVFoundation paths, but zero runtime evidence |
+
+---
+
+## 5. Platform findings and issue filing
+
+### Findings
+
+- The **external host build path is insufficient for real-world Xcode apps with mixed
+  Swift/Objective-C code, code generation, and app extensions.** This is broader than Nextcloud:
+  any app with a Swift-generated Obj-C header or an `.intentdefinition` hits the same wall.
+- The v2 manifest can declare prebuilt xcframeworks, but **`swiftc -F` is not forwarded to the
+  Clang importer building the bridging PCH**; callers must add `-Xcc -F`. This is a candidate
+  `xtool` usability defect, but no minimal independent repro has been run yet.
+- The v2 host compiler's Objective-C pass has **no header-search configuration at all**
+  (`-I`/`-F` only from staged frameworks), so a multi-directory Objective-C layout cannot
+  compile. This is also a candidate `xtool` defect/feature gap.
+- `x86sim` and UITA could not be assessed for Nextcloud-specific features because no bundle
+  existed; no claim is made about File Provider, widgets, background transfers or previews on
+  the simulator.
+
+### Issues filed
+
+- **[ios-linux/xtool#20](https://github.com/ios-linux/xtool/issues/20)** — v2 original-host build:
+  the Objective-C pass has no header search, and the bridging PCH misses prebuilt framework
+  search paths (Nextcloud for iOS). This is the new campaign target for xtool gaps; it includes
+  the exact dispatch command, the two observed errors, source-line evidence, and a proposed fix.
+  Related broad tracking is `ios-linux/xtool#16` (multi-target Xcode projects); #20 is the
+  narrower pinned-v2 `OriginalHostCompiler` defect report.
+
+No issue was filed in `p2pKit/fb3cbgcbnf` because this is not an application defect, and no
+upstream `xtool-org/xtool` activity was performed.
+
+---
+
+## 6. Credentials and execution policy
+
+- No secrets are required in `p2pKit/fb3cbgcbnf`.
+- Phase B–E runs only on `ios-linux/ios-linux-qualification` through
+  `campaign-14app-runner.yml`, which decrypts the pinned Xcode store with the org-held age
+  identity, installs the slim SDK into disposable private storage, unsets `PACKAGE_AGE_IDENTITY`
+  and `GH_TOKEN` before invoking the agent script, then wipes private SDK/tool directories and
+  sanitizes the evidence artifact.
+- No private app source, Apple SDK binary, signing asset or token is committed or uploaded.
+
+---
+
+## 7. Honest limitations
+
+- **No runtime evidence at all**: launch, UI, File Provider, background transfer, offline and
+  preview behavior are unverified. The feature verdict is a source-inspection verdict only.
+- **No performance or stability metrics**: 1x/2x startup, memory and interaction timings were not
+  collected.
+- **No unit-test results**: the external host path cannot produce an `.xctest` bundle.
+- The generated `xtool.yml` is a faithful declaration of the main app target's inputs, not a
+  working build recipe; it deliberately declares unsupported resources so failures are explicit.
+- The isolated server image is pinned by digest at the time of execution
+  (`nextcloud:30-apache@sha256:4ba4dff13ce3d461180b3b7984207a88ccdd04e9021933ad27336d7427959432`).
+
+---
+
+## 8. Recommendation
+
+To unblock a future qualification of this app, the platform needs at least one of:
+
+1. An upstream SwiftPM-native layout (or a maintained generated package) that removes the
+   Xcode-only codegen and extension embedding, **or**
+2. `xtool` v2 support for (a) two-phase mixed-language compilation with `-emit-objc-header` and
+   header search paths, (b) `.intentdefinition`, `.xib`, `.stringsdict` and Icon Composer,
+   (c) app-extension/ExtensionKit embedding, and (d) SwiftPM source-product staging.
+
+Until then, the honest result is **build blocked**, with runtime and feature verdicts explicitly
+withheld rather than inferred.
