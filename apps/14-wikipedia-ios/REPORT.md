@@ -175,9 +175,12 @@ the pinned `ui-test-actions` CLI.
 
 ## 5. Confirmed platform findings
 
-Two reproducible gaps, both in the pinned `xtool`, both with minimal repros. They
-are filed against **`ios-linux/xtool`** per the campaign policy (upstream
-`xtool-org/xtool` is out of scope).
+Two reproducible gaps. The `xtool` capability gap is filed against
+**`ios-linux/xtool`** per the campaign policy (upstream `xtool-org/xtool` is out of
+scope, and no upstream issue was touched):
+
+* <https://github.com/ios-linux/xtool/issues/22> — SwiftPM builds: Swift Build
+  stages `actool`/`ibtool`/`momc` as non-executable files.
 
 ### 5.1 Swift Build resource pipeline cannot stage `actool`/`ibtool`/`momc`
 
