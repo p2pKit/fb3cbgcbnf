@@ -117,6 +117,8 @@ else
   app_root=$root/app
 fi
 cd "$app_root"
+app_sha=$(git rev-parse HEAD)
+printf 'head_commit=%s\n' "$app_sha"
 unset XTOOL_ACTOOL XTOOL_IBTOOL
 
 step "external manifest application (tracked tree must stay byte-identical)"
