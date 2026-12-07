@@ -425,12 +425,18 @@ run_journeys() { # <tag> <device> <journeys> <output> <log>
 if [[ -n ${sim_app:-} ]]; then
   runtime_detail="app built at $sim_app"
   if [[ $QUAL_PHASE != build ]]; then
-    export X86SIM_CI_DIR="$WORK_DIR/x86sim/ci"
-    export X86SIM_DATA="$WORK_DIR/x86sim/data"
-    export X86SIM_CACHE="$WORK_DIR/x86sim/cache"
+    # Reuse the runner's own x86sim install and its pre-fetched runtime: the baseline
+    # provisioner installs the AppImage into $RUNNER_TEMP/baseline-tools/simulator and the
+    # preview fetch populated the default X86SIM_DATA/X86SIM_CACHE.
+    runner_tools=$(dirname "$(dirname "$(command -v x86sim)")")
+    export X86SIM_CI_DIR="$runner_tools/simulator"
     export X86SIM_NO_AUTO_AOT=1
     export X86SIM_CI_RUNTIME=24B8117
-    mkdir -p "$X86SIM_CI_DIR" "$X86SIM_DATA" "$X86SIM_CACHE"
+    [[ -x "$X86SIM_CI_DIR/bin/x86sim" ]] || {
+      mkdir -p "$X86SIM_CI_DIR/bin"
+      ln -sf "$(command -v x86sim)" "$X86SIM_CI_DIR/bin/x86sim"
+    }
+    mkdir -p "$X86SIM_CI_DIR"
     bash "$CAMPAIGN_DIR/shared/setup/x86sim-userns.sh" > "$rt/userns.log" 2>&1 || true
 
     log "stage: boot 1x (fast fidelity)"
