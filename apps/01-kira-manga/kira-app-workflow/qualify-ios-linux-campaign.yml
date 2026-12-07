@@ -87,7 +87,7 @@ jobs:
             echo "::error::this branch does not descend from main @ $APP_COMMIT"
             exit 1
           }
-          allowed='^(settings\.gradle\.kts|gradle/libs\.versions\.toml|gradle/verification-metadata\.xml|([a-z/]*)/?gradle\.lockfile|gradle\.lockfile|buildscript-gradle\.lockfile|iosApp/iosApp/AppDelegate\.swift|composeApp/build\.gradle\.kts|composeApp/src/ios(Main|Crashlytics|NoCrashlytics)/kotlin/me/manga/kira/crash/CrashSetup\.kt|\.github/workflows/qualify-ios-linux-campaign\.yml)$'
+          allowed='^(settings\.gradle\.kts|gradle/libs\.versions\.toml|gradle/verification-metadata\.xml|([A-Za-z0-9_/]*)/?gradle\.lockfile|gradle\.lockfile|buildscript-gradle\.lockfile|iosApp/iosApp/AppDelegate\.swift|composeApp/build\.gradle\.kts|composeApp/src/ios(Main|Crashlytics|NoCrashlytics)/kotlin/me/manga/kira/crash/CrashSetup\.kt|\.github/workflows/qualify-ios-linux-campaign\.yml)$'
           changed=$(git diff --name-only "$APP_COMMIT" HEAD)
           unexpected=$(printf '%s\n' "$changed" | grep -vE "$allowed" || true)
           if [[ -n "$unexpected" ]]; then
@@ -249,7 +249,7 @@ jobs:
           set -euo pipefail
           # Only the documented delta may differ from the branch head (source edits baked into the
           # branch, plus any regenerated dependency files when the refresh input is enabled).
-          allowed='^(settings\.gradle\.kts|gradle/libs\.versions\.toml|gradle/verification-metadata\.xml|([a-z/]*)/?gradle\.lockfile|gradle\.lockfile|buildscript-gradle\.lockfile|iosApp/iosApp/AppDelegate\.swift|composeApp/build\.gradle\.kts|composeApp/src/ios(Main|Crashlytics|NoCrashlytics)/kotlin/me/manga/kira/crash/CrashSetup\.kt|\.github/workflows/qualify-ios-linux-campaign\.yml)$'
+          allowed='^(settings\.gradle\.kts|gradle/libs\.versions\.toml|gradle/verification-metadata\.xml|([A-Za-z0-9_/]*)/?gradle\.lockfile|gradle\.lockfile|buildscript-gradle\.lockfile|iosApp/iosApp/AppDelegate\.swift|composeApp/build\.gradle\.kts|composeApp/src/ios(Main|Crashlytics|NoCrashlytics)/kotlin/me/manga/kira/crash/CrashSetup\.kt|\.github/workflows/qualify-ios-linux-campaign\.yml)$'
           changed=$(git status --porcelain --untracked-files=no | awk '{print $NF}')
           unexpected=$(printf '%s\n' "$changed" | grep -vE "$allowed" || true)
           if [[ -n "$unexpected" ]]; then
