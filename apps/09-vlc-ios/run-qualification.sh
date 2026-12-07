@@ -607,6 +607,17 @@ if [[ -x "${X86SIM_BIN:-}" ]]; then
     xcodebuild -version 2>&1 | head -3 || true
   } 2>&1 | tee "$EV/logs/12c2-xcodebuild-shim.log"
 
+  # App-side case sensitivity: the project references Buildsystem/tools/update_strings.py
+  # while the repository ships Buildsystem/Tools/. macOS (case-insensitive APFS) tolerates it;
+  # Linux does not. This is a disclosed, non-source accommodation in the disposable copy only.
+  if [[ -d "$WK/vlc-build/Buildsystem/Tools" && ! -e "$WK/vlc-build/Buildsystem/tools" ]]; then
+    ln -s Tools "$WK/vlc-build/Buildsystem/tools"
+    echo "added case-compat symlink Buildsystem/tools -> Tools" | tee "$EV/logs/12c3-case-accommodation.log"
+    record app_case_accommodation "symlink Buildsystem/tools -> Tools"
+  else
+    record app_case_accommodation "not-needed"
+  fi
+
   # VLC ships VLC-iOS-no-watch precisely to avoid the watchOS SDK; the pinned slim SDK store
   # contains only iPhoneOS/iPhoneSimulator, and ENABLE_DEBUG_DYLIB=NO avoids the app-extension
   # debug-dylib linker gap (ios-linux/xtool#18).
@@ -619,7 +630,8 @@ if [[ -x "${X86SIM_BIN:-}" ]]; then
   XCB_RC=$(rc_of 12d-xcodebuild-build)
   record xcodebuild_build_rc "$XCB_RC"
 
-  APP12=$(find "$WK/vlc-build" -maxdepth 6 -name "VLC for iOS.app" -type d 2>/dev/null | head -1)
+  APP12=$(find "$WK/vlc-build" -maxdepth 8 -name "VLC for iOS.app" -type d 2>/dev/null | head -1)
+  XCB_APP_PATH="$APP12"
   record xcodebuild_app "${APP12:-absent}"
   {
     echo "xcodebuild_build_rc=$XCB_RC"
@@ -641,6 +653,48 @@ if [[ -x "${X86SIM_BIN:-}" ]]; then
   } 2>&1 | tee "$EV/logs/12-xcodebuild-summary.log"
 else
   echo "x86sim unavailable; workspace build not attempted" | tee "$EV/logs/12-x86sim-missing.log"
+fi
+
+# =============================================================================
+say "13. Phase C/D/E on the real .app: install, launch, lifecycle, capture"
+# =============================================================================
+REAL_APP="$XCB_APP_PATH"
+if [[ -z "${REAL_APP:-}" || ! -d "$REAL_APP" ]]; then
+  echo "no application bundle built; runtime phases skipped" | tee "$EV/logs/13-runtime-skipped.log"
+elif [[ "$PHASE" == "build" ]]; then
+  echo "phase=build: runtime phases skipped (app=$REAL_APP)" | tee "$EV/logs/13-runtime-skipped.log"
+elif [[ ! -x "${X86SIM_BIN:-}" ]]; then
+  echo "x86sim unavailable" | tee "$EV/logs/13-runtime-skipped.log"
+else
+  {
+    "$X86SIM_BIN" devices 2>&1 | head -20
+    "$X86SIM_BIN" create 2>&1 | tail -5
+    "$X86SIM_BIN" boot 2>&1 | tail -5
+    sleep 45
+    "$X86SIM_BIN" devices 2>&1 | head -20
+  } 2>&1 | tee "$EV/logs/13a-device.log"
+
+  measure 13b-install "$WK" -- "$X86SIM_BIN" install "$REAL_APP" \
+    2>&1 | tee "$EV/logs/13b-install.console.log"
+  record install_rc "$(rc_of 13b-install)"
+
+  measure 13c-launch "$WK" -- "$X86SIM_BIN" launch --console com.example.vlc-ios \
+    2>&1 | tee "$EV/logs/13c-launch.console.log"
+  record launch_rc "$(rc_of 13c-launch)"
+
+  sleep 30
+  {
+    echo "--- processes ---"; "$X86SIM_BIN" spawn launchctl list 2>&1 | grep -i vlc | head -10
+    echo "--- crash reports ---"
+    find "$HOME/Library/Logs/DiagnosticReports" -name "*VLC*" -newermt "-10 minutes" 2>/dev/null | head -5
+  } 2>&1 | tee "$EV/logs/13d-state.log"
+
+  "$X86SIM_BIN" capture "$EV/devices" 2>&1 | tail -5 | tee "$EV/logs/13e-capture.log"
+
+  # Lifecycle: relaunch after a stop, then capture again.
+  "$X86SIM_BIN" launch com.example.vlc-ios 2>&1 | tail -5 | tee "$EV/logs/13f-relaunch.log"
+  sleep 15
+  "$X86SIM_BIN" capture "$EV/devices-second" 2>&1 | tail -3 || true
 fi
 
 # =============================================================================
@@ -701,6 +755,7 @@ lines += [
     f"* probe A + resource dir + module feature: rc={app('probe_rd_feature_rc')} app={app('probe_rd_feature_app')}",
     f"* x86sim Swift Build: setup rc={app('x86sim_swiftbuild_setup_rc')} pod rc={app('x86sim_pod_install_rc')} "
     f"xcodebuild -list rc={app('xcodebuild_list_rc')} build rc={app('xcodebuild_build_rc')} app={app('xcodebuild_app')}",
+    f"* runtime: install rc={app('install_rc')} launch rc={app('launch_rc')}",
     "", "## measured steps", "",
     "| step | rc | wall_s | cpu_s | peak_rss_mb |", "|---|---|---|---|---|",
 ]
