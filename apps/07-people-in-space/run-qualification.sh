@@ -436,10 +436,13 @@ if [[ -n ${sim_app:-} ]]; then
     if [[ -n $device_1x ]]; then
       echo "device_1x=$device_1x" > "$rt/devices.txt"
       sim_data=${X86SIM_DATA:-$HOME/.local/share/x86sim}
-      for conf in "$sim_data"/var/*"$device_1x"*/translator.conf; do
-        [[ -f $conf ]] || continue
-        printf 'X86SIM_A64_LOG_EXCEPTIONS=1\n' >> "$conf"
-        echo "translator_conf=$conf" >> "$rt/devices.txt"
+      for dir in "$sim_data"/var/*"$device_1x"*; do
+        [[ -d $dir ]] || continue
+        conf="$dir/translator.conf"
+        touch "$conf"
+        grep -q '^LOG_EXCEPTIONS=' "$conf" 2>/dev/null || printf 'LOG_EXCEPTIONS=1\n' >> "$conf"
+        echo "translator_conf=$conf content=$(tr '\n' ';' < "$conf")" >> "$rt/devices.txt"
+        x86sim translator "$device_1x" > "$rt/translator-settings.txt" 2>&1 || true
       done
       log "device $device_1x booted; functional journeys"
       if run_journeys functional "$device_1x" \
@@ -488,8 +491,8 @@ if [[ -n ${sim_app:-} ]]; then
           head -60 "$f" || true
         done
       } > "$rt/crash-objc-exception.txt" 2>&1
-      grep -aE "NSException|reason:|objc_exception" "$rt/crash-objc-exception.txt" | head -20 \
-        | while IFS= read -r line; do log "crash: $line"; done
+      grep -aE "NSException|reason:|objc_exception" "$rt/crash-objc-exception.txt" 2>/dev/null \
+        | head -20 | while IFS= read -r line; do log "crash: $line"; done || true
       X86SIM_CI_FIDELITY=fast X86SIM_CI_BASE=ci-base X86SIM_CI_POOL=ci \
         bash "$GITHUB_WORKSPACE/.deps/x86sim/ci/x86sim-ci.sh" down > "$rt/down-1x.log" 2>&1 || true
 
