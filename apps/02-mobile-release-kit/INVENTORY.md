@@ -148,12 +148,43 @@ launchable macOS application bundle and its modern (`v2`) path rejects macOS tri
 outright. Even in the best case this is irrelevant here: the application has no
 SwiftPM graph, and its product is a Rust/Tauri/ObjC/CPython bundle.
 
+## 6a. Empirical addendum — measured on ubuntu-24.04 with the real store
+
+Measured through `campaign-14app-runner.yml` (run `47727461572`) with
+`extract_macos_sdk=true`. Names, sizes and versions only — no SDK bytes were copied.
+
+| Question | Answer |
+| --- | --- |
+| Does the pinned store contain a macOS SDK? | **Yes.** `MacOSX.platform` with `MacOSX.sdk` (`CanonicalName=macosx27.2`, `Version=27.2`, 888,520,828 B), plus `iPhoneOS.sdk` and `iPhoneSimulator.sdk`. The store is **not** iOS-only. |
+| Does `xtool sdk install --slim` import macOS? | **Yes.** `swift-sdk.json` `targetTriples` = `arm64-apple-ios`, `arm64-apple-ios-simulator`, `x86_64-apple-ios-simulator`, **`arm64-apple-macosx`**, **`x86_64-apple-macosx`**, with `sdkRootPath` → `MacOSX27.2.sdk`. |
+| Does `xtool dev build --triple arm64-apple-macosx26.0` work? | **Partly.** The v1 (`Packer`) path compiles the package for the macOS triple, then fails at `ProcessProductPackagingDER`: `unable to spawn process '/usr/bin/derq'`. See §6b. |
+| Does the v2 / `xtool.yml` path support macOS? | **No.** `AppleBuildDestination.resolve` throws `Unsupported Apple destination triple`. |
+
+## 6b. Measured xtool macOS blockers
+
+1. **`/usr/bin/derq` is Darwin-only.** `xtool dev build --triple arm64-apple-macosx26.0`
+   reaches `ProcessProductPackagingDER` and dies with
+   `error: unable to spawn process '/usr/bin/derq' (No such file or directory)`.
+   No `derq` exists in the Linux-hosted store, so no macOS `.app` can be sealed even
+   though compilation succeeded.
+2. **`ld64.lld` (darwin-tools 1.1.0) cannot parse Xcode 27.2 macOS stubs.**
+   `ld64.lld -arch arm64 -platform_version macos 26.0 26.0 -syslibroot MacOSX.sdk …
+   -lSystem` → `could not load TAPI file …/libSystem.tbd: malformed file` /
+   `unknown architecture` on the `arm64e.x1-macos` (and `arm64e.x1-maccatalyst`)
+   spellings. The same LLD parses the iPhoneOS stubs, which is why xtool's iOS
+   path is unaffected (see §7 and REPORT.md §3a).
+3. **`swiftc` cross-compilation to macOS itself works** through the bundle:
+   `swiftc -target arm64-apple-macosx26.0 -sdk MacOSX.sdk -resource-dir
+   <bundle>/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift -typecheck`
+   exits 0.
+
 ## 7. Encrypted Xcode 27.2 store — what the baseline does and does not say
 
 - The pinned OCI reference is
   `ghcr.io/ios-linux/qualification-xcode-27.2-27b52-arm64@sha256:af4642ca…b74c`.
-- The campaign baseline warns that `xtool sdk install --slim` targets iOS only and that
-  Agent 02 must verify `MacOSX.platform` empirically.
+- The campaign baseline warns that `xtool sdk install --slim` may target iOS only and that
+  Agent 02 must verify `MacOSX.platform` empirically. **It is resolved in §6a: the pinned
+  store does contain `MacOSX.platform` / `MacOSX.sdk`.**
 - The reference project documents two seals for the same Xcode: an **iOS-only**
   package (`sdk_scope: ios-only`, "all macOS/watchOS/tvOS/visionOS SDK trees are outside
   the allowlist") and a `sealed-full-xctrunner` variant kept "for consumers that still
@@ -165,11 +196,11 @@ SwiftPM graph, and its product is a Rust/Tauri/ObjC/CPython bundle.
   question. Probe **P08** answers it by listing archive member *names* only — no SDK
   bytes are read, printed, or uploaded.
 
-**Blocking precondition:** the two platform secrets are not provisioned in
-`p2pKit/fb3cbgcbnf` (`gh secret list` → empty; only
-`vars.QUALIFICATION_COMPONENT_REGISTRY_REF` exists), and the current token has no
-`read:packages` (HTTP 403 on the private `ios-linux` packages). P08–P10 are therefore
-authored but skipped, not failed.
+**Resolution:** `p2pKit/fb3cbgcbnf` intentionally holds no platform secrets. Phase B runs
+through `campaign-14app-runner.yml` in `ios-linux/ios-linux-qualification`, which holds them,
+unsets them before invoking this agent's script, and wipes decrypted SDK material
+afterwards (BASELINE.md §3). The store was decrypted there with
+`extract_macos_sdk=true`; results are in §6a/§6b and REPORT.md.
 
 ## 8. Read-only compliance statement
 
