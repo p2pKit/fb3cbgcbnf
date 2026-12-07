@@ -234,3 +234,22 @@ kira-manga/kira-app  branch qualify/ios-linux-campaign -> a31d68a1ccb2eaeea3a29d
 Result: **unchanged — Phase B/C/D/E remain BLOCKED.** No workflow was dispatched, because a run
 without the age identity and GHCR token aborts at provisioning and would produce no qualification
 signal. The lane is ready to execute the moment §9.1 item 1 (and ideally item 2) is satisfied.
+
+### 9.6 Remediation applied on the qualification branch (2026-12-07, owner-authorized)
+
+Branch `kira-manga/kira-app` `qualify/ios-linux-campaign` now carries exactly three commits over the
+pinned `e1b9338`: the workflow, `Kotlin 2.4.21` + Firebase-optional `AppDelegate`, and a workflow sync.
+The external manifest builds the **real host** (no harness), the `QUALIFICATION_COMPONENT_REGISTRY_REF`
+variable is set on the repository, and the build lane regenerates Gradle locks + sha256 verification
+metadata for the new Kotlin patch version (strict verification stays enabled for the build itself).
+
+Consequently the only remaining prerequisite is the credential pair:
+
+```
+QUALIFICATION_COMPONENT_AGE_IDENTITY   (secret)  age identity for the Xcode 27.2 store
+IOS_LINUX_GHCR_TOKEN                   (secret)  read:packages on ghcr.io/ios-linux
+```
+
+`KIRA_PACKAGES_READ_TOKEN` is already present; `v1` platform images cannot be pulled without the GHCR
+token (verified: authenticated manifest fetch → 404 for this identity), and the store cannot be
+decrypted without the age identity.

@@ -1,18 +1,20 @@
 # xtool.yml v2 — EXTERNAL qualification manifest for kira-manga/kira-app
 #
-# This file is NEVER committed to the application repository. The workflow copies it to
-# `<app-checkout>/xtool.yml` in the job-local runner copy and `manifest/apply-manifest.sh`
-# verifies that no tracked application file changed (`git status --porcelain` must be empty).
+# Not committed to the application repository. The workflow copies it to `<app>/xtool.yml`
+# in the job-local checkout and `manifest/apply-manifest.sh` verifies no tracked file changed.
 #
-# Schema: ios-linux/xtool@4af76c88 Sources/PackLib/PackSchema.swift (PackSchemaBase v2).
-# Template lineage: ios-linux/ios-linux-qualification integrations/option-a/parlor/xtool.yml
-# (a Compose Multiplatform `:composeApp` framework host on ubuntu-24.04).
+# Schema: ios-linux/xtool@4af76c88 Sources/PackLib/PackSchema.swift (PackSchemaBase v2) +
+# BundleAssembler `infoPath` variable expansion (`$(PRODUCT_BUNDLE_IDENTIFIER)`, etc.).
 #
-# SCOPE: builds the REAL `:composeApp` Kotlin/Compose framework from the pinned app source and
-# mounts it in a QUALIFICATION HARNESS host (`.option-a/host/`). The harness substitutes only the
-# Swift entry point and delegate so that the build does not require Firebase 12.15.0 (SwiftPM),
-# which xtool.yml v2's host compiler cannot resolve. Results are harness-scoped evidence, never
-# shipping-app evidence. See manifest/README.md.
+# SCOPE: builds the **real application host** — the app's own `iOSApp.swift`, `AppDelegate.swift`,
+# `ContentView.swift` and the shipping native UIKit reader — against the real `:composeApp`
+# framework. Firebase is not linked because the app's AppDelegate now guards its Firebase imports
+# with `#if canImport(...)` and every Firebase call site is already Release-only (`#if !DEBUG`);
+# a Debug host therefore behaves exactly as the app's own Debug build does.
+#
+# XcodeGen is not required on Linux: this manifest supplies the host source list, Info.plist and
+# resources that project.yml would otherwise generate. project.yml remains authoritative for
+# macOS/Xcode builds.
 
 version: 2
 product: Kira
@@ -24,9 +26,9 @@ host:
   deploymentTarget: "15.0"
   marketingVersion: "1.0.7"
   buildVersion: "1"
-  # Real, unmodified application sources (SwiftUI wrapper + the shipping native UIKit reader +
-  # Privacy manifest). The harness entry file is the only non-application source.
   sources:
+    - "iosApp/iosApp/iOSApp.swift"
+    - "iosApp/iosApp/AppDelegate.swift"
     - "iosApp/iosApp/ContentView.swift"
     - "iosApp/iosApp/NativeReader/ReaderBoundaryCell.swift"
     - "iosApp/iosApp/NativeReader/ReaderChildController.swift"
@@ -46,14 +48,16 @@ host:
     - "iosApp/iosApp/NativeReader/ReaderStrings.swift"
     - "iosApp/iosApp/NativeReader/PagedReaderViewController.swift"
     - "iosApp/iosApp/NativeReader/WebtoonReaderViewController.swift"
-    - ".option-a/host/KiraQualificationHost.swift"
+  # DEBUG is the app's ordinary Run configuration and the only one that needs no Firebase config.
   debugSwiftDefines: ["DEBUG"]
   emitDSYM: true
-  # Harness metadata derived from the real Debug plist (iosApp/iosApp/Info-Debug.plist) with the
-  # build-setting placeholders resolved to literals. Bundle identity and background-mode
-  # declarations are preserved; Firebase-related keys are kept exactly as the Debug plist has
-  # them (all disabled), so the harness cannot silently enable Firebase behaviour.
-  infoPath: ".option-a/host/QualificationInfo.plist"
+  # The application's real Debug Info.plist. xtool expands the $(SETTING) placeholders it provides;
+  # the two KIRA_* placeholders project.yml resolves from build settings are supplied below.
+  infoPath: "iosApp/iosApp/Info-Debug.plist"
+  infoOverrides:
+    KiraAppStoreID: "6792232678"
+    KiraCrashDiagnosticsEnabled: "NO"
+  entitlementsPath: "iosApp/iosApp/iosApp-nopush.entitlements"
   assetCatalogs: ["iosApp/iosApp/Assets.xcassets"]
   appIcon: "AppIcon"
   extraLinkerFlags: ["-map", ".option-a/host-link.map"]
@@ -67,12 +71,9 @@ frameworks:
     linkage: "static"
     bundleID: "me.manga.kira.debug.ComposeApp"
     gradleArgs:
-      # Compose 1.11 + no SwiftPM import resolution on Linux.
       - "-Pkotlin.disableSwiftPMImport=true"
-      # The application refuses non-strict verification (settings.gradle.kts:19).
       - "--dependency-verification=strict"
       - "--no-configuration-cache"
-      - "--no-build-cache"
       - "-PkiraUseMavenLocal=false"
     preLinkTasks:
       - ":composeApp:compileKotlin{GradleTarget}"
@@ -87,7 +88,6 @@ frameworks:
     composeResourcesTask: ":composeApp:{gradleTarget}AggregateResources"
     composeResourcesPath: "composeApp/build/kotlin-multiplatform-resources/aggregated-resources/{gradleTarget}"
 
-# Real application resources that ship in the bundle (copied, not modified).
 resources:
   - "iosApp/iosApp/PrivacyInfo.xcprivacy"
   - "iosApp/iosApp/Settings.bundle"

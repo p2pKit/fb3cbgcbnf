@@ -36,6 +36,10 @@ on:
         description: Fail when any required simulator gate is not passing
         type: boolean
         default: false
+      refresh_dependencies:
+        description: Regenerate Gradle locks + verification metadata for Kotlin 2.4.21 (first run on this branch)
+        type: boolean
+        default: true
 
 permissions: {}
 
@@ -213,6 +217,7 @@ jobs:
           QUALIFICATION_REPO: ${{ github.workspace }}/.qualification
           PLATFORM_REPO: ${{ github.workspace }}/.platform
           APP_CHECKOUT: ${{ github.workspace }}
+          REFRESH_LOCKS: ${{ inputs.refresh_dependencies && '1' || '0' }}
         run: bash .qualification/apps/01-kira-manga/scripts/qualify.sh
 
       - name: Confirm the application tree is unchanged
@@ -232,6 +237,8 @@ jobs:
             ${{ runner.temp }}/kira-export/build-receipt.json
             ${{ runner.temp }}/kira-export/xtool-receipt.json
             ${{ runner.temp }}/kira-export/xtool-build.log
+            ${{ runner.temp }}/kira-export/deps/
+            ${{ runner.temp }}/kira-export/deps-refresh.log
           retention-days: 14
           if-no-files-found: error
 
