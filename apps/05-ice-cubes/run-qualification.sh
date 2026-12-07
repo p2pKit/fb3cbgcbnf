@@ -310,12 +310,10 @@ else
     mkdir -p "$out"
 
     run_step "runtime:$fid:prepare" 1400 bash "$CI_SCRIPT" prepare
-    if [[ "$(journal_status "runtime:$fid:prepare")" != "ok" ]]; then
-      # Keep x86sim's own diagnosis in the summary (setup check "fail" lines).
-      why=$(grep -E "^fail |setup needed: true" "$LOGS/runtime_${fid}_prepare.log" 2>/dev/null | head -2 | tr '\n' ' ')
-      journal "runtime:$fid:blocked" "blocked" 0 "" "prepare failed: ${why:-see prepare log}"
-      return 0
-    fi
+    # `prepare` exits non-zero while any "setup needed" item remains, yet the runtime and Apple's
+    # simulator parts may already be in place. Record it and try to boot anyway; a boot failure is
+    # the real gate.
+    PREPARE_STATE=$(journal_status "runtime:$fid:prepare")
 
     # `x86sim-ci.sh boot` writes devices=/device=/pool= to $GITHUB_OUTPUT; read that instead of
     # scraping stdout, which also carries ::group:: progress lines.
@@ -326,7 +324,8 @@ else
     [[ -n "$device" ]] || device=$(sed -n 's/^devices=//p' "$boot_out" | head -1 | cut -d, -f1)
     [[ -n "$device" ]] || device=${names%%,*}
     if [[ -z "$device" || ! "$device" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]]; then
-      journal "runtime:$fid:boot" "failed" 0 "" "no valid device name (boot stdout: ${names:0:120})"
+      why=$(grep -E "^fail |setup needed" "$LOGS/runtime_${fid}_prepare.log" 2>/dev/null | head -2 | tr '\n' ' ')
+      journal "runtime:$fid:boot" "failed" 0 "" "no valid device name (prepare=$PREPARE_STATE; boot stdout: ${names:0:120}; ${why})"
       return 0
     fi
     printf '%s\n' "$device" > "$WORK_DIR/device-$fid.txt"
