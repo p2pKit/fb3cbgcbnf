@@ -174,7 +174,39 @@ PY
 run_step "go: toolchain" "$LOGS/go.log" need_go
 
 # ------------------------------------------------------------------------------------------
-# 2. Application checkout (pinned, pristine) + harness manifest
+# 3. clang shim: give xtool's C/ObjC compile the SDK's clang resource directory
+# ------------------------------------------------------------------------------------------
+# xtool compiles the app's C sources with `clang` resolved from PATH and passes only
+# `-target/-isysroot/-fmodules` (PackLib/OriginalHostCompiler.compileObjCSource). Apple's SDK
+# module maps refuse to build when the *host* clang builtin headers are on the search path:
+#     DarwinFoundation1.modulemap:306:8: error: module '_c_standard_library_obsolete' requires
+#     feature 'found_incompatible_headers__check_search_paths'
+# The Swift side is unaffected because xtool passes the SDK's clang resource dir to the importer
+# and the linker. This shim provides the same resource dir to the C compiler through PATH.
+STEP=clang-shim
+make_clang_shim() {
+  local bundle="${SWIFT_SDK_BUNDLE:-}"
+  [[ -n "$bundle" && -d "$bundle" ]] || { info "SWIFT_SDK_BUNDLE unset; keeping host clang"; return 0; }
+  local res="" d
+  for d in "$bundle/usr/lib/swift/clang" "$bundle"/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/*; do
+    if [[ -f "$d/lib/darwin/libclang_rt.iossim.a" ]]; then res="$d"; break; fi
+  done
+  if [[ -z "$res" ]]; then record SKIP "clang shim: SDK clang resource dir" "not found under $bundle"; return 0; fi
+  local real; real=$(command -v clang-20 || command -v clang)
+  mkdir -p "$WORK_DIR/shim"
+  {
+    echo '#!/usr/bin/env bash'
+    echo "exec $real -resource-dir $res \"\$@\""
+  } > "$WORK_DIR/shim/clang"
+  chmod 755 "$WORK_DIR/shim/clang"
+  export PATH="$WORK_DIR/shim:$PATH"
+  echo "clang -> $real -resource-dir $res" > "$EVID/clang-shim.txt"
+  record PASS "clang shim: SDK clang resource dir" "$res"
+}
+make_clang_shim
+
+# ------------------------------------------------------------------------------------------
+# 4. Application checkout (pinned, pristine) + harness manifest
 # ------------------------------------------------------------------------------------------
 STEP=fetch
 APP_TREE="$WORK_DIR/wireguard-apple"
