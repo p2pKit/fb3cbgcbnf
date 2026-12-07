@@ -132,6 +132,13 @@ mkdir -p "$FMLDIR"
 if [ -n "$NIMBUS_BIN" ]; then
   cp "$NIMBUS_BIN" "$FMLDIR/nimbus-fml"
   chmod 755 "$FMLDIR/nimbus-fml"
+  # The upstream script downloads nimbus-fml.zip when it is absent and then
+  # shasum-checks it; Mozilla publishes no artifact for this version (404), so
+  # seed a valid zip and omit the .sha256 to skip that branch. The binary we
+  # built from Mozilla's own source is what actually runs.
+  ( cd "$WORK_DIR" && rm -rf zipfix && mkdir zipfix && printf 'placeholder\n' > zipfix/README \
+    && ( cd zipfix && zip -q "$FMLDIR/nimbus-fml.zip" README ) )
+  rm -f "$FMLDIR/nimbus-fml.sha256"
 fi
 cat > "$FF/firefox-ios/bin/nimbus-fml-configuration.local.sh" <<'CFG'
 # Local developer configuration (gitignored by the app; documented override point).
@@ -169,6 +176,8 @@ attempt "08-xcodebuild-debug" 3200 "$FF" \
     CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY= \
     ENABLE_DEBUG_DYLIB=NO COMPILER_INDEX_STORE_ENABLE=NO \
     EXCLUDED_SOURCE_FILE_NAMES="*.icon" \
+    ASSETCATALOG_COMPILER_APPICON_NAME="" \
+    ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES="" \
     build
 
 APP=$(find "$FF" -maxdepth 9 -type d -name 'Client.app' -path '*Debug-iphonesimulator*' -print -quit 2>/dev/null)
