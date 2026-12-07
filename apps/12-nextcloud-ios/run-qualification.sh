@@ -162,7 +162,7 @@ native_build() {
     -destination "$destination" -derivedDataPath "$derived" \
     CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
     CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
-    SDKROOT="$sdk" "${extra[@]}" "${NATIVE_EXTRA_SETTINGS[@]}" build 2>&1 | tee "$EVIDENCE_DIR/logs/native-$configuration.log"
+    SDKROOT="$sdk" "${extra[@]}" build 2>&1 | tee "$EVIDENCE_DIR/logs/native-$configuration.log"
   local status=${PIPESTATUS[0]}
   set -e
   return "$status"
@@ -181,23 +181,9 @@ if curl --fail --silent --show-error --location --retry 2 --max-time 300 \
   fi
 fi
 
-NATIVE_EXTRA_SETTINGS=()
 if [[ -n "$XCODEBUILD" ]]; then
   STAGE_NATIVE_DEBUG="failed"
   NATIVE_DD_DEBUG="$WORK_DIR/dd-debug"
-  # Swift Build did not pass the OpenSSL binaryTarget's Headers to the Share
-  # extension's Clang dependency scanner (the app target compiled it, Share did
-  # not).  Point every target's Clang invocation at the same public xcframework
-  # headers used by Package.resolved.  Harness build configuration only; no
-  # project or dependency source is modified.
-  if [[ -n "$OPENSSL_XCFRAMEWORK" ]]; then
-    OPENSSL_FW=$(find "$OPENSSL_XCFRAMEWORK" -type d -name 'OpenSSL.framework' 2>/dev/null \
-      | grep -m1 'simulator' || true)
-    if [[ -n "$OPENSSL_FW" ]]; then
-      NATIVE_EXTRA_SETTINGS+=("OTHER_CFLAGS=-I$OPENSSL_FW/Headers -I$OPENSSL_FW/Headers/openssl")
-      log "OpenSSL headers -> $OPENSSL_FW/Headers"
-    fi
-  fi
   log "=== native xcodebuild: Debug simulator ==="
   if native_build Debug iphonesimulator "generic/platform=iOS Simulator" "$NATIVE_DD_DEBUG"; then
     candidate="$NATIVE_DD_DEBUG/Build/Products/Debug-iphonesimulator/${APP_TARGET}.app"
