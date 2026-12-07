@@ -6,7 +6,7 @@
 **Platform baseline:** `xtool 4af76c8807293861beb9fe948b781477ec3d35bf` · `x86sim 0b82626e615b3f3547b6d52e8d2c9a41e78e8391` · `metal2vulkan e6a538c6b` · `ui-test-actions eb4aa1116513de6228b23a599782a7a2c2e16f41` · Xcode 27.2 / 27B52 · iOS runtime 24B8117 · `ubuntu-24.04` GitHub-hosted runners (4 vCPU / 16 GB)
 **Agent:** 08 · **Branch:** `agent-08-firefox-ios` in `p2pKit/fb3cbgcbnf` · **Date:** 2026-12-07
 **Execution:** 9 workflow runs in `ios-linux/ios-linux-qualification` via `campaign-14app-runner.yml` (all evidence artifacts retained 7 days)
-**Toolchain re-verification:** `xtool 9ce1fa468` (`sha256:e9f36935…`, PR #31) + `x86sim 69199475a` (`sha256:533cb3cd…`) — see §4.5
+**Toolchain re-verification:** `xtool 9ce1fa468` (`sha256:e9f36935…`, PR #31) + `x86sim 69199475a` — §4.5. Follow-up pin `a2809ec34` could not run: runner provisioning fails — §4.6
 
 ---
 
@@ -131,6 +131,27 @@ Two further observations from the same run:
 
 * **The engine still cross-compiles on the new toolchain** — `BrowserKit/WebEngine` debug build `rc=0` in 81 s, so #24/#26 changes introduced no regression. (Note for integrators: with the new toolset schema Swift Build is selected by default and requires `XCODE_EXTRA_PLATFORM_FOLDERS=<bundle>/Developer/Platforms` plus `PATH` including `<bundle>/toolset/bin`; `--build-system native` does *not* work with this toolset — it fails with `unable to load standard library for target 'arm64-apple-ios15.0-simulator'`.)
 * **`BrowserKit --build-tests` now produces 15 `.xctest` bundles** and reports zero `strip-bitcode` errors, but stops at `CompileAssetCatalogVariant`: the SDK's own `Developer/usr/bin/actool` shim fails with `19: exec: actool: not found` (commented on `#22`). So Firefox's test bundles still have two independent gates: this actool shim and #25.
+
+### 4.6 Attempted verification on `a2809ec34` (PR #36/#37) — blocked in the runner
+
+The follow-up pin `xtool a2809ec34277a56f4bf455ec7fcde9853f814f34` (OCI `sha256:03658d6c73e84509664bad078b1a2436fec0c701774345dce3ca71b4aa2794ef`, `x86sim afeb2c074`) could not be exercised: the campaign runner's **provisioning step fails before any agent script runs**.
+
+* Run [`47753710912`](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47753710912): step 9 `Provision pinned baseline tools` → failure; step 10 (agent script) skipped.
+* Run [`47754129862`](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47754129862): identical.
+* Four other `campaign-14app-runner` runs in the same window (`47754123734`, `47754096464`, `47753843165`, `47754240978`) fail in the same step — a shared blocker, not an agent-script problem.
+
+Observed sequence in the failing step:
+
+```
+Pulled [registry] ghcr.io/ios-linux/qualification-xtool-ci@sha256:03658d6c…
+Digest: sha256:03658d6c73e84509664bad078b1a2436fec0c701774345dce3ca71b4aa2794ef
+xtool-x86_64.AppImage: OK            # SHA256SUMS check passed
+##[error]Process completed with exit code 1     # 0.58 s later, no diagnostic
+```
+
+The next commands in that step are `python3 scripts/provenance/appimage-offset.py` (raises with a traceback on a non-type-2/squashfs layout) and `unsquashfs -offset … >/dev/null`; the absence of any output points at the rebuilt AppImage's layout/compression or at `unsquashfs` failing silently. Suggested diagnosis: re-run those two commands with `set -x` and stderr visible, or rebuild the AppImage in the previous type-2/squashfs format.
+
+While this is unresolved I make **no claim** about `#25` or `#22` on `a2809ec34`; notes to that effect are on both issues. The `a2809ec34`-independent evidence in §3–§4.5 (on `9ce1fa468`) stands.
 
 ---
 
