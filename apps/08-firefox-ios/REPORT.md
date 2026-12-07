@@ -6,7 +6,7 @@
 **Platform baseline:** `xtool 4af76c8807293861beb9fe948b781477ec3d35bf` · `x86sim 0b82626e615b3f3547b6d52e8d2c9a41e78e8391` · `metal2vulkan e6a538c6b` · `ui-test-actions eb4aa1116513de6228b23a599782a7a2c2e16f41` · Xcode 27.2 / 27B52 · iOS runtime 24B8117 · `ubuntu-24.04` GitHub-hosted runners (4 vCPU / 16 GB)
 **Agent:** 08 · **Branch:** `agent-08-firefox-ios` in `p2pKit/fb3cbgcbnf` · **Date:** 2026-12-07
 **Execution:** 9 workflow runs in `ios-linux/ios-linux-qualification` via `campaign-14app-runner.yml` (all evidence artifacts retained 7 days)
-**Toolchain re-verification:** `xtool 9ce1fa468` (`sha256:e9f36935…`, PR #31) + `x86sim 69199475a` — §4.5. Follow-up pin `a2809ec34` could not run: runner provisioning fails — §4.6
+**Toolchain re-verification:** `xtool 9ce1fa468` (PR #31, partial — §4.5); `xtool a2809ec34` / `eeb1eba1b` + `x86sim afeb2c074` (PR #36/#37 — **#22, #24, #25, #26 all verified fixed**, §4.7). §4.6 records a runner provisioning failure on `a2809ec34` that was fixed (`x86sim_rev` equality check) before the successful run.
 
 ---
 
@@ -152,6 +152,31 @@ xtool-x86_64.AppImage: OK            # SHA256SUMS check passed
 The next commands in that step are `python3 scripts/provenance/appimage-offset.py` (raises with a traceback on a non-type-2/squashfs layout) and `unsquashfs -offset … >/dev/null`; the absence of any output points at the rebuilt AppImage's layout/compression or at `unsquashfs` failing silently. Suggested diagnosis: re-run those two commands with `set -x` and stderr visible, or rebuild the AppImage in the previous type-2/squashfs format.
 
 While this is unresolved I make **no claim** about `#25` or `#22` on `a2809ec34`; notes to that effect are on both issues. The `a2809ec34`-independent evidence in §3–§4.5 (on `9ce1fa468`) stands.
+
+### 4.7 Verification on `a2809ec34` / `eeb1eba1b` — all four issues green, tests build
+
+Run [`47754778742`](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47754778742) (`xtool a2809ec34`) and run [`47757012376`](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47757012376) (`xtool eeb1eba1b`), evidence artifact `campaign-08-firefox-ios-evidence`:
+
+| Check | Result |
+| --- | --- |
+| **#25** zero-dependency `MiniTests` | **PASS** — rc=0, 55 s, `MiniTests.xctest` produced, no `strip-bitcode` errors |
+| **#25** `BrowserKit --build-tests` (20 targets) | **PASS** — rc=0, 290 s, 2.49 GiB peak, **20 `.xctest` bundles** incl. `WebEngineTests`, zero error lines |
+| **#22 v3** resource tools | **PASS** — purpose-built package with `.xcassets` + `.xib` + `.xcdatamodeld` → rc=0, bundle contains `Probe.nib` (ibtool) and `Models.momd` (momc); the former `CompileAssetCatalogVariant` / `actool: not found` failure is gone |
+| **#24** git transport | **PASS** — 6/6 remote packages fetched through `xtool dev build` |
+| **#26** Obj-C host build | **PASS** — `ReproObjC.app`, Mach-O arm64, `platform iossimulator` |
+| **#27** SDK stub | still archive-gated (exit 65 at planning, 95 s) |
+| WebEngine regression | PASS |
+
+**Phase C/D probe (test execution).** Run `47757012376` built the 20 `BrowserKit` test bundles again (58 s) and then tried to execute them through `xcodebuild build-for-testing`:
+
+```
+xcodebuild: the Darwin SDK has no iPhoneSimulator.platform/Developer/Library/Xcode/Agents/XCTRunner.app,
+            which UI-test targets are made from: rebuild it from Xcode.xip        (rc=65)
+```
+
+The slim SDK store also lacks `XCTest.framework` for the simulator; `x86sim dev test` reports the same class of gap. Filed evidence to `ios-linux/xtool#46` (existing issue, complementary datapoint). In the same job `x86sim-ci.sh prepare` exited 1 at `x86sim aot update` (`nothing to pre-translate yet`), so no base device was saved and `pool up --from ci-base` failed; the runner's ordering when the runtime is fetched inside the same job is recorded there too.
+
+**Consequence:** all compile-level and stage-level gates for Firefox's engine package are now green; XCTest *execution* remains blocked by missing simulator test harness resources, and the Firefox app itself by #27 + the Nimbus generator.
 
 ---
 
