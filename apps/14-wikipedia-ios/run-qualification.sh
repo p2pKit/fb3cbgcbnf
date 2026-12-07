@@ -284,7 +284,8 @@ run_uita_phase() {
   local phase=$1
   local token_file="$WORK_DIR/uit-token-$phase"
   umask 077
-  openssl rand -hex 32 > "$token_file"
+  # no trailing newline: the digest must cover exactly the bytes the client sends
+  printf '%s' "$(openssl rand -hex 32)" > "$token_file"
   local digest
   digest=$(openssl dgst -sha256 -hex < "$token_file" | awk '{print $NF}')
 

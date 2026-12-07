@@ -98,7 +98,7 @@ run_capped app-status 120 "$X86SIM_BIN" app "$PHONE" status 2>/dev/null || true
 # ui-test-actions session
 token_file="$WORK_DIR/uit-token"
 umask 077
-openssl rand -hex 32 > "$token_file"
+printf '%s' "$(openssl rand -hex 32)" > "$token_file"
 digest=$(openssl dgst -sha256 -hex < "$token_file" | awk '{print $NF}')
 export UI_TEST_TARGET=ios UI_TEST_IOS_BACKEND=x86sim UI_TEST_IOS_X86SIM="$X86SIM_BIN"
 export UI_TEST_DEVICE="$PHONE" UI_TEST_TOKEN_SHA256="$digest"
