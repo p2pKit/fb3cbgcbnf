@@ -221,6 +221,11 @@ mkdir -p "$stage/modules"
 while IFS= read -r mod; do
 	[[ -e "$mod" ]] || continue
 	base=${mod##*/}
+	module=${base%.swiftmodule}
+	# Modules already embedded in a staged .framework must be resolved there;
+	# a duplicate -I interface can disagree with the framework binary.
+	[[ -n "${framework_names[$module]:-}" ]] && continue
+	[[ "$module" == RSCoreObjC || "$module" == RSDatabaseObjC ]] && continue
 	if [[ -d "$stage/modules/$base" ]]; then
 		continue
 	fi
