@@ -117,6 +117,16 @@ fi
 
 # --------------------------------------------------------------------------- #
 section "nimbus phase with the built tool"
+{
+  echo "## Mozilla bootstrap: bin/nimbus-fml.sh + configuration"
+  curl -sSfL --max-time 120 \
+    https://raw.githubusercontent.com/mozilla/application-services/main/components/nimbus/ios/scripts/bootstrap.sh \
+    | bash -s -- --directory "$FF/firefox-ios/bin" "$FF/firefox-ios/nimbus.fml.yaml" 2>&1 | tail -8
+  echo "bootstrap_exit=$?"
+  ls -la "$FF/firefox-ios/bin" | head -8
+} > "$EVIDENCE_DIR/06-nimbus-bootstrap.md" 2>&1
+cat "$EVIDENCE_DIR/06-nimbus-bootstrap.md"
+
 FMLDIR="$FF/firefox-ios/build/nimbus/$AS_VERSION/bin"
 mkdir -p "$FMLDIR"
 if [ -n "$NIMBUS_BIN" ]; then
@@ -158,6 +168,7 @@ attempt "08-xcodebuild-debug" 3200 "$FF" \
     ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
     CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY= \
     ENABLE_DEBUG_DYLIB=NO COMPILER_INDEX_STORE_ENABLE=NO \
+    EXCLUDED_SOURCE_FILE_NAMES="*.icon" \
     build
 
 APP=$(find "$FF" -maxdepth 9 -type d -name 'Client.app' -path '*Debug-iphonesimulator*' -print -quit 2>/dev/null)
@@ -169,7 +180,10 @@ note "debug app: ${APP:-none}"
   [ -n "$APP" ] && du -sh "$APP" && ls "$APP" | head -25
   echo
   echo "## first errors"
-  grep -nE "error:" "$EVIDENCE_DIR/08-xcodebuild-debug.log" | head -15
+  grep -nE "error:" "$EVIDENCE_DIR/08-xcodebuild-debug.log" | head -10
+  echo
+  echo "## asset-catalog context (if any)"
+  grep -n -B4 -A18 "Compile asset catalogs failed" "$EVIDENCE_DIR/08-xcodebuild-debug.log" | head -60
 } > "$EVIDENCE_DIR/08-build-summary.md"
 cat "$EVIDENCE_DIR/08-build-summary.md"
 
