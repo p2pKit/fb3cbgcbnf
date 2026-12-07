@@ -286,6 +286,14 @@ error is gone and the same XIB advances to a single standard attribute,
 `<button enabled>` (see <https://github.com/ios-linux/xtool/issues/42#issuecomment-7475342145>).
 The 5-package matrix remains green (78/69/69/70/73 s).
 
+**x86sim `c598f9007` (PR #62)** adds the `<button>` attributes
+(`enabled`/`selected`/`highlighted`/`hidden`/`tintColor`/insets); the same XIB now
+stops on `<textField clipsSubviews>` — the fourth attribute iteration on one file
+(<https://github.com/ios-linux/xtool/issues/42#issuecomment-7476505800>). Matrix
+green (52/48/47/48/48 s). The report recommends switching `ibtool` to
+warn-and-drop for unknown attributes on the standard view tree rather than adding
+one key per release.
+
 The pattern is now clear and worth stating: `ibtool`'s attribute policy is
 *strict-per-attribute*, so each fix reveals the next ordinary Interface Builder
 key (`customClass` → `simulated*Metrics` → `button.enabled`). A warn-and-drop
