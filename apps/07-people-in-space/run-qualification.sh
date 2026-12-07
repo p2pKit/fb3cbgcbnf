@@ -216,6 +216,61 @@ else
   block_reason="Apple compile probe exited $compile_status with no produced app bundle"
 fi
 
+# ------------------------------------------- 5b. platform characterisation lane
+# PURPOSE: measure the *platform* (xtool + Swift Export + x86sim) once the app's own
+# Linux portability defect is compensated externally. The compensation is a one-line
+# Gradle init script that makes `src/iOSMain` visible to the `iosMain` source set — the
+# same files macOS sees through its case-insensitive filesystem. The app checkout is not
+# modified. Results of this lane are reported separately from the "existing
+# configuration" verdict and never replace it.
+lane2_status=not-attempted
+lane2_detail=""
+if [[ ${QUAL_LANE2:-1} == 1 && $QUAL_PHASE != runtime-only ]]; then
+  log "lane 2: platform characterisation with an external source-set shim"
+  sdk="$SDKROOT_SIM"
+  stage="$app/.option-a/swift-export"
+  mkdir -p "$WORK_DIR/lane2"
+  set +e
+  (
+    cd "$app"
+    GRADLE_MODE=plain \
+    SDKROOT="$sdk" \
+    XTOOL_KONAN_TARGET=ios_simulator_arm64 \
+    XTOOL_INPUT_DIGEST="lane2-characterisation" \
+    RUNNER_TEMP="$WORK_DIR/lane2" \
+    KONAN_DATA_DIR="${KONAN_DATA_DIR:-$HOME/.konan}" \
+    bash "$APP_DIR/scripts/prepare-swift-export.sh" debug ios-simulator -I "$diag_init"
+  ) > "$build_ev/lane2-swift-export.log" 2>&1
+  lane2_export=$?
+  set -e
+  echo "swift_export_exit=$lane2_export" > "$build_ev/lane2-summary.txt"
+  if (( lane2_export == 0 )); then
+    lane2_status=swift-export-produced
+    # Feed the manifest and build the host with xtool.
+    install -m644 "$APP_DIR/xtool.yml" "$app/xtool.yml"
+    set +e
+    ( cd "$app" && xtool dev build --configuration debug --triple arm64-apple-ios-simulator \
+        --receipt "$build_ev/xtool-receipt.json" ) > "$build_ev/lane2-xtool-build.log" 2>&1
+    lane2_xtool=$?
+    set -e
+    echo "xtool_build_exit=$lane2_xtool" >> "$build_ev/lane2-summary.txt"
+    if (( lane2_xtool == 0 )); then
+      lane2_status=app-produced
+    fi
+  fi
+  {
+    echo "lane=platform-characterisation (not the existing-configuration verdict)"
+    echo "status=$lane2_status"
+    echo '--- swift export ---'
+    grep -E "What went wrong|error:|e: |not supported|Cannot|BUILD (SUCCESSFUL|FAILED)" -A3 \
+      "$build_ev/lane2-swift-export.log" | head -30 || true
+    echo '--- xtool build ---'
+    grep -E "What went wrong|error:|not supported|Cannot|Wrote to|BUILD (SUCCESSFUL|FAILED)" -A3 \
+      "$build_ev/lane2-xtool-build.log" 2>/dev/null | head -30 || true
+  } > "$build_ev/lane2-result.txt"
+  log "lane 2 status: $lane2_status"
+fi
+
 # ------------------------------------------------------------- 6. runtime phases C–E
 runtime_summary='"status": "not-executed"'
 runtime_note="no simulator .app was produced, so install/launch, functional UI and performance phases cannot run"
@@ -231,11 +286,12 @@ fi
 
 # --------------------------------------------------------------------- 7. verdict
 python3 - "$build_ev" "$ev" "$build_status" "$block_reason" "$runtime_summary" "$runtime_note" \
-  "$compile_status" "$jvm_status" "$case_probe" "$kotlin_linux_apple_supported" <<'PY'
+  "$compile_status" "$jvm_status" "$case_probe" "$kotlin_linux_apple_supported" \
+  "$diag_compile" "$diag_export" "$lane2_status" <<'PY'
 import json, sys
 from pathlib import Path
 
-build_ev, ev, status, reason, runtime_summary, runtime_note, compile_status, jvm_status, case_probe, supported, diag_compile, diag_export = sys.argv[1:13]
+build_ev, ev, status, reason, runtime_summary, runtime_note, compile_status, jvm_status, case_probe, supported, diag_compile, diag_export, lane2 = sys.argv[1:14]
 out = {
     "app": "PeopleInSpace",
     "app_commit": "2db46a039837989b3a9337a56bab832318c05fa4",
@@ -254,6 +310,11 @@ out = {
         },
     },
     "shared_logic": {"jvm_test_exit": int(jvm_status), "receipt": "build/jvm-test-result.txt"},
+    "platform_characterisation_lane": {
+        "status": lane2,
+        "note": "external source-set shim only; separate from the existing-configuration verdict",
+        "receipt": "build/lane2-result.txt",
+    },
     "runtime": json.loads("{" + runtime_summary + "}"),
     "runtime_note": runtime_note,
 }
@@ -273,6 +334,7 @@ cat > "$ev/SUMMARY.md" <<EOF
 - kotlin-linux-apple supports pinned Kotlin: $kotlin_linux_apple_supported
 - diagnostic compile (source set made visible, NOT a qualification result): $diag_compile
 - diagnostic Swift Export: $diag_export
+- platform characterisation lane (external shim, separate from the verdict): $lane2_status
 - runtime: $runtime_note
 
 $block_reason

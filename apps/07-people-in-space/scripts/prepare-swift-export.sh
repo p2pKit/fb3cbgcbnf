@@ -20,9 +20,15 @@ umask 077
 
 case "$configuration" in debug|release) ;; *) echo "bad configuration: $configuration" >&2; exit 2 ;; esac
 case "$destination" in ios-simulator|ios-device) ;; *) echo "bad destination: $destination" >&2; exit 2 ;; esac
+shift 2
+extra_args=("$@")
 
-: "${GITHUB_ACTIONS:?run inside GitHub Actions}" "${RUNNER_TEMP:?}" "${SDKROOT:?}" "${XTOOL_NATIVE_TOOL:?}"
+: "${GITHUB_ACTIONS:?run inside GitHub Actions}" "${RUNNER_TEMP:?}" "${SDKROOT:?}"
 app_root=$(pwd)
+# Two modes:
+#   * patched backend: $XTOOL_NATIVE_TOOL wraps Gradle with the patched native-utils
+#   * plain: the runner's stock Gradle wrapper (diagnostic / characterisation lane)
+runner=${XTOOL_NATIVE_TOOL:-}
 stage="$app_root/.option-a/swift-export"
 log_dir="$RUNNER_TEMP/swift-export-logs"
 mkdir -p "$log_dir"
@@ -70,19 +76,29 @@ export DERIVED_FILE_DIR="$stage/derived"
 export SRCROOT="$app_root"
 export PROJECT_DIR="$app_root"
 export PROJECT_NAME="$product"
-export KONAN_DATA_DIR="${KONAN_DATA_DIR:?set by the workflow}"
+export KONAN_DATA_DIR="${KONAN_DATA_DIR:-$HOME/.konan}"
 export XTOOL_KONAN_TARGET="$konan_target"
-export XTOOL_INPUT_DIGEST="${XTOOL_INPUT_DIGEST:?set by the workflow}"
+if [[ -n $runner ]]; then
+  export XTOOL_INPUT_DIGEST="${XTOOL_INPUT_DIGEST:?set by the caller in patched-backend mode}"
+fi
 mkdir -p "$DERIVED_FILE_DIR"
 
 gradle_log="$log_dir/embedSwiftExportForXcode-$configuration.log"
 set +e
-"$XTOOL_NATIVE_TOOL" gradle "$app_root/gradlew" \
-  :ios-export:embedSwiftExportForXcode \
-  --no-daemon --console=plain --stacktrace --max-workers=1 \
-  "-Pkotlin.native.disableCompilerDaemon=true" \
-  "-Pkotlin.native.jvmArgs=-Xmx5g -XX:ErrorFile=$RUNNER_TEMP/swift-export-%p.log" \
-  2>&1 | tee "$gradle_log"
+if [[ -n $runner ]]; then
+  "$runner" gradle "$app_root/gradlew" \
+    :ios-export:embedSwiftExportForXcode \
+    --no-daemon --console=plain --stacktrace --max-workers=1 \
+    "-Pkotlin.native.disableCompilerDaemon=true" \
+    "-Pkotlin.native.jvmArgs=-Xmx5g -XX:ErrorFile=$RUNNER_TEMP/swift-export-%p.log" \
+    "${extra_args[@]}" 2>&1 | tee "$gradle_log"
+else
+  "$app_root/gradlew" :ios-export:embedSwiftExportForXcode \
+    --no-daemon --no-configuration-cache --no-build-cache --console=plain --stacktrace --max-workers=1 \
+    "-Pkotlin.native.disableCompilerDaemon=true" \
+    "-Pkotlin.native.jvmArgs=-Xmx5g -XX:ErrorFile=$RUNNER_TEMP/swift-export-%p.log" \
+    "${extra_args[@]}" 2>&1 | tee "$gradle_log"
+fi
 status=${PIPESTATUS[0]}
 set -e
 
