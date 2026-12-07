@@ -128,8 +128,13 @@ echo "install_name_tool=$install_name_tool" > "$stage/logs/tools.txt"
 
 module_search_roots=("$probe/out" "$probe/.build")
 find_swiftmodule() {
-	local name=$1
-	find "${module_search_roots[@]}" -name "$name.swiftmodule" 2>/dev/null | head -n 1
+	local name=$1 root
+	local roots=()
+	for root in "${module_search_roots[@]}"; do
+		[[ -d "$root" ]] && roots+=("$root")
+	done
+	((${#roots[@]})) || return 0
+	find -L "${roots[@]}" -name "$name.swiftmodule" 2>/dev/null | head -n 1 || true
 }
 
 declare -A framework_names=()
