@@ -121,8 +121,11 @@ class Session:
     # --- queries ---------------------------------------------------------------------------
     @staticmethod
     def nodes(tree: dict[str, Any]) -> list[dict[str, Any]]:
+        # `agent.py snapshot` prints the server envelope {"request_id","command","ok","result"};
+        # the tree lives under "result". Reading only the top level made every probe see 0 nodes.
+        payload = tree.get("result") if isinstance(tree.get("result"), dict) else tree
         for key in ("nodes", "elements", "items"):
-            value = tree.get(key)
+            value = payload.get(key)
             if isinstance(value, list):
                 return [n for n in value if isinstance(n, dict)]
         return []
