@@ -214,6 +214,13 @@ record "x86sim_data=${X86SIM_DATA:-$HOME/.local/share/x86sim}"
 df -h / "$HOME" 2>/dev/null | tee -a "$EVIDENCE_DIR/disk.txt" || true
 
 X86SIM_CI="$GITHUB_WORKSPACE/.deps/x86sim/ci/x86sim-ci.sh"
+# x86Sim needs Apple's SimulatorHID / CoreSimulatorBridge (and the xctest agents)
+# from the Xcode archive before any device can boot. The runner decrypts the
+# Xcode.app but does not run this step, so do it here when the tree exists.
+if [[ -d "${XCODE_APP_DIR:-/nonexistent}" ]]; then
+  run_capped x86sim-setup-sim-parts 1200 \
+    bash -c "x86sim dev setup sdk --xip '$XCODE_APP_DIR'"
+fi
 record "x86sim_ci_dir=$X86SIM_CI_DIR"
 test -x "$X86SIM_CI_DIR/bin/x86sim" && record "x86sim_ci_bin=ok" || record "x86sim_ci_bin=missing"
 run_capped x86sim-prepare 3600 bash "$X86SIM_CI" prepare

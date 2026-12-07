@@ -248,3 +248,82 @@ the runtime phases.
    `apps/14-wikipedia-ios/audit/generate_host_manifest.py` +
    `xtool dev build`, whose log is published as evidence of exactly where the
    expression fails.
+
+---
+
+## 5. What the platform actually did (measured, not inferred)
+
+The central runner (`ios-linux/ios-linux-qualification` →
+`campaign-14app-runner.yml`) provisioned the pinned toolchain, the decrypted
+Xcode 27.2 slim SDK, `xtool`, `x86sim`, `actool` and `ui-test-actions`, then ran
+`run-qualification.sh`. Three runs are relevant; the ledger is in `EVIDENCE.md`.
+
+### 5.1 Swift compilation and app assembly work
+
+| Attempt | Result |
+|---|---|
+| Minimal SwiftPM package with **no** resources (`probe-plain`) | **built in 67 s** → `xtool dev build` produces an `.app` |
+| Application package `WMFLocalizations` (117 `.lproj`, strings only) | **built in 113 s** → `WikipediaLocalizationHarness.app` |
+
+That settles the toolchain question: Darwin SDK installation, Swift 6.4.3
+cross-compilation, linking with `ld64.lld`, Info.plist generation and `.app`
+assembly all function on `ubuntu-24.04`.
+
+### 5.2 Xcode-only resources do not compile
+
+Five 12-line probe packages, each adding exactly one resource kind
+(`audit/swb-resource-probe.sh`):
+
+| Probe | Resource | Result | Tool the build asked for |
+|---|---|---|---|
+| `plain` | none | **pass**, 67 s | — |
+| `strings` | `Localizable.strings` | manifest error in the first run (probe bug: `defaultLocalization`), re-run pending | none |
+| `assets` | `Assets.xcassets` + 1×1 PNG | **fail**, 2 s | `actool` |
+| `xib` | one trivial `.xib` | **fail**, 0 s | `ibtool` |
+| `coredata` | one trivial `.xcdatamodeld` | **fail**, 3 s | `momc` |
+
+Identical failure text in all three cases:
+
+```
+error: The command `(... /xtool/.xtool-tmp/actool --version --output-format xml1)` failed to launch.
+       .../xtool/.xtool-tmp/actool is not an executable file.
+error: Could not determine generated file paths for Core Data code generation:
+       (... /xtool/.xtool-tmp/momc --dry-run ...) failed to launch.
+       .../xtool/.xtool-tmp/momc is not an executable file.
+error: Build failed
+```
+
+The same three tools are exactly what the application's own packages need:
+`WMFComponents/Resources` (asset catalog, XIBs) and
+`WMFData/Sources/WMFData/Resources/WMFData.xcdatamodeld`. The full harness
+therefore fails in 7 s with the identical message, while the strings-only
+harness builds.
+
+`actool` is present in the runner (`ACTOOL_BIN=$RUNNER_TEMP/baseline-tools/bin/actool`,
+built from `x86sim/tools/dev/actool`) and `x86sim tool ibtool` exists, yet the
+Swift Build path neither resolves nor executes them; `momc` has no Linux
+counterpart in the pinned image at all.
+
+### 5.3 The app target remains blocked exactly as predicted
+
+The external Option-A manifest, generated from the real project (889 sources),
+fails in **0 seconds**:
+
+```
+Compiling original host 'WikipediaQualificationHost' for arm64-apple-ios17.0-simulator...
+.../WMF Framework/Localization/WMFLocalization.m:1:9: fatal error: 'WMF/WMFLocalization.h' file not found
+Error: exited(1)
+```
+
+This is the §2.2 prediction confirmed by the toolchain: the modular `WMF`
+framework must exist before the app compiles, and the manifest format cannot
+build it.
+
+### 5.4 Revised build verdict
+
+| Slice | Verdict |
+|---|---|
+| Application-owned package code (strings-only resources) | ✅ **builds** (Debug, arm64 simulator) |
+| Packages carrying `.xcassets` / `.xib` / `.xcdatamodeld` | ❌ **blocked** by the Swift Build resource pipeline |
+| Full application target | ❌ **blocked** (macOS build phase + modular framework + Xcode-only resources + extensions) |
+| Device `.ipa` / `.dSYM` | ❌ not reached (no full app build) |
