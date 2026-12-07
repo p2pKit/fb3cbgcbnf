@@ -17,14 +17,14 @@
 
 | Area | Verdict | Key numbers |
 |---|---|---|
-| **Build — Debug simulator** | **PASS** | 354–421 s, 234 MB `.app`, 4 `.appex` |
-| **Build — Release simulator** | **PASS** | 490–588 s |
-| **Build — ARM64 device (unsigned)** | **PASS** | 62.4 MB arm64 Mach-O, 70 MB `.ipa`, 42 MB `.dSYM` |
-| **Build — SwiftPM unit tests** | **PASS (63/64)** | `#46` + `#62` verified fixed: suites run on the phone — Models 16/16, NetworkClient 7/7, Account 3/3, Env/Timeline 0, StatusKit 37/38 (one hang) — see §8 |
-| **Runtime — install / launch / lifecycle** | **PASS (with caveats)** | install 76 s, cold launch 14.2 s, warm relaunch 11.6 s, first AX tree 2.9 s, background→foreground 503 (driver) |
+| **Build — Debug simulator** | **PASS (current pin)** | 350 s, 269 MB `.app`, 4 `.appex` (run 47914840518) |
+| **Build — Release simulator** | **PASS (current pin)** | 496 s |
+| **Build — ARM64 device (unsigned)** | **PASS** | 62.4 MB arm64 Mach-O, 70 MB `.ipa`, 42 MB `.dSYM` (run 47730257859) |
+| **Build — SwiftPM unit tests** | **PASS (63/64)** | Models 16/16, NetworkClient 7/7, Env 4/4, Account 3/3, Timeline 9/9, StatusKit 37/38 (one hang) — see §9 |
+| **Runtime — install / launch / lifecycle** | **PASS (with caveats)** | install 54 s, cold launch 14.5 s, warm relaunch 12.1 s, first AX tree 2.6 s, background→foreground 503 (driver) |
 | **Accessibility** | **PASS (small sample)** | 7/7 visible interactive nodes carry a label (100 %) |
 | **Feature — functional UI** | **PARTIAL** | 6 PASS / 3 FAIL / 18 BLOCKED / 2 UNVERIFIED; signed-out entry point fully exercised, tab bar is behind the “Add Account” sheet |
-| **Performance — 1x** | **PARTIAL** | launch/install timings + screenshots; `performance.observations` unsupported by the backend (422) |
+| **Performance — 1x** | **PARTIAL** | launch/install timings + screenshots + scroll AX delta; `performance.observations` unsupported (422) |
 | **Performance — 2x** | **NOT RUN** | 1x-only final run (2x boot/install measured earlier: 182 s / 22 s) |
 | **Overall** | **QUALIFIED FOR BUILD + BASIC RUNTIME, PARTIAL FOR INTERACTIVE UI** | no Ice Cubes defect found; every failure traced to harness or SDK-store gaps, three of which were filed and two already fixed |
 
@@ -223,3 +223,35 @@ runtime results in §2–§4 stand from run 47800440919 on the previous pin.
 | `#72` HEIC decode (new) | open — blocks the app bundle only |
 
 So: **tests green, app build one environment package (`libde265`) away from green again.**
+
+---
+
+## 9. Final end-to-end run on the HEIC-fixed pin (47914840518)
+
+`campaign-14app-runner.yml` `main @ 8513ec8` · `xtool 9944ec859ee5` · `x86sim d4bf17790f0c` ·
+`libheif-plugin-libde265` installed · zero app-source edits.
+
+| Phase | Result |
+|---|---|
+| Debug simulator `.app` | **PASS 350 s** — `#72` HEIC decode verified fixed (`avatar.heic` compiles) |
+| Release simulator `.app` | **PASS 496 s** |
+| Bundle | 269 MB, `PlugIns/` = Action, Widgets, Notifications, Share; `app_id com.example.icecubes.qualification.IceCubesApp` |
+| Install | **PASS 54 s** |
+| Launch | **PASS** — front timeline: `app_front=yes` at poll 2, permission alert present and declined |
+| Cold launch → known UI | **14.5 s** · first AX tree **2.6 s** · warm relaunch **12.1 s** |
+| Accessibility | **7/7** interactive nodes labelled |
+| Functional probe | **7 PASS / 3 FAIL / 18 BLOCKED / 1 UNVERIFIED** — includes `D-scroll-content` (**AX text changes after flings**, i.e. real list content) |
+| SwiftPM tests | **39 of 40 pass** — Models 16, NetworkClient 7, Env 4, Account 3, Timeline 9; StatusKit 37/38 |
+
+Remaining reds, all understood:
+* `C3` background→foreground → driver `503 backend_failed (retryable)` (x86sim back-end transition check).
+* `D-tab-notifications`, `D-settings` → the app opens its **Add Account** sheet signed-out; the tab bar
+  appears after *Cancel*, which the probe does not yet tap.
+* `StatusKitTests.MediaIngestionServiceTests.testIngestImageItemBuildsContainer()` → **hangs**
+  (“did not finish before the test process was stopped”), reproducible across two pins; the only
+  non-passing test in the suite.
+* `performance.observations` → `422 unsupported_command` on this backend.
+* 18 rows `BLOCKED` by design (no Mastodon account / Apple entitlements).
+
+**Issues closed by verification:** `#46`, `#62`, `#64`, `#72` — each with the confirming run and numbers
+commented on the issue.

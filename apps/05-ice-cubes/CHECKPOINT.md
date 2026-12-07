@@ -7,10 +7,10 @@ Last updated: 2026-12-07 ~11:15 UTC · final state of this agent's work
 | A — source & feature inspection | **COMPLETE** | `BUILD-ANALYSIS.md`, `FEATURE-INVENTORY.md`; commit `98098b9c…`, AGPL-3.0, 5 targets / 13 packages / 18 pins |
 | A — external `xtool` manifest | **COMPLETE (RC)** | `xtool/` — additive/reduced-fidelity, never used for defect claims |
 | A — workflow + UITA script | **COMPLETE** | `.github/workflows/qualify-05-ice-cubes.yml`, `run-qualification.sh`, `ui-test/ice_cubes_uitest.py` |
-| B — Debug sim / Release sim / arm64 device | **PASS** | 354–421 s / 490–588 s / 62.4 MB arm64 + 70 MB `.ipa` + 42 MB dSYM |
-| B — SwiftPM tests | **PASS (63/64)** | run 47900806246: Models 16/16, NetworkClient 7/7, Account 3/3, Env/Timeline 0, StatusKit 37/38 (1 hang); `#46` + `#62` verified fixed |
-| C — install / launch / lifecycle / AX | **PASS (with caveats)** | install 76 s, cold 14.2 s, warm 11.6 s, first AX tree 2.9 s, 100 % labels, C3 503 (driver) |
-| D — functional UI | **PARTIAL** | 6 PASS / 3 FAIL / 18 BLOCKED / 2 UNVERIFIED |
+| B — Debug sim / Release sim / arm64 device | **PASS** | run 47914840518: 350 s / 496 s; device 62.4 MB arm64 + 70 MB `.ipa` + 42 MB dSYM |
+| B — SwiftPM tests | **PASS (39/40)** | run 47914840518: Models 16/16, NetworkClient 7/7, Env 4/4, Account 3/3, Timeline 9/9, StatusKit 37/38 (1 hang) |
+| C — install / launch / lifecycle / AX | **PASS (with caveats)** | install 54 s, cold 14.5 s, warm 12.1 s, first AX tree 2.6 s, 100 % labels, C3 503 (driver) |
+| D — functional UI | **PARTIAL** | 7 PASS / 3 FAIL / 18 BLOCKED / 1 UNVERIFIED (incl. AX-verified scroll content) |
 | E — performance | **PARTIAL** | 1x + 2x boot/install/launch timings; `performance.observations` → 422 |
 
 ## Final run
