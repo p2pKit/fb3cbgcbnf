@@ -15,8 +15,8 @@ let packages = [
 ]
 
 let products: [(name: String, package: String)] = [
-	("RSCore", "RSCore"), ("RSCoreObjC", "RSCore"),
-	("RSDatabase", "RSDatabase"), ("RSDatabaseObjC", "RSDatabase"),
+	("RSCore", "RSCore"),
+	("RSDatabase", "RSDatabase"),
 	("RSParser", "RSParser"), ("RSWeb", "RSWeb"), ("Account", "Account"),
 	("Articles", "Articles"), ("ArticlesDatabase", "ArticlesDatabase"),
 	("ActivityLog", "ActivityLog"), ("CloudKitSync", "CloudKitSync"),

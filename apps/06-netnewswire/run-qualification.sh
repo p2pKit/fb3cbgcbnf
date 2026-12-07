@@ -32,6 +32,15 @@ unset LD_LIBRARY_PATH
 exec /usr/bin/git "$@"
 GIT
 chmod 755 "$WORK_DIR/bin/git"
+# Swift Build invokes xcstringstool/momc from the SDK toolchain. The central
+# runner installs only actool; expose x86sim's pinned implementations.
+for tool in xcstringstool momc; do
+	cat > "$WORK_DIR/bin/$tool" <<EOF
+#!/bin/sh
+exec "$(command -v x86sim)" tool $tool "\$@"
+EOF
+	chmod 755 "$WORK_DIR/bin/$tool"
+done
 export PATH="$WORK_DIR/bin:$PATH"
 export PYTHONDONTWRITEBYTECODE=1
 export X86SIM_DATA=${X86SIM_DATA:-/mnt/x86sim/data}

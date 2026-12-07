@@ -3,9 +3,7 @@
 // for the requested iOS destination. It is not part of the application.
 import Foundation
 import RSCore
-import RSCoreObjC
 import RSDatabase
-import RSDatabaseObjC
 import RSParser
 import RSWeb
 import Account

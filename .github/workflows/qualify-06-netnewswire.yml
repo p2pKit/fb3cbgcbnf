@@ -111,7 +111,7 @@ jobs:
               d = YAML.load_file("apps/06-netnewswire/#{name}")
               raise name unless d["version"] == 2
               raise "#{name} sources" unless d["host"]["sources"].size == 163
-              raise "#{name} frameworks" unless d["frameworks"].size == 21
+              raise "#{name} frameworks" unless d["frameworks"].size == 19
               raise "#{name} imports" unless d["host"]["linkedFrameworks"].include?("WebKit")
             end
             puts "yaml ok"

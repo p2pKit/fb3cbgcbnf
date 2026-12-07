@@ -234,16 +234,8 @@ frameworks:
     frameworkPath: ".nnw-stage/frameworks/RSCore.framework"
     linkage: dynamic
   - producer: prebuilt
-    name: "RSCoreObjC"
-    frameworkPath: ".nnw-stage/frameworks/RSCoreObjC.framework"
-    linkage: dynamic
-  - producer: prebuilt
     name: "RSDatabase"
     frameworkPath: ".nnw-stage/frameworks/RSDatabase.framework"
-    linkage: dynamic
-  - producer: prebuilt
-    name: "RSDatabaseObjC"
-    frameworkPath: ".nnw-stage/frameworks/RSDatabaseObjC.framework"
     linkage: dynamic
   - producer: prebuilt
     name: "RSParser"

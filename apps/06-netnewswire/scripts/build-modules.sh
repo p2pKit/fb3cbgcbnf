@@ -71,7 +71,7 @@ if ((${#lib_for[@]} == 0)); then
 	done < <(find "$probe/.build" "$probe/out" -type f -name 'lib*.dylib' 2>/dev/null | sort -u)
 fi
 
-for required in RSCore RSCoreObjC RSDatabase RSDatabaseObjC RSParser RSWeb Account Articles \
+for required in RSCore RSDatabase RSParser RSWeb Account Articles \
 	ArticlesDatabase ActivityLog CloudKitSync ErrorLog FeedFinder Secrets SyncDatabase \
 	NewsBlur RSTree HTMLMetadata ArticleExtractor Images NNWZipShim; do
 	[[ -n "${lib_for[$required]:-}" ]] || {

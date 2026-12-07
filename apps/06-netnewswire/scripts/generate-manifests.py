@@ -16,11 +16,13 @@ ROOT = Path(__file__).resolve().parents[1]
 sources = [line.strip() for line in (ROOT / "sources-ios.txt").read_text().splitlines() if line.strip()]
 
 # SwiftPM products of the application's local Modules/ packages.
+# RSCoreObjC and RSDatabaseObjC are targets inside RSCore/RSDatabase; their
+# objects are linked into those dynamic products.
 MODULES = [
-    "RSCore", "RSCoreObjC", "RSDatabase", "RSDatabaseObjC", "RSParser", "RSWeb",
-    "Account", "Articles", "ArticlesDatabase", "ActivityLog", "CloudKitSync",
-    "ErrorLog", "FeedFinder", "Secrets", "SyncDatabase", "NewsBlur", "RSTree",
-    "HTMLMetadata", "ArticleExtractor", "Images",
+    "RSCore", "RSDatabase", "RSParser", "RSWeb", "Account", "Articles",
+    "ArticlesDatabase", "ActivityLog", "CloudKitSync", "ErrorLog", "FeedFinder",
+    "Secrets", "SyncDatabase", "NewsBlur", "RSTree", "HTMLMetadata",
+    "ArticleExtractor", "Images",
 ]
 
 FRAMEWORKS = [
