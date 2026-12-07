@@ -156,11 +156,13 @@ git -C "$APP_CHECKOUT" status --porcelain > "$EVIDENCE_DIR/app-clean.txt"
 # ---------------------------------------------------------------------------
 # 2. Swift Build (xcodebuild on Linux) for the Xcode project
 # ---------------------------------------------------------------------------
-if ! command -v xcodebuild >/dev/null; then
-  leg swiftbuild-setup 1500 x86sim dev setup swiftbuild || true
-  x86sim tool --wrappers "$WORK_DIR/xcodebin" >"$LOGS/xcode-wrappers.log" 2>&1 || true
-  export PATH="$WORK_DIR/xcodebin:$PATH"
-fi
+# Always ensure Swift Build is installed: the campaign runner now puts a bare
+# `xcodebuild` on PATH, whose presence does not imply that sweetpad/Swift Build
+# is present (it exits 65 with "Swift Build is not installed" otherwise). The
+# setup is idempotent and takes a few seconds when already installed.
+leg swiftbuild-setup 1500 x86sim dev setup swiftbuild || true
+x86sim tool --wrappers "$WORK_DIR/xcodebin" >"$LOGS/xcode-wrappers.log" 2>&1 || true
+export PATH="$WORK_DIR/xcodebin:$PATH"
 if command -v xcodebuild >/dev/null; then
   record xcodebuild-present passed 0 "$(command -v xcodebuild)"
   ( cd "$APP_CHECKOUT" && xcodebuild -version ) > "$EVIDENCE_DIR/xcodebuild-version.txt" 2>&1 || true
