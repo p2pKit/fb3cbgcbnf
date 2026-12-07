@@ -103,7 +103,14 @@ enum ProbeRunner {
                          detail: "no .momd/.mom in any bundle")
         }
         do {
-            let model = try NSManagedObjectModel(contentsOf: url)
+            // The iOS 26+ SDK exposes this initialiser as failable and throwing,
+            // so the result is optional. Absence is a legitimate probe result.
+            guard let model = try NSManagedObjectModel(contentsOf: url) else {
+                return Probe(id: "probe.coredata",
+                             title: "Core Data compiled model",
+                             state: .fail,
+                             detail: "\(url.lastPathComponent): initialiser returned nil")
+            }
             return Probe(id: "probe.coredata",
                          title: "Core Data compiled model",
                          state: .pass,
