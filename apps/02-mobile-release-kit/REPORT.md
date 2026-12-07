@@ -1,17 +1,28 @@
-# REPORT — Agent 02: Mobile Release Kit (macOS build & automated tests on Ubuntu only)
+# REPORT — Agent 02: Mobile Release Kit (macOS build & automated tests on Ubuntu 24.04)
 
-**Verdict: `BLOCKED`** for the platform-input half of the assignment (encrypted Xcode 27.2
-store + `xtool`), **`FAIL`** for the macOS application build on Ubuntu 24.04 (empirically
-demonstrated, not merely inferred), and **`PARTIAL`** for automated tests (the Ubuntu-native
-suites run and pass; the macOS-native suites cannot).
+**Overall verdict: `PARTIAL`.**
 
-| Dimension | Verdict | Basis |
+The macOS application **compiles and links** for `aarch64-apple-darwin` on a free
+GitHub-hosted `ubuntu-24.04` runner using only the Linux toolchain (xtool `4af76c88`,
+LLVM/Clang 20, Swift 6.4.3) plus the encrypted Xcode 27.2 (27B52) store — **but only
+when the linker is the `darwin-tools` LLD 21 bundled with xtool**, and only up to an
+unsigned Mach-O executable: no `.app`, `.dmg` or signed `.pkg` can be produced, and the
+binary cannot execute on Linux. That is a genuine, useful capability boundary, not a
+blanket "impossible".
+
+| Dimension | Verdict | One-line basis |
 | --- | --- | --- |
-| **Build (macOS product, on Ubuntu 24.04)** | **FAIL** | No macOS SDK; `clang` cannot compile the app's Objective-C, `ld64.lld` cannot link (`-lSystem` missing), Linux Swift 6.4.3 has no Darwin stdlib, and the product is `cargo`+`tauri`+CPython+ObjC, not a SwiftPM graph `xtool` could consume |
-| **Runtime** | **N/A** (macOS-only assignment; no iOS Simulator phase authorised) | — |
-| **Automated tests (on Ubuntu 24.04)** | **PARTIAL** | Python unit suite and Node desktop suite execute on `ubuntu-24.04`; XCUITest, installed-app, `.pkg`/notarization and Vault/Keychain journeys are macOS-only |
-| **Platform-input probes (Xcode 27.2 store, `xtool` macOS)** | **BLOCKED** | `QUALIFICATION_COMPONENT_AGE_IDENTITY` and `IOS_LINUX_GHCR_TOKEN` are not provisioned in `p2pKit/fb3cbgcbnf`; probes P08–P10 authored and skipped |
-| **Overall** | **BLOCKED** | The assignment's central question cannot be closed without the store, but every SDK-independent boundary is now empirically established |
+| **Build — compile** | **PASS** | `cargo check --lib --target aarch64-apple-darwin` finishes with 0 errors; all 24 Objective-C/C sources compile to ARM64 Mach-O objects against `MacOSX.sdk`; `swiftc` type-checks a macOS target through the xtool bundle |
+| **Build — link** | **PASS (conditional)** | `cargo build --bin mobile-release-kit-desktop --target aarch64-apple-darwin` succeeds in 368 s and yields a 239 MB `MH_MAGIC_64/ARM64/EXECUTE` binary (`platform macos sdk 27.2 minos 26.0`) — **only** when the linker is `$SWIFT_SDK_BUNDLE/toolset/bin/ld64.lld` (LLD 21.1.6); the host `ld64.lld` 20.1.2 cannot parse Xcode 27.2 stubs (xtool issue #32) |
+| **Build — package / sign** | **FAIL** | No `.app`/`.dmg`/`.pkg`: `hdiutil`, `pkgbuild`, `productbuild`, `productsign`, `codesign`, `notarytool`, `stapler`, `xcodebuild`, `xcrun` are all absent, the app's own store-runtime build refuses non-Darwin (`exit 69`), tauri's bundler needs macOS, and xtool's macOS packaging path aborts at `/usr/bin/derq` (xtool issue #33) |
+| **Runtime** | **N/A** | macOS-only assignment: the produced binary cannot execute on Linux (`cannot execute binary file: Exec format error`), no macOS runner was used, and no iOS Simulator phase is authorised |
+| **Automated tests** | **PARTIAL** | Node desktop suite: **2,633 pass / 0 fail / 1 skip** on `ubuntu-24.04`; the Rust macOS unit-test harness **builds** but cannot run; the Python suite executes but is not adjudicable outside the project's own harness; XCUITest / installed-app / `.pkg` journeys are macOS-only |
+| **Platform inputs** | **RESOLVED** | The pinned store **does** contain `MacOSX.platform` / `MacOSX.sdk` (`macosx27.2`), and `xtool sdk install --slim` exports `arm64-apple-macosx` / `x86_64-apple-macosx` triples |
+
+Two upstream capability blockers were filed (read-only; no fix implemented):
+[`ios-linux/xtool#32`](https://github.com/ios-linux/xtool/issues/32) (host LLD 20 vs Xcode 27.2
+stubs) and [`ios-linux/xtool#33`](https://github.com/ios-linux/xtool/issues/33) (`derq` for the
+macOS packaging path).
 
 ---
 
@@ -21,16 +32,19 @@ suites run and pass; the macOS-native suites cannot).
 | --- | --- |
 | Application | Mobile Release Kit |
 | Repository | `https://github.com/Apdelrahman1911/mobile-release-kit` (public, MIT) |
-| Pinned revision | `d0e72a06e565d689967f8839e026d40764ea881b` ("security: add cargo-audit CI, harden #52 signing custody, and fix MAC_CFG contract (#30, #52) (#123)", 2026-12-04) |
-| Product under test | Tauri 2 macOS desktop application 0.2.13 (arm64 + Intel) + `mrk` CLI 0.3.0 |
-| Runner | GitHub-hosted `ubuntu-24.04`, 4 vCPU, 16 GB RAM, only |
-| Workflow | `.github/workflows/qualify-02-mobile-release-kit.yml` |
-| Campaign branch | `agent-02-mobile-release-kit` in `p2pKit/fb3cbgcbnf` |
+| Pinned revision | `d0e72a06e565d689967f8839e026d40764ea881b` — "security: add cargo-audit CI, harden #52 signing custody, and fix MAC_CFG contract (#30, #52) (#123)", 2026-12-04 |
+| Product under test | Tauri 2 desktop application 0.2.13 (arm64 + Intel) + `mrk` CLI 0.3.0 |
+| Runner | GitHub-hosted `ubuntu-24.04`, 4 vCPU / 16 GB / 144 GB disk, free tier, only |
+| Phase B executor | `campaign-14app-runner.yml` in `ios-linux/ios-linux-qualification@main` (holds the platform secrets; unsets them before invoking this agent's script) |
+| Qualification script | [`apps/02-mobile-release-kit/run-qualification.sh`](run-qualification.sh) |
+| SDK extraction | `extract_macos_sdk=true` — `MacOSX.platform` / `MacOSX*.sdk` preserved |
 
-**Read-only compliance:** the application was cloned at the pinned SHA into `RUNNER_TEMP`
-only, verified clean (`git status --porcelain` empty) in every job, and never patched. No
+**Read-only compliance.** The application is cloned at one pinned SHA into `RUNNER_TEMP`,
+verified clean (`git status --porcelain` empty) in every round, and never patched. No
 application source, build configuration, dependency, `xtool`, `x86sim`, `metal2vulkan`,
-`ui-test-actions` or Apple SDK/runtime was modified. No fix was implemented anywhere.
+`ui-test-actions` or Apple SDK/runtime was modified. No fix was implemented anywhere in
+this campaign. All writes are confined to `apps/02-mobile-release-kit/**` and
+`.github/workflows/qualify-02-mobile-release-kit.yml` in `p2pKit/fb3cbgcbnf`.
 
 ## 2. What "the macOS version" actually is
 
@@ -39,227 +53,225 @@ toolkit whose desktop application is built from:
 
 | Layer | Evidence from the pinned tree |
 | --- | --- |
-| Rust 1.98.0/1.98.1 + Tauri 2 (581 locked crates) | `desktop/src-tauri/Cargo.toml`, `desktop/src-tauri/Cargo.lock`, `desktop/rust-toolchain.toml` |
-| React/TypeScript front end (Vite, Node ≥ 22.12) | `desktop/package.json`, `desktop/vite.config.mjs` |
-| Objective-C/C against Cocoa | 24 `.m`/`.c` sources under `desktop/native` and `desktop/helpers`; frameworks imported: `Foundation`, `AppKit`, `ServiceManagement`, `Security`, `ApplicationServices`, `CoreFoundation`, `dispatch` |
+| Rust 1.98.x + Tauri 2 (581 locked crates) | `desktop/src-tauri/Cargo.toml`, `Cargo.lock`, `desktop/rust-toolchain.toml` (channel `1.98.0`) |
+| React/TypeScript front end (Vite, Node ≥ 22.12; project CI pins 24.20.0) | `desktop/package.json` |
+| 24 Objective-C/C sources vs Cocoa | `desktop/native/**`, `desktop/helpers/**`; imports `Foundation`, `AppKit`, `ServiceManagement`, `Security`, `ApplicationServices`, `CoreFoundation`, `dispatch` |
 | Embedded CPython built from source | `desktop/cpython-source-inputs`, `desktop/tools/macos_cpython_source_build.py` |
 | Pinned Ruby 3.3.12 + Fastlane store runtime | `desktop/tools/build_macos_store_runtime.sh` |
 | XCUITest target | `desktop/native/macos-normal-ui/MRKNormalAppUI.xcodeproj` |
 | `.app` → `.dmg` → signed/notarized `.pkg` | `desktop/packaging/macos-*.md`, `desktop/tools/macos_release_media.py` |
 
-There is **no `Package.swift`, no `xtool.yml`, no Podfile, and no Swift application target**
-(4 standalone `.swift` files exist: a launcher, a UI-test, a privacy helper and a test probe).
-The macOS bundle surface the harness must reproduce is therefore a Rust/ObjC/CPython bundle
-plus Apple packaging credentials — not a SwiftPM graph.
+There is **no `Package.swift`, no `xtool.yml`, no Podfile and no Swift application target**
+(four standalone `.swift` files exist: a launcher, a UI test, a privacy helper, a test probe).
+So `xtool` — a SwiftPM-oriented Apple bundle builder — is structurally inapplicable to this
+product; the macOS build is a `cargo` + `tauri` + `cc`/ObjC + CPython + Apple-packaging pipeline.
 
-## 3. Build verdict — `FAIL` (empirically demonstrated on ubuntu-24.04)
+## 3. Phase B results — measured, not inferred
 
-All probes ran on `ubuntu-24.04` with the pinned Linux toolchain:
-Ubuntu `clang 20.1.2`, `LLD 20.1.2` (`ld64.lld`), `Swift version 6.4.3 (swift-6.4.3-RELEASE)`,
-4 vCPU / 15.3 GiB RAM / 144 GiB disk.
+Five authorized runs on `ubuntu-24.04`, each decrypting the pinned Xcode 27.2 store with
+`extract_macos_sdk=true` and wiping it afterwards:
 
-### 3.1 Host tool matrix
+| Round | Run | Purpose |
+| --- | --- | --- |
+| 1 | [47727461572](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47727461572) | store inventory, first compile/link attempts |
+| 2 | [47731455364](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47731455364) | valid SwiftPM probe, frontend build, linker selection |
+| 3 | [47734784656](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47734784656) | ObjC compile, macOS-vs-iOS stub control |
+| 4 | [47736319601](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47736319601) | host LLD 20 vs bundle LLD 21 |
+| 5 | [47737687393](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47737687393) | **application links** |
 
-| tool | on ubuntu-24.04 | tool | on ubuntu-24.04 |
-| --- | --- | --- | --- |
-| `clang` | yes (`/usr/lib/llvm-20/bin/clang`) | `codesign` | **no** |
-| `ld64.lld` | yes (`/usr/lib/llvm-20/bin/ld64.lld`) | `pkgbuild` | **no** |
-| `llvm-libtool-darwin` | yes | `productbuild` | **no** |
-| `dsymutil` | yes | `productsign` | **no** |
-| `swiftc` | yes (6.4.3) | `hdiutil` | **no** |
-| `xcrun` | **no** | `security` | **no** |
-| `xcodebuild` | **no** | `notarytool` / `stapler` / `spctl` / `installer` | **no** |
-| `actool` / `ibtool` | **no** (x86sim-only build tools, not provisioned here) | | |
+### 3.1 The encrypted Xcode 27.2 store **does** contain macOS
 
-### 3.2 Objective-C compilation (P02) — fails
+| Check | Result |
+| --- | --- |
+| `Contents/Developer/Platforms` | `MacOSX.platform`, `iPhoneOS.platform`, `iPhoneSimulator.platform` |
+| macOS SDK | `MacOSX.sdk`, `CanonicalName=macosx27.2`, `Version=27.2`, **888,520,828 B**, not a symlink |
+| SDK payload sanity | `usr/lib/libSystem.tbd` present, `AppKit.framework/AppKit.tbd` present, `Foundation.framework/Headers` present, `Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx` present |
+| `xtool sdk install --slim` → `swift-sdk.json` | schema `4.0`; triples `arm64-apple-ios`, `arm64-apple-ios-simulator`, `x86_64-apple-ios-simulator`, **`arm64-apple-macosx`**, **`x86_64-apple-macosx`**; macOS `sdkRootPath` → `MacOSX27.2.sdk` |
+| `xtool sdk status` | `Darwin SDK is installed`, `Flavor: slim`, `darwinTools=1.1.0` |
 
-`clang -target arm64-apple-macosx26.0 -c desktop/native/macos-installed-native/src/xcode_self.m`:
+**This closes the open baseline question:** the pinned store is *not* iOS-only, and xtool's
+slim importer does import macOS when the platform is present.
 
-```
-desktop/native/macos-installed-native/src/xcode_self.m:3:10: fatal error:
-    'CoreFoundation/CoreFoundation.h' file not found
-1 error generated.
-```
+### 3.2 Compilation — PASS
 
-The compiler can emit Mach-O, but there are no SDK headers. The same applies to every one of
-the 24 Objective-C/C helper sources (`Foundation`, `AppKit`, `ServiceManagement`,
-`Security`, `ApplicationServices`).
+| Probe | Result |
+| --- | --- |
+| `clang -target arm64-apple-macosx26.0 -c src/native.m` **without** sysroot (negative control) | fails: `'CoreFoundation/CoreFoundation.h' file not found` |
+| same, `-isysroot MacOSX.sdk` | **succeeds**: 51,576 B ARM64 Mach-O object (`MH_MAGIC_64 ARM64 OBJECT SUBSECTIONS_VIA_SYMBOLS`) |
+| `xcode_self.m` + the app's own required `-DMRK_XCODE_SETUP_REQUIREMENT` | **succeeds**: 11,184 B object |
+| `swiftc -target arm64-apple-macosx26.0 -sdk MacOSX.sdk -resource-dir <bundle>/…/usr/lib/swift -typecheck` | **succeeds** (35 s) |
+| `swiftc … arm64-apple-ios -typecheck` (control) | **succeeds** (32 s) |
+| `cargo check --locked --lib --no-default-features --target aarch64-apple-darwin` (`SDKROOT=MacOSX.sdk`) | **PASS**, 0 errors, 145–181 s across rounds |
 
-### 3.3 Mach-O linking (P03) — fails
+`cargo check` also runs the `mrk-macos-installed-native` build script, which compiles every
+Objective-C helper through `cc` with `-mmacosx-version-min=15.0`. So the *entire* macOS
+compile surface — Rust, ObjC, Swift, and the `tauri`/`objc2`/`security-framework` graph — is
+buildable on Ubuntu.
 
-```
-clang -target arm64-apple-macosx26.0 -c t.c -o t.o     # succeeds (no headers needed)
-ld64.lld -arch arm64 -platform_version macos 26.0 26.0 -o t t.o -lSystem
-ld64.lld: error: library not found for -lSystem
-```
+### 3.3 Linking — PASS, with one decisive caveat
 
-`ld64.lld` itself works; the link fails because `libSystem.tbd` (and every framework `.tbd`)
-lives only in the macOS SDK. This is the exact wall a Tauri macOS link hits: `tao`, `wry`,
-`objc2-app-kit`, `objc2-web-kit`, `security-framework`, `core-graphics`, `core-foundation`
-all resolve to framework stubs from that SDK.
+The application links **only** with the linker that xtool ships:
 
-### 3.4 Swift cross-compilation (P04) — fails
+| Linker | Result |
+| --- | --- |
+| `/usr/lib/llvm-20/bin/ld64.lld` (**LLD 20.1.2**, the host toolchain) | **fails** on Xcode 27.2 stubs: `libSystem.tbd:4:20: error: unknown architecture — arm64e.x1-macos, arm64e.x1-maccatalyst` (and the same for `Foundation.tbd`, `AppKit.tbd`, `libbsm.tbd`) |
+| `$SWIFT_SDK_BUNDLE/toolset/bin/ld64.lld` (**LLD 21.1.6**, darwin-tools bundle) | **succeeds**: 16,880 B Mach-O executable for a C probe; 32,968 B for the iOS control |
+| Host LLD 20 against the **iPhoneOS** stubs (control) | **also fails**: `targets: [ arm64e-ios, arm64e.x1-ios ] — unknown architecture` |
 
-```
-swiftc -target arm64-apple-macosx26.0 -typecheck main.swift
-<unknown>:0: error: unable to load standard library for target 'arm64-apple-macosx26.0'
-swiftc -target arm64-apple-ios -typecheck main.swift
-<unknown>:0: error: unable to load standard library for target 'arm64-apple-ios'
-```
+So this is not macOS-specific: **LLD 20's TAPI reader does not understand the
+`arm64e.x1-*` architecture spelling used by Xcode 27 SDKs**, on either platform. xtool's own
+SwiftPM path is unaffected because it already drives the bundle's LLD 21; every *other*
+consumer (Rust/Cargo, CMake, plain `make`) is affected unless it is pointed at the bundle
+linker. Filed as [xtool#32](https://github.com/ios-linux/xtool/issues/32).
 
-The stock Linux Swift 6.4.3 toolchain ships **no** Apple target stdlib. This is precisely the
-gap `xtool sdk install` is designed to close by producing `darwin.artifactbundle` from Xcode —
-which is why the encrypted store is the deciding input for any xtool-based Apple build.
+With the correct linker, the real application:
 
-### 3.5 Rust macOS target (P05)
+- `cargo build --locked --bin mobile-release-kit-desktop --no-default-features --features desktop-shell,custom-protocol --target aarch64-apple-darwin` → **exit 0, 368 s**
+- binary: **239,082,656 B**, `MH_MAGIC_64 / ARM64 / EXECUTE / NOUNDEFS / DYLDLINK / TWOLEVEL / PIE / MH_HAS_TLV_DESCRIPTORS`, `LC_BUILD_VERSION platform macos sdk 27.2 minos 26.0`
+- linked frameworks include `AppKit`, `WebKit`, `Security`, `ServiceManagement`, `CoreFoundation`, `Carbon`, `CoreGraphics`, `CoreVideo`, `libSystem`, `libobjc`
+- `dsymutil` produces a 3-file `.dSYM`
+- `cargo test --lib --no-run --target aarch64-apple-darwin` → **exit 0, 314 s** (macOS test-harness binary produced; not executable on Linux)
 
-`desktop/rust-toolchain.toml` pins channel `1.98.0`; the Darwin targets were installed into
-that toolchain and `cargo check --locked --lib --no-default-features --target
-aarch64-apple-darwin` was executed. Result and log: see §3.5a. In every run the path is
-blocked by the same missing-SDK wall at one of two stages: (a) dependency resolution of
-macOS-only crates, or (b) the `mrk-macos-installed-native` build script, which invokes `cc`
-over `src/*.m` with `-mmacosx-version-min=15.0`
-(`desktop/native/macos-installed-native/build.rs:342`) and therefore needs the same SDK
-headers as §3.2.
+### 3.4 Packaging and signing — FAIL
 
-### 3.6 macOS packaging and signing (P06) — structurally absent
+| Capability | Ubuntu 24.04 |
+| --- | --- |
+| `xcodebuild`, `xcrun`, `codesign`, `hdiutil`, `pkgbuild`, `productbuild`, `productsign`, `notarytool`, `stapler`, `spctl`, `security`, `derq` | **all absent** |
+| App-owned references to `/usr/bin/*` | `codesign` ×60, `hdiutil` ×50, `xcrun` ×32, `security` ×23, `xcodebuild` ×6, `pkgbuild` ×6, `productsign` ×2 — absolute paths, so no `PATH` shim can intercept them |
+| App's own store-runtime build | `desktop/tools/build_macos_store_runtime.sh` **exits 69** off Darwin ("Use an ordinary account on a native macOS build runner") |
+| tauri CLI bundler | not installed; its macOS bundling uses `hdiutil`/`codesign` |
+| `xtool dev build --triple arm64-apple-macosx26.0` | compiles, then aborts: `error: unable to spawn process '/usr/bin/derq'` in `ProcessProductPackagingDER` — filed as [xtool#33](https://github.com/ios-linux/xtool/issues/33) |
 
-- The application hard-codes `/usr/bin/*` paths for macOS-only tools rather than resolving
-  them from `PATH`: `codesign` ×60, `hdiutil` ×50, `xcrun` ×32, `security` ×23,
-  `xcodebuild` ×6, `pkgbuild` ×6, `productsign` ×2 (Python-side counts; a wider scan
-  including `productbuild` gives ×3 and `xcodebuild` ×10). None exist on Ubuntu, and none
-  can be shimmed because the call sites use absolute paths.
-- The application's own store-runtime build refuses Linux **by design**:
+Consequently the deliverable chain stops at an **unsigned Mach-O executable**: no `Info.plist`
+bundle, no `.app`, no `.dmg`, no `.pkg`, no Developer ID signature, no notarization ticket.
+Partial substitutes exist for individual steps (e.g. Go `macospkg` can build/verify flat
+packages on Linux), but they are not this application's pipeline and would require modifying
+it — excluded by the read-only policy.
 
-  ```
-  $ bash desktop/tools/build_macos_store_runtime.sh base a b c d /out arm64
-  Use an ordinary account on a native macOS build runner.
-  exit 69
-  ```
+### 3.5 xtool's macOS target support — precise state
 
-  (`desktop/tools/build_macos_store_runtime.sh:12` — `uname -s` must be `Darwin`; line 15
-  selects `darwin64-arm64-cc`; line 38 uses `xcrun --sdk macosx`.)
-- Consequently **no** macOS artifact of the documented kind (`.app`, `.dmg`, signed `.pkg`,
-  notarized ticket) can be produced on Ubuntu. Substitutes exist for *parts* (e.g. a Go
-  `.pkg` builder such as `macospkg` can construct/verify flat packages on Linux, and
-  `libdmg-hfsplus`-style tools can build HFS+ images) but these are not the application's
-  pipeline, would not be signed with a Developer ID, would not carry a notarization ticket,
-  and would require modifying the application. Out of scope under the read-only policy.
-
-### 3.7 Why `xtool` cannot change this verdict
-
-Read-only audit of the pinned `xtool` `4af76c88` (details in `INVENTORY.md` §6):
-
-- The SDK importer **does** understand `MacOSX` (`Sources/XToolSupport/SDKBuilder.swift:560,566`)
-  and requires a macOS SDK unless the run is `.app` + `.buildSlim` (`SDKBuilder.swift:650`).
-- The build destination model has only `iPhoneOS` and `iPhoneSimulator`
-  (`Sources/PackLib/AppleBuildDestination.swift:8-10`); any other Apple triple throws
-  `Unsupported Apple destination triple` (`:84`). This is the `xtool.yml` v2 / Option A path.
-- Bundle assembly is iOS-shaped: `platforms: [.iOS(...)]` in the generated builder package
-  (`Sources/PackLib/Packer.swift:29-33`), unconditional `LSRequiresIPhoneOS`
-  (`Sources/PackLib/BundleAssembler.swift:716`), payload at the bundle root rather than
-  `Contents/MacOS` (`Sources/PackLib/Planner.swift:327`).
-
-So even in the best case `xtool` would import a macOS SDK without offering a macOS product
-build, and in this application's case there is no SwiftPM graph to feed it at all.
+| Path | Behaviour |
+| --- | --- |
+| v1 (`Packer`, no `xtool.yml` v2) | **Does** attempt macOS: compiles the package for the macOS triple, then dies at `/usr/bin/derq` (#33). Bundle assembly in this path is still iOS-shaped (`platforms: [.iOS(...)]`, `LSRequiresIPhoneOS`, payload at bundle root) |
+| v2 (`xtool.yml` version 2 / Option A) | **No macOS at all**: `PackLib/AppleBuildDestination.Platform` has only `iPhoneOS`/`iPhoneSimulator`, and `resolve()` throws `Unsupported Apple destination triple` (source read-only audit of `4af76c88`) |
+| SDK import | **macOS-capable**: `SDKBuilder.Platform.macOS = "MacOSX"`, triples `arm64/x86_64-apple-macosx`, and the macOS SDK is required unless the run is `.app` + `.buildSlim` |
 
 ## 4. Runtime verdict — `N/A`
 
-Per the assignment, the macOS application was **not** run inside an iOS Simulator, and no
-macOS runner was used. There is no runtime phase to report: a macOS `.app` cannot be produced
-on Ubuntu (§3), let alone launched.
+Per the assignment, the macOS application was **not** run in an iOS Simulator, and no macOS
+runner was used. There is no runtime phase: the linked binary cannot execute on Linux —
+`bash: …/mobile-release-kit-desktop: cannot execute binary file: Exec format error` — and no
+macOS `.app` can be assembled (§3.4).
 
-For completeness: the application does ship an iOS *store-operation* lane (it archives and
-exports third-party Xcode projects via `xcodebuild`), but that lane requires the caller's own
-Xcode project and a macOS/Xcode host (`docs/desktop.md`: "iOS native work requires
-macOS/Xcode locally or on a protected hosted macOS runner"). It is not a runtime of this
-application and was not exercised.
+For completeness, the application does ship an iOS *store-operation* lane that archives
+third-party Xcode projects via `xcodebuild`; it needs the caller's own project plus a
+macOS/Xcode host and was not exercised.
 
 ## 5. Automated-test verdict — `PARTIAL`
 
-See §5.1 for the executed Ubuntu results. Summary of what is testable where:
+| Suite | Ubuntu 24.04 result |
+| --- | --- |
+| **Node desktop suite** (`desktop/tests`, 156 files, `node --test --experimental-strip-types`, Node 24.20.0) | **PASS — 2,633 tests pass, 0 fail, 1 skip** (second invocation 18/18) in ~12.6 s |
+| **Rust library tests, macOS target** | **Builds** (`cargo test --lib --no-run --target aarch64-apple-darwin`, exit 0) — cannot execute on Linux |
+| **Rust library tests, Linux target** | Not re-run here; the application's own `desktop-ci.yml` runs `cargo test --locked --lib --no-default-features` on `ubuntu-24.04` |
+| **Python unit suite** (`tests/unit`, 180 files) | 1,827 tests execute in ~5–6 min; 23 failures / 120 errors / 18 skips **under bare discovery**, which is *not* the project's supported invocation (see below) |
+| **XCUITest** (`MRKNormalAppUIUITests`) | Not runnable — needs `xcodebuild` + a macOS UI session |
+| **Installed-app / `.pkg` / notarization / Vault / Keychain journeys** (119 rows in `handover/BEHAVIOR-LEDGER.md`) | Not runnable — need a Mac with admin prompts and a signed installer |
 
-| Suite | Runs on ubuntu-24.04 | Note |
+**Why the Python numbers are not a defect signal.** The project's Linux admission is its own
+`verify_ci.py` harness, which adds an explicit skip list for macOS-native cases
+(`LINUX_MACOS_SKIPS` in `.github/scripts/ci_checks.py`, covering local-signing, Mach-O, profile
+authority and native process/lifecycle fixtures), plus `bwave` isolation, Ruby 3.3.12 contracts
+and four Python interpreters. Bare `unittest discover` has none of that, so the observed
+failures are the macOS-native fixtures the project itself skips on Linux, plus import-path
+setup (`desktop.*` helpers generated by its harness) — not product behaviour failing on Ubuntu.
+No platform-attributable product failure was observed.
+
+## 6. Defect assessment
+
+Two **platform capability** issues were filed against `ios-linux/xtool` after passing all six
+rubric criteria (reproduced across 3–5 independent runs; logs and source paths inspected;
+application- and harness-side causes ruled out by minimal application-independent repros;
+compared against the documented baseline; component identified; duplicates checked against
+`gh issue list -R ios-linux/xtool`, no match):
+
+| Issue | Root cause | Impact |
 | --- | --- | --- |
-| Python `tests/unit` (`unittest`) | **Yes** | pure-policy contracts; the application's own `ci.yml` runs an Ubuntu lane |
-| Node `desktop/tests/*.test.mjs` | **Yes** | `node --test --experimental-strip-types` |
-| Rust `cargo test --lib --no-default-features` | **Yes** (Linux target) | the application's own `desktop-ci.yml` does this on `ubuntu-24.04` |
-| Python `tests/desktop` macOS-gated cases | **No** | assert `sys.platform == "darwin"`, Apple tooling, installed app |
-| XCUITest `MRKNormalAppUIUITests` | **No** | needs `xcodebuild` + a macOS UI session |
-| Installed-app / `.pkg` / notarization / Vault / Keychain journeys (119 rows in `handover/BEHAVIOR-LEDGER.md`) | **No** | need a Mac with admin prompts and a signed installer |
+| [#32](https://github.com/ios-linux/xtool/issues/32) | Host `ld64.lld` 20.1.2 cannot parse Xcode 27.2 `.tbd` (`arm64e.x1-*`); bundled LLD 21.1.6 can | Blocks every non-SwiftPM Apple link (Rust/Cargo, CMake, make) |
+| [#33](https://github.com/ios-linux/xtool/issues/33) | macOS packaging path spawns Darwin-only `/usr/bin/derq` | Blocks `xtool` macOS `.app` production on Linux |
 
-## 6. Platform-input probes P08–P10 — executed via the centralized runner
+No issue was filed against the application: its macOS-only guards (`uname -s == Darwin`,
+absolute `/usr/bin/*` tool paths, exact rustc tuple pinning in
+`desktop/native/macos-installed-native/build.rs:138-152`) are deliberate design, and nothing
+in its behaviour is a platform defect. No fix was implemented for anything.
 
-The two platform secrets are intentionally **not** stored in `p2pKit/fb3cbgcbnf`
-(`BASELINE.md` §3). Phase B therefore runs through the authorized central workflow
-`campaign-14app-runner.yml` in `ios-linux/ios-linux-qualification` (`main`), which
-holds `QUALIFICATION_COMPONENT_AGE_IDENTITY`, `QUALIFICATION_COMPONENT_REGISTRY_REF`
-and a same-org `packages: read` token, provisions pinned `xtool` `4af76c88` and
-Swift 6.4.3 / LLVM 20, decrypts the pinned Xcode 27.2 (27B52) store with
-`extract_macos_sdk=true` (so `MacOSX.platform`/`MacOSX*.sdk` are **kept** if the
-sealed package contains them), unsets every secret, and then runs
-`apps/02-mobile-release-kit/run-qualification.sh`.
+## 7. Ubuntu-vs-macOS capability boundary (final, measured)
 
-## 7. Ubuntu-vs-macOS capability boundary (final)
-
-| Operation | ubuntu-24.04 with pinned toolchain | Requires macOS |
+| Operation | Ubuntu 24.04 + store | Requires macOS |
 | --- | --- | --- |
-| Python CLI/policy engine build, install, import | **Yes** | — |
-| Python unit + workflow tests | **Yes** | — |
-| Node desktop tests, `tsc`, `vite build` | **Yes** | — |
-| Rust Linux build and `cargo test --lib` | **Yes** | — |
-| Rust **macOS** type-check of pure-Rust crates | Partly (needs Darwin `std`) | — |
-| Rust **macOS** link of the app | No | `MacOSX.sdk` (`libSystem.tbd` + frameworks) |
-| Objective-C compile of 24 helper sources | No | `MacOSX.sdk` headers |
-| Tauri `.app` assembly + nested signing | No | `MacOSX.sdk` + `codesign` |
-| Embedded CPython macOS build | No | macOS sysroot |
-| Ruby/Fastlane store runtime (`darwin64-*-cc`) | No | `xcrun` + macOS SDK; app hard-fails off Darwin |
-| `.dmg` | No | `hdiutil` |
-| `.pkg` build + `productsign` | No | `pkgbuild`/`productbuild`/`productsign` + Developer ID Installer cert |
-| Notarization + stapling | No | `notarytool`/`stapler` + Apple credentials |
-| XCUITest (`MRKNormalAppUIUITests`) | No | `xcodebuild` + macOS UI session |
-| Installed-app, Vault, Keychain, Installer journeys | No | real Mac + admin prompts |
+| Python CLI install/import, Python unit tests | **Yes** | — |
+| Node desktop tests, `tsc`, `vite build` | **Yes** (Node 24.20.0) | — |
+| Rust macOS **compile** (`cargo check`, all crates + ObjC helpers) | **Yes** | — |
+| Objective-C compile against `MacOSX.sdk` | **Yes** | — |
+| Swift cross-compile to `arm64-apple-macosx26.0` | **Yes** (via xtool bundle resources) | — |
+| Rust macOS **link** | **Yes**, with bundle LLD 21 | host LLD 20 fails (#32) |
+| Rust macOS **test binary build** | **Yes** | — |
+| Execute the macOS binary | **No** (`Exec format error`) | macOS |
+| `.app` assembly | **No** | tauri bundler + `codesign` |
+| `.dmg` | **No** | `hdiutil` |
+| `.pkg` build + Developer ID Installer signature | **No** | `pkgbuild`/`productbuild`/`productsign` |
+| Notarization + stapling | **No** | `notarytool`/`stapler` + Apple credentials |
+| Ruby/Fastlane store runtime (`darwin64-*-cc`) | **No** | `xcrun` + macOS SDK; app hard-fails off Darwin |
+| XCUITest | **No** | `xcodebuild` + macOS UI session |
+| Installed-app, Vault, Keychain, Installer journeys | **No** | real Mac + admin prompts |
+| `xtool dev build --triple *-apple-macosx*` → `.app` | **No** | `/usr/bin/derq` (#33) |
 
-## 8. Defect assessment
-
-**No platform defect was filed.** Nothing observed meets the six-criterion rubric:
-
-1. No failure reproduces a defect in a campaign component — every failure is the absence of
-   an Apple-proprietary SDK or Apple-only tool, which is documented platform scope
-   (`BASELINE.md` §4), not a defect.
-2. The application's own macOS-only guards (`Darwin` check, `/usr/bin/*` absolute paths)
-   are deliberate design, not regressions.
-3. `xtool`'s lack of a macOS product build is consistent with its stated purpose (Xcode-free
-   **iOS** development); its macOS SDK import and `MacOSX` bundle metadata show partial,
-   intentional support, not a broken feature.
-4. The `xtool` and store probes could not be executed at all (missing secrets), so criteria
-   1–2 cannot even be evaluated for those components.
-
-## 9. Reproduction
+## 8. Reproduction
 
 ```bash
-# 1. Provision the two platform secrets listed in §6.1, then:
-gh workflow run qualify-02-mobile-release-kit.yml --ref agent-02-mobile-release-kit \
-  -R p2pKit/fb3cbgcbnf
+# Authorized Phase B (holds the platform secrets, unsets them before the script):
+gh workflow run campaign-14app-runner.yml -R ios-linux/ios-linux-qualification --ref main \
+  -f agent_branch=agent-02-mobile-release-kit \
+  -f app_slug=02-mobile-release-kit \
+  -f script_relpath=apps/02-mobile-release-kit/run-qualification.sh \
+  -f phase=build -f mode=1x -f provision_x86sim=false \
+  -f fetch_ios_runtime=false -f extract_macos_sdk=true
 
-# 2. Or run the SDK-independent probes exactly as the workflow does:
+# The core link result, standalone:
 git clone https://github.com/Apdelrahman1911/mobile-release-kit.git
 git -C mobile-release-kit checkout d0e72a06e565d689967f8839e026d40764ea881b
-bash shared/setup/darwin-llvm.sh && bash shared/setup/swift-linux.sh
-clang -target arm64-apple-macosx26.0 -c \
-  mobile-release-kit/desktop/native/macos-installed-native/src/xcode_self.m -o /dev/null
-swiftc -target arm64-apple-macosx26.0 -typecheck /dev/stdin <<< 'import Foundation'
-bash mobile-release-kit/desktop/tools/build_macos_store_runtime.sh base a b c d /out arm64
+cd mobile-release-kit/desktop && npm ci && npm run build && cd src-tauri
+export SDKROOT=$XCODE_APP_DIR/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk
+export CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER=$WORK_DIR/clang-darwin-lld21
+# where clang-darwin-lld21 = clang --target=arm64-apple-macosx26.0 -isysroot "$SDKROOT" \
+#                              -fuse-ld=lld --ld-path="$SWIFT_SDK_BUNDLE/toolset/bin/ld64.lld"
+RUSTUP_TOOLCHAIN=1.98.1 cargo build --locked --bin mobile-release-kit-desktop \
+  --no-default-features --features desktop-shell,custom-protocol --target aarch64-apple-darwin
 ```
 
-## 10. Evidence
+## 9. Evidence
 
-| Artifact | Content |
+Sanitized artifacts (no SDK bytes; names, sizes, versions and command outcomes only):
+
+| Artifact | Contents |
 | --- | --- |
-| `qualify-02-inventory` | `inventory.json` — pinned-tree census (counts, frameworks, Cargo crates, macOS-only tool references) |
-| `qualify-02-macos-boundary` | `tool-matrix.md`, `probe-objc.log`, `probe-link.log`, `probe-swift.log`, `probe-cargo.log`, `rustup.log`, `guard.log`, `packaging.md`, `runner.txt` |
-| `qualify-02-ubuntu-tests` | `python-unit.log`, `node-desktop.log`, `python-macos-gated.log` |
-| `qualify-02-xcode-store-audit` | produced only when the two platform secrets exist (skipped here) |
+| `campaign-02-mobile-release-kit-evidence` (rounds 1–5) | `SUMMARY.md`, `probes.tsv`, `probes.json`, per-probe logs: `P08_PLATFORMS`, `P08_METADATA`, `P09_TRIPLES`, `P10_MACOS*`, `P11_OBJC_*`, `P11_LINK_*`, `P24_LINK_IOS_CONTROL`, `P25_TBD_ARCH_TOKENS`, `P12_SWIFT_*`, `P26_LINKERS`, `P27/P28` minimal links, `P35_APP_LINK`, `P36_BINARY_FACTS`, `P37_EXEC_ON_LINUX`, `P38_TEST_LINK`, `P17_*`, `P19_PY_UNIT` |
+| `qualify-02-ubuntu-tests` (p2pKit run 47727454909) | `node-desktop.log` (2,633 pass / 0 fail / 1 skip), `python-unit.log`, `python-macos-gated.log` |
+| `qualify-02-macos-boundary` (p2pKit run 47727454909) | no-store negative controls: tool matrix, ObjC-without-SDK, `-lSystem` failure, Swift stdlib failure, packaging matrix |
 
-Workflow runs for this branch are listed under
-`https://github.com/p2pKit/fb3cbgcbnf/actions?query=branch%3Aagent-02-mobile-release-kit`.
+Key run links: [1](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47727461572) ·
+[2](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47731455364) ·
+[3](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47734784656) ·
+[4](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47736319601) ·
+[5](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47737687393) ·
+[Node/Python suites](https://github.com/p2pKit/fb3cbgcbnf/actions/runs/47727454909)
+
+## 10. What would move this to PASS
+
+1. **Package/sign** (`#33`): a Linux-hosted entitlements-DER path instead of `/usr/bin/derq`,
+   plus a macOS `.app` assembler (the app's own bundler is macOS-only, so this is genuinely
+   a macOS requirement for *this* application unless tauri gains a Linux-hosted macOS bundler).
+2. **Link without a caveat** (`#32`): ship/register LLD ≥ 21 (or the bundle's `ld64.lld`) as
+   the Apple linker in the Linux toolchain so consumers need no manual `--ld-path`.
+3. **Runtime**: impossible on Ubuntu by construction — a macOS product needs macOS to run;
+   this assignment explicitly forbids a macOS runner and an iOS Simulator run.

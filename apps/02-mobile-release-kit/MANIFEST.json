@@ -170,11 +170,11 @@
     }
   ],
   "verdicts": {
-    "build": "PENDING",
-    "runtime": "N/A (macOS-only assignment; no iOS Simulator phase authorised)",
-    "automated_tests": "PENDING",
-    "overall": "PENDING",
-    "reported_at": null
+    "build": "PARTIAL (compile PASS, link PASS with bundle LLD 21, package/sign FAIL)",
+    "runtime": "N/A (macOS-only assignment; binary not executable on Linux; no macOS runner, no simulator phase)",
+    "automated_tests": "PARTIAL (Node suite PASS on Ubuntu; Rust macOS test binary builds but cannot run; macOS-native suites unavailable)",
+    "overall": "PARTIAL",
+    "reported_at": "2026-12-07T03:10:00Z"
   },
   "execution": {
     "central_runner": {
@@ -197,12 +197,27 @@
       {
         "round": 1,
         "run_id": 47727461572,
-        "result": "success"
+        "purpose": "store inventory, first compile/link attempts"
       },
       {
         "round": 2,
         "run_id": 47731455364,
-        "result": "PENDING"
+        "purpose": "valid SwiftPM probe, frontend build, linker selection"
+      },
+      {
+        "round": 3,
+        "run_id": 47734784656,
+        "purpose": "Objective-C compile, macOS-vs-iOS stub link control"
+      },
+      {
+        "round": 4,
+        "run_id": 47736319601,
+        "purpose": "host LLD 20 vs xtool bundle LLD 21"
+      },
+      {
+        "round": 5,
+        "run_id": 47737687393,
+        "purpose": "application links for aarch64-apple-darwin"
       }
     ]
   },
@@ -217,7 +232,16 @@
       "macosx_sdk_dirname": "MacOSX.sdk",
       "iphoneos_sdk_count": 1,
       "iphonesimulator_sdk_count": 1,
-      "answer": "The pinned encrypted Xcode 27.2 (27B52) store DOES contain MacOSX.platform and a macOS SDK; it is not iOS-only."
+      "answer": "The pinned encrypted Xcode 27.2 (27B52) store DOES contain MacOSX.platform and a macOS SDK; it is not iOS-only.",
+      "macosx_sdk_version": "macosx27.2",
+      "macosx_sdk_bytes": 888520828,
+      "xtool_slim_import_triples": [
+        "arm64-apple-ios",
+        "arm64-apple-ios-simulator",
+        "x86_64-apple-ios-simulator",
+        "arm64-apple-macosx",
+        "x86_64-apple-macosx"
+      ]
     },
     "xtool_macos_support": {
       "sdk_import": "xtool sdk install --slim exported macOS triples (macos_triples_present=yes) into darwin.artifactbundle/swift-sdk.json",
@@ -229,8 +253,21 @@
       "objc_without_sdk": "fatal error: 'CoreFoundation/CoreFoundation.h' file not found"
     },
     "linking": {
-      "ld64_lld_vs_xcode27_tbd": "ld64.lld 20 rejects the SDK stubs: 'unknown architecture arm64e.x1-macos' (TAPI parse failure on libSystem.tbd, Foundation.tbd)",
-      "rust_link_without_linker_override": "rustc used host gcc as linker: '-framework'/'-arch' unrecognised"
+      "host_ld64_lld": "LLD 20.1.2 rejects Xcode 27.2 stubs: 'unknown architecture arm64e.x1-macos' (also arm64e.x1-ios) -> xtool issue #32",
+      "bundle_ld64_lld": "LLD 21.1.6 (darwin-tools) parses the stubs and links both macOS and iOS Mach-O",
+      "app_binary": {
+        "linked": true,
+        "bytes": 239082656,
+        "platform": "macos sdk 27.2 minos 26.0",
+        "cputype": "ARM64",
+        "filetype": "EXECUTE",
+        "dSYM": true,
+        "requires_linker_flag": "--ld-path=$SWIFT_SDK_BUNDLE/toolset/bin/ld64.lld"
+      },
+      "app_test_binary": {
+        "linked": true,
+        "run_on_linux": false
+      }
     },
     "swift_cross_compile": {
       "macos_target": "swiftc 6.4.3 typechecks arm64-apple-macosx26.0 with the xtool bundle's macOS Swift resources",
@@ -256,12 +293,27 @@
         "security"
       ],
       "app_owned_guard": "desktop/tools/build_macos_store_runtime.sh exits 69 off Darwin",
-      "verdict": "No .app/.dmg/.pkg can be produced or signed by the application's own pipeline on Ubuntu."
+      "verdict": "No .app/.dmg/.pkg can be produced or signed by the application's own pipeline on Ubuntu.",
+      "app_pkg_dmg": "not producible on Ubuntu",
+      "xtool_macos_app": "xtool dev build --triple arm64-apple-macosx26.0 aborts at /usr/bin/derq -> xtool issue #33"
     },
     "tests": {
-      "node_desktop_suite_ubuntu": "PASS: 2,633 tests pass, 0 fail, 1 skip (node 24.20.0, ubuntu-24.04)",
-      "python_unit_bare_discovery_ubuntu": "1,827 tests executed; failures are macOS-native fixtures the project's own Linux admission skip-lists (LINUX_MACOS_SKIPS) plus harness path setup, not product failures",
-      "macos_native_suites": "XCUITest, installed-app, pkg/notarization, Vault/Keychain journeys require macOS"
+      "node_desktop_suite_ubuntu": "PASS: 2,633 pass / 0 fail / 1 skip (node 24.20.0)",
+      "rust_macos_unit_test_binary": "builds (cargo test --no-run, exit 0); cannot execute on Linux",
+      "python_unit_bare_discovery": "1,827 executed, 23F/120E/18S; not the project's supported invocation (LINUX_MACOS_SKIPS + harness path setup), not adjudicated as product failures",
+      "macos_native_suites": "XCUITest, installed-app, pkg/notarization, Vault/Keychain journeys remain macOS-only"
     }
-  }
+  },
+  "issues_filed": [
+    {
+      "repo": "ios-linux/xtool",
+      "number": 32,
+      "title": "Host ld64.lld 20 cannot parse Xcode 27.2 SDK stubs (arm64e.x1-macos/ios); bundled darwin-tools LLD 21 can"
+    },
+    {
+      "repo": "ios-linux/xtool",
+      "number": 33,
+      "title": "macOS triple: xtool dev build aborts at /usr/bin/derq (ProcessProductDER) on Linux"
+    }
+  ]
 }
