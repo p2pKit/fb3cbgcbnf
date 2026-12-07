@@ -14,7 +14,7 @@
 
 | Dimension | Verdict | Basis |
 |---|---|---|
-| **Build** | **BLOCKED — one remaining storyboard element: `listContentConfiguration` in `NCShare.storyboard`** | With x86sim `1fd47bcf52` (PR #66), the `<switch>` is stripped and all other xibs/storyboards compile. The retry then fails on `<listContentConfiguration>` in `tableViewCell Nhk-Fc-G3o` of the same storyboard. Filed as `ios-linux/xtool#56`. #30, #47, #49, #51 and #54 are verified fixed. |
+| **Build** | **BLOCKED — Crashlytics dSYM Upload script runs a macOS Mach-O `upload-symbols`** | With x86sim `506cdeb8a2` (PR #68), the last storyboard element is fixed; every xib/storyboard, Swift source and extension compiles/links. The app's own `Crashlytics dSYM Upload` phase then fails: `upload-symbols: cannot execute binary file: Exec format error`. Filed as `ios-linux/xtool#59`. #30, #47, #49, #51, #54 and #56 are verified fixed. |
 | **Runtime** | **NOT RUN — no simulator `.app` was produced** | x86sim install/launch/lifecycle never reachable |
 | **Feature** | **IMPLEMENTED IN SOURCE — NOT RUNTIME-VERIFIED** | All nine focus areas have real implementations; no runtime evidence can be claimed |
 | **Overall** | **BLOCKED (build)** | No app bundle, therefore no launch, feature or performance verdict |
@@ -57,7 +57,7 @@ No application source, project setting, dependency, `xtool`, `x86sim`, `metal2vu
 | Phase B sanitized logs (native + probe) | [`evidence/phase-b-native/`](./evidence/phase-b-native/) |
 | Phase B sanitized logs (xtool fallback) | [`evidence/phase-b/`](./evidence/phase-b/) |
 | Public Phase A run | https://github.com/p2pKit/fb3cbgcbnf/actions/runs/47728165244 |
-| Final Phase B run (native xcodebuild, after x86sim PR #66) | https://github.com/ios-linux/ios-linux-qualification/actions/runs/47821283528 |
+| Final Phase B run (native xcodebuild, after x86sim PR #68) | https://github.com/ios-linux/ios-linux-qualification/actions/runs/47830749612 |
 | Isolated `x86sim tool ibtool` probe (#30 v3) | https://github.com/ios-linux/ios-linux-qualification/actions/runs/47758210897 |
 | Final Phase B run (xtool fallback) | https://github.com/ios-linux/ios-linux-qualification/actions/runs/47732591252 |
 | Evidence artifact | `campaign-12-nextcloud-ios-evidence` (7-day retention) |
@@ -143,7 +143,8 @@ xcodebuild -project Nextcloud.xcodeproj -scheme Nextcloud -configuration Debug \
 | 47771014486 | native, x86sim PR #61 (`45d3996ea`) | #47 fixed; all Swift/targets compile; ExtensionKit `exutil` missing |
 | 47803209359 | native, x86sim PR #63 (`585058e79`) | #49 fixed: all extensions link (incl. ExtensionKit); app xib `NCViewerPDFSearchCell.xib` fails (`#51`) |
 | 47813153061 | native, x86sim PR #64 (`36751f4945`) | #51 fixed; all xibs compile; `NCShare.storyboard` fails on `<switch>` (`#54`) |
-| **47821283528** | native, x86sim PR #66 (`1fd47bcf52`) | **#54 switch fixed; retry fails on `<listContentConfiguration>` in `tableViewCell Nhk-Fc-G3o` (`#56`)** |
+| 47821283528 | native, x86sim PR #66 (`1fd47bcf52`) | `#54` switch fixed; retry fails on `<listContentConfiguration>` (`#56`) |
+| **47830749612** | native, x86sim PR #68 (`506cdeb8a2`) | **#56 fixed; all storyboards compile; Crashlytics `upload-symbols` Exec format error (`#59`)** |
 
 The native route got substantially further: `xcodebuild` resolved the 124-target dependency
 graph, downloaded and compiled the SwiftPM packages (including Realm/Realm Core C++ and GRDB),
@@ -303,7 +304,9 @@ gh workflow run campaign-14app-runner.yml \
   `NCShare.storyboard` unsupported scene object `<switch>`; **verified fixed on x86sim
   `1fd47bcf52`**.
 - **[ios-linux/xtool#56](https://github.com/ios-linux/xtool/issues/56)** — x86sim `ibtool`
-  `NCShare.storyboard` `<listContentConfiguration>` in a table cell; current final build blocker.
+  `NCShare.storyboard` `<listContentConfiguration>`; **verified fixed on x86sim `506cdeb8a2`**.
+- **[ios-linux/xtool#59](https://github.com/ios-linux/xtool/issues/59)** — Crashlytics dSYM Upload
+  run-script executes macOS `upload-symbols` → `Exec format error`; current final build blocker.
 
 A separate dispatch (47762801014) failed before the script because the central runner's
 `campaign-14app-runner.yml` temporarily pinned a non-existent x86sim ref

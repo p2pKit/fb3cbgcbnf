@@ -1,0 +1,4 @@
+=== native Debug after #56 fix (run 47830749612) ===
+20962:/home/runner/work/_temp/campaign-private/work/dd-debug/SourcePackages/checkouts/firebase-ios-sdk/Crashlytics/run: line 57: /home/runner/work/_temp/campaign-private/work/dd-debug/SourcePackages/checkouts/firebase-ios-sdk/Crashlytics/upload-symbols: cannot execute binary file: Exec format error
+20971:warning: Run script build phase 'Crashlytics dSYM Upload' will be run during every build because it does not specify any outputs. To address this issue, either add output dependencies to the script phase, or configure it to run in every build by unchecking "Based on dependency analysis" in the script phase.
+20972:** BUILD FAILED **
