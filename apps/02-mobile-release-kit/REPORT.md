@@ -14,7 +14,7 @@ blanket "impossible".
 | --- | --- | --- |
 | **Build — compile** | **PASS** | `cargo check --lib --target aarch64-apple-darwin` finishes with 0 errors; all 24 Objective-C/C sources compile to ARM64 Mach-O objects against `MacOSX.sdk`; `swiftc` type-checks a macOS target through the xtool bundle |
 | **Build — link** | **PASS (Debug + Release)** | Debug: 239,082,656 B in 368 s. Release: 75,619,440 B in 12m48s (`mobile-release-kit-desktop`) and 17,237,312 B in 8m25s (`mrk`). All `MH_MAGIC_64/ARM64/EXECUTE`, `platform macos sdk 27.2 minos 26.0`. Requires the darwin-tools **LLD 21.1.6** linker — the host `ld64.lld` 20.1.2 cannot parse Xcode 27.2 stubs (xtool #32) |
-| **Build — package / sign** | **FAIL** | No `.app`/`.dmg`/`.pkg`: `hdiutil`, `pkgbuild`, `productbuild`, `productsign`, `codesign`, `notarytool`, `stapler`, `xcodebuild`, `xcrun` are all absent and the app's own store-runtime build refuses non-Darwin (`exit 69`). xtool's macOS path improved during the campaign — `/usr/bin/derq` is fixed (#33) — but `.app` assembly then fails on the Swift Build product path (`Debug-iphoneos` vs the emitted `Debug`), filed as #39 |
+| **Build — package / sign** | **FAIL** | The application's own chain needs macOS: `hdiutil`, `pkgbuild`, `productbuild`, `productsign`, `codesign`, `notarytool`, `stapler`, `xcodebuild`, `xcrun` are absent and its store-runtime build refuses non-Darwin (`exit 69`). xtool's separate macOS path became viable during the campaign (#33 `derq` fixed, #39 product path fixed) but still emits an iOS-shaped bundle (no `Contents/MacOS`), filed as #44 |
 | **Runtime** | **N/A** | macOS-only assignment: the produced binary cannot execute on Linux (`cannot execute binary file: Exec format error`), no macOS runner was used, and no iOS Simulator phase is authorised |
 | **Automated tests** | **PARTIAL** | Node desktop suite: **2,633 pass / 0 fail / 1 skip** on `ubuntu-24.04`; the Rust macOS unit-test harness **builds** but cannot run; the Python suite executes but is not adjudicable outside the project's own harness; XCUITest / installed-app / `.pkg` journeys are macOS-only |
 | **Platform inputs** | **RESOLVED** | The pinned store **does** contain `MacOSX.platform` / `MacOSX.sdk` (`macosx27.2`), and `xtool sdk install --slim` exports `arm64-apple-macosx` / `x86_64-apple-macosx` triples |
@@ -68,7 +68,7 @@ product; the macOS build is a `cargo` + `tauri` + `cc`/ObjC + CPython + Apple-pa
 
 ## 3. Phase B results — measured, not inferred
 
-Nine authorized runs on `ubuntu-24.04`, each decrypting the pinned Xcode 27.2 store with
+Ten authorized runs on `ubuntu-24.04`, each decrypting the pinned Xcode 27.2 store with
 `extract_macos_sdk=true` and wiping it afterwards:
 
 | Round | Run | Purpose |
@@ -82,6 +82,7 @@ Nine authorized runs on `ubuntu-24.04`, each decrypting the pinned Xcode 27.2 st
 | 7 | [47743671009](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47743671009) | first verification of the runner's LLD-21 `PATH` fix |
 | 8 | [47748952225](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47748952225) | **verification of deployed #32 wrapper + #33 derq fix** |
 | 9 | [47750746626](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47750746626) | macOS product path inventory + `-fuse-ld=lld` behaviour |
+| 10 | [47756499934](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47756499934) | **verification of `#39`**: `.app` produced, plist/layout/Mach-O inspected |
 
 ### 3.1 The encrypted Xcode 27.2 store **does** contain macOS
 
@@ -193,6 +194,25 @@ Swift Build emits: …/.build/out/Products/Debug/ProbeKit-App           (Mach-O 
 **iOS non-regression: ✅** the same probe with `--triple arm64-apple-ios` still succeeds and writes
 `xtool/ProbeKit.app` (33.41 s).
 
+**`#39` — Swift Build macOS product path: ✅ fixed** (round 10, xtool `eeb1eba1ba49`)
+
+`xtool dev build --triple arm64-apple-macosx26.0` now reports `Build complete! (47.99 secs)` and
+`Wrote to …/xtool/ProbeKit.app`. Bundle facts measured on the produced app:
+
+| Check | Result |
+| --- | --- |
+| `.app` produced | **yes** — 38,070 B |
+| `CFBundleSupportedPlatforms` | **`['MacOSX']`** |
+| `LSRequiresIPhoneOS` / `UIRequiredDeviceCapabilities` | **absent** |
+| Packaged executable | `Mach-O 64-bit arm64`, `LC_BUILD_VERSION platform macos sdk 26.0 minos 26.0`, links `Foundation`, `libobjc`, `libSystem`, `libswiftCore` |
+| **Bundle layout** | **iOS-shaped**: `Info.plist` and `ProbeKit` at the bundle root; **no `Contents/`**, no `Contents/MacOS` (filed as [#44](https://github.com/ios-linux/xtool/issues/44)) |
+| **Info.plist keys** | still carries `MinimumOSVersion`, `UIDeviceFamily`, `UILaunchScreen`, `UISupportedInterfaceOrientations(~ipad)`; no `LSMinimumSystemVersion` |
+
+So xtool can now *assemble* a macOS bundle on Ubuntu, but not a launchable one: LaunchServices
+requires `Contents/MacOS/<CFBundleExecutable>` and `Contents/Info.plist`. The iOS control in the
+same run is unchanged (`LSRequiresIPhoneOS=True`, `CFBundleSupportedPlatforms=['iPhoneOS']`), so
+the layout work must be macOS-only.
+
 **Mechanism note:** the new `CODE_SIGNING_*` override is *not* visible in the extracted SDK tree —
 `MacOSX.sdk/SDKSettings.json` shows only the pre-existing Apple defaults
 (`CODE_SIGNING_REQUIRED`, `AD_HOC_CODE_SIGNING_ALLOWED`), as do iPhoneOS and iPhoneSimulator; only
@@ -208,7 +228,7 @@ verified regardless.
 | App-owned references to `/usr/bin/*` | `codesign` ×60, `hdiutil` ×50, `xcrun` ×32, `security` ×23, `xcodebuild` ×6, `pkgbuild` ×6, `productsign` ×2 — absolute paths, so no `PATH` shim can intercept them |
 | App's own store-runtime build | `desktop/tools/build_macos_store_runtime.sh` **exits 69** off Darwin ("Use an ordinary account on a native macOS build runner") |
 | tauri CLI bundler | not installed; its macOS bundling uses `hdiutil`/`codesign` |
-| `xtool dev build --triple arm64-apple-macosx26.0` | compiles, links, **`Build complete!`** — `derq` no longer blocks ([#33](https://github.com/ios-linux/xtool/issues/33) fixed) — but `.app` assembly then fails on the `Debug-iphoneos` product path ([#39](https://github.com/ios-linux/xtool/issues/39)) |
+| `xtool dev build --triple arm64-apple-macosx26.0` | compiles, links and **assembles** `xtool/ProbeKit.app` (`CFBundleSupportedPlatforms=['MacOSX']`, no `LSRequiresIPhoneOS`) — #33 and #39 both fixed — but the bundle uses the iOS layout, so it is not launchable ([#44](https://github.com/ios-linux/xtool/issues/44)) |
 
 Consequently the deliverable chain stops at an **unsigned Mach-O executable**: no `Info.plist`
 bundle, no `.app`, no `.dmg`, no `.pkg`, no Developer ID signature, no notarization ticket.
@@ -220,7 +240,7 @@ it — excluded by the read-only policy.
 
 | Path | Behaviour |
 | --- | --- |
-| v1 (`Packer`, no `xtool.yml` v2) | **Does** build macOS now: compiles and links the package (`Build complete!`), then fails packaging on the iOS-shaped product path (#39). Bundle assembly in this path is still iOS-shaped (`platforms: [.iOS(...)]`, `LSRequiresIPhoneOS`, payload at bundle root) |
+| v1 (`Packer`, no `xtool.yml` v2) | **Builds and assembles macOS**: `Build complete!` + `Wrote to …/ProbeKit.app`, with `CFBundleSupportedPlatforms=['MacOSX']` and no `LSRequiresIPhoneOS`. The bundle layout/plist are still iOS-shaped (root payload instead of `Contents/MacOS`), so it is not launchable (#44) |
 | v2 (`xtool.yml` version 2 / Option A) | **No macOS at all**: `PackLib/AppleBuildDestination.Platform` has only `iPhoneOS`/`iPhoneSimulator`, and `resolve()` throws `Unsupported Apple destination triple` (source read-only audit of `4af76c88`) |
 | SDK import | **macOS-capable**: `SDKBuilder.Platform.macOS = "MacOSX"`, triples `arm64/x86_64-apple-macosx`, and the macOS SDK is required unless the run is `.app` + `.buildSlim` |
 
@@ -267,7 +287,8 @@ compared against the documented baseline; component identified; duplicates check
 | --- | --- | --- |
 | [#32](https://github.com/ios-linux/xtool/issues/32) | Host `ld64.lld` 20.1.2 cannot parse Xcode 27.2 `.tbd` (`arm64e.x1-*`); bundled LLD 21.1.6 can | Blocks every non-SwiftPM Apple link (Rust/Cargo, CMake, make) |
 | [#33](https://github.com/ios-linux/xtool/issues/33) | macOS packaging path spawned Darwin-only `/usr/bin/derq` | **Fixed in xtool `8687ca425`** — verified; build now completes |
-| [#39](https://github.com/ios-linux/xtool/issues/39) | Swift Build product path hard-codes `Debug-iphoneos` for non-simulator triples | Blocks `xtool` macOS `.app` production (next step after #33) |
+| [#39](https://github.com/ios-linux/xtool/issues/39) | Swift Build product path hard-coded `Debug-iphoneos` for non-simulator triples | **Fixed in xtool `eeb1eba1`** — verified; `.app` now produced |
+| [#44](https://github.com/ios-linux/xtool/issues/44) | macOS `.app` uses the iOS layout (no `Contents/MacOS`) and keeps iOS `Info.plist` keys | Blocks a *launchable* macOS bundle from xtool |
 
 No issue was filed against the application: its macOS-only guards (`uname -s == Darwin`,
 absolute `/usr/bin/*` tool paths, exact rustc tuple pinning in
@@ -324,7 +345,7 @@ Sanitized artifacts (no SDK bytes; names, sizes, versions and command outcomes o
 
 | Artifact | Contents |
 | --- | --- |
-| `campaign-02-mobile-release-kit-evidence` (rounds 1–9) | `SUMMARY.md`, `probes.tsv`, `probes.json`, per-probe logs: `P08_PLATFORMS`, `P08_METADATA`, `P09_TRIPLES`, `P10_MACOS*`, `P11_OBJC_*`, `P11_LINK_*`, `P24_LINK_IOS_CONTROL`, `P25_TBD_ARCH_TOKENS`, `P12_SWIFT_*`, `P26_LINKERS`, `P27/P28` minimal links, `P35_APP_LINK`, `P36_BINARY_FACTS`, `P37_EXEC_ON_LINUX`, `P38_TEST_LINK`, `P17_*`, `P19_PY_UNIT`, `P39_RELEASE_APP`, `P40_RELEASE_CLI`, `P41_RELEASE_FACTS`, `P42_RUNNER_LINKER`, `P43_BARE_LD64`, `P44_APP_LINK_DEFAULT`, `P45_LD64_PATH`, `P46_XTOOL_REV`, `P47_SIGNING_KEYS`, `P48_IOS_CONTROL`, `P49_CARGO_LINK_PATH`, `P50_PRODUCTS_TREE`, `P51_CARGO_LINK_FUSELD` |
+| `campaign-02-mobile-release-kit-evidence` (rounds 1–10) | `SUMMARY.md`, `probes.tsv`, `probes.json`, per-probe logs: `P08_PLATFORMS`, `P08_METADATA`, `P09_TRIPLES`, `P10_MACOS*`, `P11_OBJC_*`, `P11_LINK_*`, `P24_LINK_IOS_CONTROL`, `P25_TBD_ARCH_TOKENS`, `P12_SWIFT_*`, `P26_LINKERS`, `P27/P28` minimal links, `P35_APP_LINK`, `P36_BINARY_FACTS`, `P37_EXEC_ON_LINUX`, `P38_TEST_LINK`, `P17_*`, `P19_PY_UNIT`, `P39_RELEASE_APP`, `P40_RELEASE_CLI`, `P41_RELEASE_FACTS`, `P42_RUNNER_LINKER`, `P43_BARE_LD64`, `P44_APP_LINK_DEFAULT`, `P45_LD64_PATH`, `P46_XTOOL_REV`, `P47_SIGNING_KEYS`, `P48_IOS_CONTROL`, `P49_CARGO_LINK_PATH`, `P50_PRODUCTS_TREE`, `P51_CARGO_LINK_FUSELD`, `P52_MACOS_TREE`, `P53_MACOS_PLIST`, `P54_MACOS_EXEC`, `P55_IOS_CONTROL` |
 | `qualify-02-ubuntu-tests` (p2pKit run 47727454909) | `node-desktop.log` (2,633 pass / 0 fail / 1 skip), `python-unit.log`, `python-macos-gated.log` |
 | `qualify-02-macos-boundary` (p2pKit run 47727454909) | no-store negative controls: tool matrix, ObjC-without-SDK, `-lSystem` failure, Swift stdlib failure, packaging matrix |
 | `qualify-02-xcode-store-audit` (p2pKit run [47745397200](https://github.com/p2pKit/fb3cbgcbnf/actions/runs/47745397200)) | independent store re-check against the re-sealed registry digest `…c60cb98b…`: archive member names, platform counts, xtool triple export, `xtool sdk install` log |
@@ -345,10 +366,11 @@ Key run links: [1](https://github.com/ios-linux/ios-linux-qualification/actions/
 
 ## 10. What would move this to PASS
 
-1. **Package/sign** (`#33` fixed, `#39` open): the DER step is solved; the macOS product path
-   (`Debug-iphoneos` → `Debug`) and an iOS-shaped bundle layout still need work. Even then, this
-   application's `.dmg`/signed `.pkg` pipeline (`hdiutil`, `pkgbuild`, `productsign`, `codesign`,
-   `notarytool`, `stapler`) remains macOS-only unless tauri gains a Linux-hosted macOS bundler.
+1. **Package/sign** (`#33` and `#39` fixed; `#44` open): DER and the product path are solved and a
+   macOS `.app` is now produced. What remains on the xtool side is the macOS bundle layout
+   (`Contents/MacOS`, macOS plist keys). For *this* application, `.dmg`/signed `.pkg`
+   (`hdiutil`, `pkgbuild`, `productsign`, `codesign`, `notarytool`, `stapler`) stays macOS-only
+   unless tauri gains a Linux-hosted macOS bundler.
 2. **Link without a caveat** (`#32`): the runner now selects darwin-tools LLD 21, but the
    `PATH` shim is dangling and non-SwiftPM consumers still need a target-qualified clang
    driver (see §3.3b). Both need fixing before Cargo/Rust links work with no manual flags.

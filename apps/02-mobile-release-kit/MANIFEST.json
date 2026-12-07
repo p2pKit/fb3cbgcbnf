@@ -174,7 +174,7 @@
     "runtime": "N/A (macOS-only assignment; binary not executable on Linux; no macOS runner, no simulator phase)",
     "automated_tests": "PARTIAL (Node suite PASS on Ubuntu; Rust macOS test binary builds but cannot run; macOS-native suites unavailable)",
     "overall": "PARTIAL",
-    "reported_at": "2026-12-07T05:05:00Z"
+    "reported_at": "2026-12-07T05:45:00Z"
   },
   "execution": {
     "central_runner": {
@@ -243,6 +243,11 @@
         "round": 9,
         "run_id": 47750746626,
         "purpose": "macOS product path inventory + -fuse-ld=lld behaviour"
+      },
+      {
+        "round": 10,
+        "run_id": 47756499934,
+        "purpose": "verification of #39: macOS .app produced; plist/layout/Mach-O inspected"
       }
     ]
   },
@@ -279,9 +284,10 @@
       }
     },
     "xtool_macos_support": {
-      "sdk_import": "xtool sdk install --slim exported macOS triples (macos_triples_present=yes) into darwin.artifactbundle/swift-sdk.json",
-      "v2_target_model": "AppleBuildDestination supports iPhoneOS/iPhoneSimulator only and throws 'Unsupported Apple destination triple' for macOS",
-      "bundle_assembly": "iOS-shaped bundle (payload at .app root, LSRequiresIPhoneOS=true); no Contents/MacOS layout"
+      "sdk_import": "macOS triples imported (arm64-apple-macosx, x86_64-apple-macosx)",
+      "v1_packer": "builds, links and assembles a macOS .app on Ubuntu; layout is iOS-shaped (#44)",
+      "v2_target_model": "AppleBuildDestination still rejects macOS triples (iPhoneOS/iPhoneSimulator only)",
+      "bundle_assembly": "CFBundleSupportedPlatforms=['MacOSX'], no LSRequiresIPhoneOS; root payload instead of Contents/MacOS"
     },
     "native_compile": {
       "objc_with_sdk": "clang 20 compiles the app's real Objective-C against MacOSX.sdk; failures are app-owned -D requirements only",
@@ -352,7 +358,23 @@
       "app_owned_guard": "desktop/tools/build_macos_store_runtime.sh exits 69 off Darwin",
       "verdict": "No .app/.dmg/.pkg can be produced or signed by the application's own pipeline on Ubuntu.",
       "app_pkg_dmg": "not producible on Ubuntu",
-      "xtool_macos_app": "derq fixed (xtool 8687ca425); .app assembly now blocked by the Debug-iphoneos product path (issue #39)"
+      "xtool_macos_app": {
+        "status": "assembles on Ubuntu",
+        "app_path": "xtool/ProbeKit.app",
+        "CFBundleSupportedPlatforms": [
+          "MacOSX"
+        ],
+        "LSRequiresIPhoneOS": null,
+        "executable": "Mach-O arm64, LC_BUILD_VERSION platform macos sdk 26.0 minos 26.0",
+        "layout": "iOS-shaped: Info.plist + executable at bundle root, no Contents/MacOS (issue #44)",
+        "plist_ios_keys_retained": [
+          "MinimumOSVersion",
+          "UIDeviceFamily",
+          "UILaunchScreen",
+          "UISupportedInterfaceOrientations"
+        ],
+        "ios_control": "unchanged: LSRequiresIPhoneOS=True, CFBundleSupportedPlatforms=['iPhoneOS']"
+      }
     },
     "tests": {
       "node_desktop_suite_ubuntu": "PASS: 2,633 pass / 0 fail / 1 skip (node 24.20.0)",
@@ -365,19 +387,25 @@
     {
       "repo": "ios-linux/xtool",
       "number": 32,
-      "title": "Host ld64.lld 20 cannot parse Xcode 27.2 SDK stubs (arm64e.x1-macos/ios); bundled darwin-tools LLD 21 can",
-      "status": "verified fixed by runner wrapper; clang -fuse-ld=lld still selects its own LLD 20 unless --ld-path is given"
+      "title": "Host ld64.lld 20 cannot parse Xcode 27.2 SDK stubs",
+      "status": "closed \u2014 verified fixed by runner wrapper"
     },
     {
       "repo": "ios-linux/xtool",
       "number": 33,
-      "title": "macOS triple: xtool dev build aborts at /usr/bin/derq (ProcessProductPackagingDER) on Linux",
-      "status": "verified fixed in xtool 8687ca425"
+      "title": "macOS triple aborts at /usr/bin/derq",
+      "status": "closed \u2014 verified fixed in xtool 8687ca425"
     },
     {
       "repo": "ios-linux/xtool",
       "number": 39,
-      "title": "macOS triple: Swift Build product path uses Debug-iphoneos but macOS emits Debug, so .app assembly fails after the derq fix",
+      "title": "macOS triple: Swift Build product path uses Debug-iphoneos but macOS emits Debug",
+      "status": "fixed in xtool eeb1eba1 \u2014 verified: .app produced"
+    },
+    {
+      "repo": "ios-linux/xtool",
+      "number": 44,
+      "title": "macOS .app uses the iOS bundle layout (no Contents/MacOS) and retains iOS-only Info.plist keys",
       "status": "open"
     }
   ]
