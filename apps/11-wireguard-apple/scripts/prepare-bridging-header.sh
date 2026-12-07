@@ -1,40 +1,27 @@
 #!/usr/bin/env bash
-# Materialise a harness bridging header for the external Linux build.
+# Harness input materialisation for the external Linux build.
 #
-# Why this exists (measured, not assumed):
-#   The application's `Sources/WireGuardApp/WireGuard-Bridging-Header.h` includes
-#   `../WireGuardKitC/WireGuardKitC.h`. That directory ships a `module.modulemap`
-#   (`umbrella header "WireGuardKitC.h"`), so clang builds it as an implicit module. The header
-#   itself is not self-contained: it re-declares `struct ctl_info` / `struct sockaddr_ctl` with
-#   `u_int32_t` / `u_char` / `u_int16_t` without including `<sys/types.h>`, so the module build fails
-#   with:
-#       error: declaration of 'u_int32_t' must be imported from module
-#              '_DarwinFoundation1.unsigned_types.u_int32_t' before it is required
-#       error: could not build module 'WireGuardKitC'
-#       error: failed to emit precompiled header ... for bridging header
-#   Xcode's own bridging-header/PCH handling does not surface this; `xtool` (correctly) uses the
-#   modular import path, so the header has to be self-contained for this build.
+# Two generated inputs, both under `<app-tree>/build/harness/` (already .gitignore'd by the app):
 #
-# This script does NOT touch the application. It writes a generated bridging header under
-# `<app-tree>/build/harness/` (already ignored by the app's .gitignore) that:
-#   * pre-includes <sys/types.h> so the typedefs are visible,
-#   * includes a *copy* of the three WireGuardKitC headers from a directory without a module map,
-#   * otherwise reproduces the application's bridging header verbatim (same include list, same
-#     generated `wireguard-go-version.h`, same conditional `TargetConditionals.h` block).
-#
-# The deviation is limited to "the header is included textually and with its missing standard
-# include supplied" — reported as an external-build adaptation in REPORT.md.
+#   1. bridging-header.h + c/{WireGuardKitC,key,x25519}.h — see the long note below.
+#   2. Base.lproj/LaunchScreen.storyboard — a copy of the app's launch storyboard with the
+#      Interface Builder *design-time* device rewritten from `ipad9_7 / landscape` to
+#      `retina6_1 / portrait`. Required because the pinned `x86sim tool ibtool` refuses any
+#      storyboard whose <device> is not portrait or whose id is outside its iPhone-only size
+#      table (tools/launcher/core/src/dev/ib/storyboard.rs: DEVICE_SIZES / "device ... unsupported").
+#      The app's storyboard is valid Xcode XML; only the editor canvas attribute changes here.
 set -euo pipefail
 
 app="${1:?usage: prepare-bridging-header.sh <app-tree>}"
 src="$app/Sources/WireGuardApp/WireGuard-Bridging-Header.h"
+sb_src="$app/Sources/WireGuardApp/UI/iOS/Base.lproj/LaunchScreen.storyboard"
 c_src="$app/Sources/WireGuardKitC"
 out="$app/build/harness"
 
 [[ -f "$src" ]] || { echo "no bridging header at $src" >&2; exit 1; }
 [[ -f "$c_src/WireGuardKitC.h" ]] || { echo "no WireGuardKitC.h under $c_src" >&2; exit 1; }
 
-mkdir -p "$out/c"
+mkdir -p "$out/c" "$out/Base.lproj"
 cp "$c_src/WireGuardKitC.h" "$c_src/key.h" "$c_src/x25519.h" "$out/c/"
 
 {
@@ -49,3 +36,21 @@ cp "$c_src/WireGuardKitC.h" "$c_src/key.h" "$c_src/x25519.h" "$out/c/"
 echo "harness bridging header: $out/bridging-header.h"
 echo "copied C headers       : $(ls -1 "$out/c" | tr '\n' ' ')"
 grep -n '^#include "c/' "$out/bridging-header.h" || true
+
+if [[ -f "$sb_src" ]]; then
+  python3 - "$sb_src" "$out/Base.lproj/LaunchScreen.storyboard" <<'PYSTORYBOARD'
+import re, sys
+source, dest = sys.argv[1], sys.argv[2]
+text = open(source, encoding="utf-8").read()
+text, n = re.subn(
+    r'<device id="[^"]*" orientation="[^"]*">',
+    '<device id="retina6_1" orientation="portrait">',
+    text, count=1,
+)
+text = re.sub(r'<adaptation id="[^"]*"/>', '<adaptation id="fullscreen"/>', text)
+open(dest, "w", encoding="utf-8").write(text)
+print(f"storyboard device rewritten: {n} replacement(s) -> {dest}")
+PYSTORYBOARD
+else
+  echo "no launch storyboard at $sb_src (skipped)"
+fi

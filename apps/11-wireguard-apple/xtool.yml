@@ -73,8 +73,10 @@ host:
   appIcon: AppIcon
   assetCatalogs:
     - Sources/WireGuardApp/UI/iOS/Assets.xcassets
+  # Generated at build time from the app's storyboard; only the Interface Builder design-time
+  # <device> canvas attribute changes (the pinned x86sim ibtool accepts portrait iPhone ids only).
   storyboards:
-    - Sources/WireGuardApp/UI/iOS/Base.lproj/LaunchScreen.storyboard
+    - build/harness/Base.lproj/LaunchScreen.storyboard
   stringsFiles:
     - Sources/WireGuardApp/Base.lproj/Localizable.strings
     - Sources/WireGuardApp/Base.lproj/InfoPlist.strings
