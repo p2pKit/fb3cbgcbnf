@@ -85,7 +85,7 @@ Additional tooling validation performed locally (no product build):
 | `apps/11-wireguard-apple/scripts/static-audit.py` | the checks above, re-runnable in CI |
 | `apps/11-wireguard-apple/scripts/qualify-ui.py` | one UI/lifecycle suite, two drivers: `x86sim` CLI and `uita` session (`ui_sdk`) |
 | `apps/11-wireguard-apple/scripts/perf-probe.py` | launch / snapshot / tap / memory sampling for 1x and 2x |
-| `.github/workflows/qualify-11-wireguard-apple.yml` | preflight → blocked | build+unit+runtime pipeline on free `ubuntu-24.04` |
+| ~~`.github/workflows/qualify-11-wireguard-apple.yml`~~ | **removed**: the repo-local workflow only existed for the pre-central-runner phase (it could only report the missing secrets). Phase B–E now run through `ios-linux/ios-linux-qualification` → `campaign-14app-runner.yml`, which owns the credentials; see `REPORT.md` §9. |
 
 ## 4b. Post-checkpoint: Phases B–E were executed (2026-12-07)
 
