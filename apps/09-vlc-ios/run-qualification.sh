@@ -620,7 +620,7 @@ if [[ -x "${X86SIM_BIN:-}" ]]; then
   rm -rf "$WK/vlc-build"
   cp -a "$WK/vlc-ios" "$WK/vlc-build"
   rm -rf "$WK/vlc-build/.git"
-  measure 12b1-pod-install "$WK/vlc-build" -- "$X86SIM_BIN" dev pod ios install \
+  measure 12b1-pod-install "$WK/vlc-build" -- "$X86SIM_BIN" dev pod install \
     2>&1 | tee "$EV/logs/12b1-pod-install.console.log"
   PODX_RC=$(rc_of 12b1-pod-install)
   record x86sim_pod_install_rc "$PODX_RC"
@@ -670,44 +670,6 @@ if [[ -x "${X86SIM_BIN:-}" ]]; then
   # VLC ships VLC-iOS-no-watch precisely to avoid the watchOS SDK; the pinned slim SDK store
   # contains only iPhoneOS/iPhoneSimulator, and ENABLE_DEBUG_DYLIB=NO avoids the app-extension
   # debug-dylib linker gap (ios-linux/xtool#18).
-  # A/B: the SDK ibtool is a small wrapper; the plain direct call normalizes and succeeds,
-  # but xcodebuild's invocation fails. Replay the xcodebuild argument list and bisect.
-  XIB_FAIL="$WK/vlc-build/Sources/Onboarding/VLCFirstStepsBaseViewController.xib"
-  SDK_IBTOOL="${SDKROOT_SIM%/SDKs/*}/usr/bin/ibtool"
-  AB="$WK/ibtool-ab"; mkdir -p "$AB"
-  {
-    echo "sdk_ibtool=$SDK_IBTOOL"; ls -l "$SDK_IBTOOL" 2>&1 | head -2
-    echo "--- wrapper contents ---"; head -c 400 "$SDK_IBTOOL" 2>/dev/null; echo
-    if [[ -f "$XIB_FAIL" && -x "$SDK_IBTOOL" ]]; then
-      echo "--- A: minimal (worked in the previous run) ---"
-      timeout 120 "$SDK_IBTOOL" --compile "$AB/minimal.nib" "$XIB_FAIL" 2>&1 | tail -3; echo "a_rc=$?"
-
-      echo "--- B: exact xcodebuild-style invocation ---"
-      timeout 120 "$SDK_IBTOOL" --errors --warnings --notices --module VLC \
-        --output-partial-info-plist "$AB/partial.plist" --auto-activate-custom-fonts \
-        --target-device iphone --target-device ipad --minimum-deployment-target 15.0 \
-        --output-format human-readable-text --compile "$AB/exact.nib" "$XIB_FAIL" 2>&1 | tail -5
-      echo "b_rc=$?"
-
-      echo "--- C: exact minus --target-device ipad ---"
-      timeout 120 "$SDK_IBTOOL" --errors --warnings --notices --module VLC \
-        --output-partial-info-plist "$AB/partial2.plist" --auto-activate-custom-fonts \
-        --target-device iphone --minimum-deployment-target 15.0 \
-        --output-format human-readable-text --compile "$AB/nopad.nib" "$XIB_FAIL" 2>&1 | tail -4
-      echo "c_rc=$?"
-
-      echo "--- D: exact minus --output-partial-info-plist ---"
-      timeout 120 "$SDK_IBTOOL" --errors --warnings --notices --module VLC \
-        --auto-activate-custom-fonts --target-device iphone --target-device ipad \
-        --minimum-deployment-target 15.0 --output-format human-readable-text \
-        --compile "$AB/nopartial.nib" "$XIB_FAIL" 2>&1 | tail -4
-      echo "d_rc=$?"
-    fi
-    echo "--- wrappers dir (if supported) ---"
-    timeout 120 "$X86SIM_BIN" tool --wrappers "$WK/toolwrap" 2>&1 | tail -4 || true
-    ls -l "$WK/toolwrap" 2>&1 | head -8
-  } 2>&1 | tee "$EV/logs/12c5-ibtool-ab.log"
-
   XCB_IBTOOL=()
   if [[ -x "$WK/toolwrap/ibtool" ]]; then
     XCB_IBTOOL=(IBTOOL="$WK/toolwrap/ibtool")
@@ -724,6 +686,16 @@ if [[ -x "${X86SIM_BIN:-}" ]]; then
     2>&1 | tee "$EV/logs/12d-xcodebuild-build.console.log"
   XCB_RC=$(rc_of 12d-xcodebuild-build)
   record xcodebuild_build_rc "$XCB_RC"
+  # IB tool + SwiftPM summary (after the build): the pinned SDK ibtool retries SweetPad with a normalized document. Record
+  # the retry/error counts so a later reader is not misled by first-attempt stderr.
+  {
+    echo "ibtool_retries=$(grep -c 'retried sweetpad compile with normalized' "$EV/logs/12d-xcodebuild-build.log" 2>/dev/null || echo 0)"
+    echo "compilexib=$(grep -c 'CompileXIB' "$EV/logs/12d-xcodebuild-build.log" 2>/dev/null || echo 0)"
+    echo "ibtool_first_attempt_errors=$(grep -c 'com.apple.ibtool.errors' "$EV/logs/12d-xcodebuild-build.log" 2>/dev/null || echo 0)"
+    echo "swiftpm_module_errors=$(grep -cE 'unable to resolve module dependency|XKKeychain.h. file not found' "$EV/logs/12d-xcodebuild-build.log" 2>/dev/null || echo 0)"
+  } 2>&1 | tee "$EV/logs/12c4-ibtool-summary.log"
+
+
 
   APP12=$(find "$WK/vlc-build" -maxdepth 8 -name "VLC for iOS.app" -type d 2>/dev/null | head -1)
   XCB_APP_PATH="$APP12"

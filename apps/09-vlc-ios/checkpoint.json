@@ -135,17 +135,20 @@
       "verdict": "fixed and verified on xtool d3a10c399"
     },
     "xib_compilation_p3": {
-      "run": 47785909863,
-      "pin": "xtool d3a10c399 / x86sim c598f9007",
-      "compilexib": 13,
-      "sweetpad_fallback_warnings": 9,
-      "hard_errors": 2,
-      "errors": [
-        "VLCFirstStepsBaseViewController.xib: the color space displayP3 isn't one SweetPad's ibtool compiles yet",
-        "VLCNetworkLoginViewController.xib: <userGuides> in <view> 1 isn't something SweetPad's ibtool compiles yet"
+      "runs": [
+        47785909863,
+        47803137515
       ],
-      "hypothesis": "retry wrapper matches 'encodes yet' while the binary emits 'compiles yet'",
-      "job_level": "success (device teardown fixed the runner cleanup failure)"
+      "pins": [
+        "x86sim c598f9007",
+        "x86sim 585058e79"
+      ],
+      "compilexib": 21,
+      "normalized_retries_succeeded": 6,
+      "object_compilations": 528,
+      "correction": "the 'iserror:' lines are first-attempt stderr printed before the successful normalized retry",
+      "real_failure": "SwiftPM products missing from the PIF dependency graph (PCloudSDKSwift, MarqueeLabel, XKKeychain); x86sim PR #65",
+      "action": "no further bisect; awaiting PR #65 pin"
     }
   },
   "positive_capabilities": [
