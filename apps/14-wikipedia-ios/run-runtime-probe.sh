@@ -47,10 +47,13 @@ record "app_path=${APP_PATH:-none}"
 [[ -n "$APP_PATH" ]] || exit 0
 
 log "Apple simulator parts"
-if [[ -d "${XCODE_APP_DIR:-/nonexistent}" ]]; then
+if [[ -d "${XCODE_APP_DIR:-/nonexistent}" ]] \
+   && [[ -f "$XCODE_APP_DIR/Contents/Resources/Packages/XcodeSystemResources.pkg" ]]; then
   run_capped xcrt-setup 900 x86sim ctl xcrt setup --xip "$XCODE_APP_DIR"
-  run_capped xcrt-check 60 bash -c "x86sim ctl xcrt check --json || true"
+else
+  record "xcrt_setup=skipped (no XcodeSystemResources.pkg; the runner preinstalls the parts)"
 fi
+run_capped xcrt-check 60 bash -c "x86sim ctl xcrt check --json || true"
 
 log "x86sim prepare + boot"
 export X86SIM_CI_DIR="${X86SIM_CI_DIR:-$RUNNER_TEMP/baseline-tools/simulator}"
@@ -59,12 +62,30 @@ export X86SIM_CI_FIDELITY=fast
 export X86SIM_NO_AUTO_AOT=1
 X86SIM_CI="$GITHUB_WORKSPACE/.deps/x86sim/ci/x86sim-ci.sh"
 run_capped x86sim-prepare 3600 bash "$X86SIM_CI" prepare
-run_capped x86sim-boot 1200 bash "$X86SIM_CI" boot 1
+PHONE=""
+if [[ -f "$EVIDENCE_DIR/x86sim-prepare.log" ]] \
+   && ! grep -q "did not reach its home screen" "$EVIDENCE_DIR/x86sim-prepare.log"; then
+  run_capped x86sim-boot 1200 bash "$X86SIM_CI" boot 1
+  PHONE=$(awk -F= '/^device=/{print $2}' "$GITHUB_OUTPUT" 2>/dev/null | tail -1)
+  if [[ -z "$PHONE" ]]; then
+    PHONE=$(grep -vE '^(x86sim-ci:|::|\[)' "$EVIDENCE_DIR/x86sim-boot.log" 2>/dev/null \
+      | grep -E '^[A-Za-z0-9._-]+$' | tail -1)
+  fi
+fi
 
-PHONE=$(awk -F= '/^device=/{print $2}' "$GITHUB_OUTPUT" 2>/dev/null | tail -1)
+# Fallback: prepare's `aot update` can end non-zero when the JIT cache is empty,
+# aborting before the pool exists. Create and start one device directly.
 if [[ -z "$PHONE" ]]; then
-  PHONE=$(grep -vE '^(x86sim-ci:|::|\[)' "$EVIDENCE_DIR/x86sim-boot.log" 2>/dev/null \
-    | grep -E '^[A-Za-z0-9._-]+$' | tail -1)
+  log "direct device fallback"
+  name="ci-wikipedia-$$"
+  run_capped device-create 300 x86sim device create --model "iPhone 17 Pro" "$name"
+  run_capped device-fidelity 120 x86sim fidelity "$name" "$X86SIM_CI_FIDELITY"
+  run_capped device-start 600 x86sim start "$name" --wait 120
+  run_capped device-wait-home 1200 x86sim --phone "$name" wait home 900
+  if [[ -f "$EVIDENCE_DIR/device-wait-home.log" ]] \
+     && ! grep -qiE "not reach|error|fail" "$EVIDENCE_DIR/device-wait-home.log"; then
+    PHONE="$name"
+  fi
 fi
 record "phone=${PHONE:-none}"
 [[ -n "$PHONE" ]] || exit 0
