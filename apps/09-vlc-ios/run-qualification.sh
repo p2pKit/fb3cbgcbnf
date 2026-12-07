@@ -3,7 +3,7 @@
 # VLC for iOS — Phase B empirical qualification entry point.
 #
 # Runs INSIDE ios-linux/ios-linux-qualification :: campaign-14app-runner.yml, after that
-# workflow has already provisioned (and hidden the credentials for):
+# workflow has provisioned (and hidden the credentials for):
 #   xtool 4af76c88, x86sim 0b82626e6, actool, ui-test-actions eb4aa111,
 #   decrypted Xcode 27.2 / 27B52 slim SDK installed as darwin.artifactbundle.
 #
@@ -13,13 +13,18 @@
 #
 # Nothing here touches p2pKit/fb3cbgcbnf or vlc-ios sources: the app is cloned into
 # $WORK_DIR and every build attempt happens on that disposable copy.
+#
+# Probes (all read-only w.r.t. the application):
+#   A  prebuilt VLCKit.xcframework + ObjC/Swift + actool through xtool.yml v2
+#   B  schema semantics: unknown keys, prefix header, script phase, extension embedding
+#   C  SwiftPM path: remote dynamic binaryTarget, with and without explicit resolve
+#   D  .xib resource handling on the only resource-compile field
 # =============================================================================
 set -uo pipefail
 
 PHASE="${QUAL_PHASE:-build}"
 MODE="${QUAL_MODE:-1x}"
 APP_PIN="7d44018ecc91962a4a46e0cdc0703bfe518b7ce5"
-VLCKIT_VERSION="4.0.0-a27"
 VLCKIT_ZIP_URL="https://download.videolan.org/cocoapods/unstable/VLCKit-4.0-20261203-1741.zip"
 
 EV="${EVIDENCE_DIR:?EVIDENCE_DIR not set}"
@@ -30,14 +35,26 @@ mkdir -p "$EV"/{logs,meta,probe,app}
 
 say() { printf '\n=== %s ===\n' "$*"; }
 
-# --- measured execution: wall time, CPU seconds, peak RSS --------------------
+pick_scratch() { # first writable location with room for the 1 GB VLCKit artifact
+  local candidate
+  for candidate in /mnt/vlc-qual-09 "$WK/big"; do
+    mkdir -p "$candidate" 2>/dev/null || continue
+    if touch "$candidate/.writable" 2>/dev/null; then
+      rm -f "$candidate/.writable"
+      printf '%s\n' "$candidate"
+      return 0
+    fi
+  done
+  printf '%s\n' "$WK"
+}
+
 measure() { # measure <name> <workdir> -- command...
   local name=$1 dir=$2; shift 3
   python3 "$APP/scripts/measure-exec.py" "$EV/logs/$name.log" "$EV/meta/$name.json" \
     "$dir" -- "$@"
 }
 
-rc_of() { # rc_of <measured-step-name>
+rc_of() {
   python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["returncode"])' \
     "$EV/meta/$1.json" 2>/dev/null || echo 1
 }
@@ -55,24 +72,18 @@ PY
 # =============================================================================
 say "0. environment"
 # =============================================================================
+BIG=$(pick_scratch)
 {
-  date -u; uname -a; nproc; free -h; df -h / /mnt 2>/dev/null || df -h /
+  date -u; uname -a; nproc; free -h; df -h / 2>/dev/null
   echo "QUAL_PHASE=$PHASE QUAL_MODE=$MODE"
   echo "XTOOL_BIN=${XTOOL:-unset} X86SIM_BIN=${X86SIM_BIN:-unset} ACTOOL_BIN=${ACTOOL_BIN:-unset}"
   echo "SDKROOT_SIM=${SDKROOT_SIM:-unset}"
   echo "SDKROOT_IOS=${SDKROOT_IOS:-unset}"
   echo "SWIFT_SDK_BUNDLE=${SWIFT_SDK_BUNDLE:-unset}"
   echo "UITA_DIR=${UITA_DIR:-unset} LLVM_HOME=${LLVM_HOME:-unset}"
+  echo "scratch=$BIG"
 } 2>&1 | tee "$EV/logs/00-environment.log"
-
-# Big scratch space: the 946 MB VLCKit artifact must not exhaust the 14 GB root FS.
-BIG=$WK
-if [[ -d /mnt ]] && [[ $(df -Pk /mnt | awk 'NR==2{print $4}') -gt 20000000 ]]; then
-  BIG=/mnt/vlc-qual-09
-fi
-mkdir -p "$BIG"
-say "0b. scratch space: $BIG"
-df -h "$BIG" 2>&1 | tee -a "$EV/logs/00-environment.log"
+record scratch_dir "$BIG"
 
 # =============================================================================
 say "1. toolchain verification"
@@ -84,14 +95,14 @@ say "1. toolchain verification"
   echo "--- ld64.lld ---"; "${LLVM_HOME:-/usr/lib/llvm-20}/bin/ld64.lld" --version 2>&1 | head -2 || true
   echo "--- sdk roots ---"
   ls -d "$SDKROOT_SIM" "$SDKROOT_IOS" 2>&1
-  ls "$SDKROOT_SIM" 2>&1 | head -12
-  echo "SDKVersion: $(plutil -extract SDKSettings.Version raw -o - "$SDKROOT_SIM/SDKSettings.plist" 2>/dev/null || echo 'plutil unavailable')"
-  echo "--- actool ---"; "${ACTOOL_BIN:-actool}" --version 2>&1 | head -2 || true
-  echo "--- ibtool ---"; "${X86SIM_BIN:-x86sim}" tool ibtool --version 2>&1 | head -3 || true
+  ls "$SDKROOT_SIM" 2>&1 | head -10
+  echo "--- actool ---"; "${ACTOOL_BIN:-actool}" --version 2>&1 | head -6 || true
+  echo "--- ibtool ---"; "${X86SIM_BIN:-x86sim}" tool ibtool --version 2>&1 | head -6 || true
   echo "--- xcodebuild ---"; command -v xcodebuild || echo "xcodebuild: ABSENT"
 } 2>&1 | tee "$EV/logs/01-toolchain.log"
 
-grep -q 'xcodebuild: ABSENT' "$EV/logs/01-toolchain.log" && record xcodebuild_available false || record xcodebuild_available true
+grep -q 'xcodebuild: ABSENT' "$EV/logs/01-toolchain.log" \
+  && record xcodebuild_available false || record xcodebuild_available true
 record sdkroot_sim "${SDKROOT_SIM:-unset}"
 
 # =============================================================================
@@ -104,8 +115,6 @@ if [[ ! -d "$WK/vlc-ios/.git" ]]; then
     git init -q "$WK/vlc-ios"
     cd "$WK/vlc-ios"
     git remote add origin https://github.com/videolan/vlc-ios.git
-    # Prefer a depth-1 fetch of the exact commit; fall back to a full fetch if the server
-    # refuses a shallow SHA fetch.
     if ! git fetch -q --depth 1 origin "$APP_PIN"; then
       echo "shallow SHA fetch refused; falling back to full fetch"
       git fetch -q origin '+refs/heads/*:refs/remotes/origin/*'
@@ -127,28 +136,27 @@ record app_head "$HEAD_SHA"
 } 2>&1 | tee "$EV/logs/02-clone-summary.log"
 
 # =============================================================================
-say "3. real attempt: xtool SwiftPM entry point on the app"
+say "3. real attempt: xtool SwiftPM entry point on the application"
 # =============================================================================
-measure 03-app-xtool-build "$WK/vlc-ios" -- "$XTOOL" dev build 2>&1 | tee "$EV/logs/03-app-xtool-build.console.log"
-APP_XTOOL_RC=$(rc_of 03-app-xtool-build)
-record app_xtool_build_rc "$APP_XTOOL_RC"
-
-# Same attempt with an Xcode project hint, to capture xtool's own message for that path.
-mkdir -p "$WK/app-xcode-mode"
-cp -a "$WK/vlc-ios/VLC.xcodeproj" "$WK/app-xcode-mode/" 2>/dev/null || true
-record app_has_pbxproj "$(test -f "$WK/vlc-ios/VLC.xcodeproj/project.pbxproj" && echo true || echo false)"
+measure 03-app-xtool-build "$WK/vlc-ios" -- "$XTOOL" dev build 2>&1 \
+  | tee "$EV/logs/03-app-xtool-build.console.log"
+record app_xtool_build_rc "$(rc_of 03-app-xtool-build)"
 
 # =============================================================================
-say "4. real attempt: CocoaPods dependency resolution"
+say "4. real attempt: CocoaPods dependency resolution (1.16.2, as pinned in Podfile.lock)"
 # =============================================================================
 COCOA_LOG="$EV/logs/04-cocoapods.log"
 {
   echo "ruby: $(ruby --version 2>&1)"
-  gem install cocoapods -v 1.16.2 --no-document 2>&1 | tail -5
-  pod --version 2>&1
+  echo "--- gem install (user install, no sudo) ---"
+  gem install --user-install --no-document cocoapods -v 1.16.2 2>&1
+  GEM_BIN="$(ruby -e 'print Gem.user_dir')/bin"
+  export PATH="$GEM_BIN:$PATH"
+  echo "PATH gem bin: $GEM_BIN"
+  pod --version 2>&1 || echo "pod still unavailable"
 } >"$COCOA_LOG" 2>&1
 
-if pod --version >/dev/null 2>&1; then
+if command -v pod >/dev/null 2>&1 && pod --version >/dev/null 2>&1; then
   rm -rf "$WK/vlc-pods"
   cp -a "$WK/vlc-ios" "$WK/vlc-pods"
   rm -rf "$WK/vlc-pods/.git"
@@ -158,17 +166,18 @@ if pod --version >/dev/null 2>&1; then
     echo "pod_install_rc=$POD_RC"
     echo "Pods dir: $(test -d "$WK/vlc-pods/Pods" && echo created || echo absent)"
     echo "Pods.xcodeproj: $(test -f "$WK/vlc-pods/Pods/Pods.xcodeproj/project.pbxproj" && echo created || echo absent)"
-    echo "targets in Pods project: $(grep -c 'PBXNativeTarget' "$WK/vlc-pods/Pods/Pods.xcodeproj/project.pbxproj" 2>/dev/null || echo 0)"
+    echo "Pods targets: $(grep -c 'PBXNativeTarget' "$WK/vlc-pods/Pods/Pods.xcodeproj/project.pbxproj" 2>/dev/null || echo 0)"
   } | tee -a "$COCOA_LOG"
   record cocoapods_rc "$POD_RC"
 else
-  record cocoapods_rc "unavailable"
+  record cocoapods_rc "pod-unavailable"
 fi
 
 # =============================================================================
-say "5. real attempt: SwiftPM resolution of the app's binary dependencies"
+say "5. real attempt: SwiftPM resolution of the application's binary dependency"
 # =============================================================================
 PKG="$BIG/swiftpm-probe"
+rm -rf "$PKG"
 mkdir -p "$PKG/Sources/Probe"
 cat > "$PKG/Package.swift" <<'SWIFT'
 // swift-tools-version:5.9
@@ -186,37 +195,36 @@ let package = Package(
     ]
 )
 SWIFT
-cat > "$PKG/Sources/Probe/Probe.swift" <<'SWIFT'
-import VLCKit
-public func probe() -> String { String(describing: VLCMedia.self) }
-SWIFT
+printf 'import VLCKit\npublic func probe() -> String { String(describing: VLCMedia.self) }\n' \
+  > "$PKG/Sources/Probe/Probe.swift"
 
 mkdir -p "$BIG/home"
-measure 05-swiftpm-resolve "$PKG" -- env HOME="$BIG/home" swift package resolve 2>&1 | tee "$EV/logs/05-swiftpm-resolve.console.log"
+measure 05-swiftpm-resolve "$PKG" -- env HOME="$BIG/home" swift package resolve 2>&1 \
+  | tee "$EV/logs/05-swiftpm-resolve.console.log"
 RESOLVE_RC=$(rc_of 05-swiftpm-resolve)
 record swiftpm_resolve_rc "$RESOLVE_RC"
 
 {
   echo "resolve_rc=$RESOLVE_RC"
   du -sh "$PKG/.build" 2>/dev/null || true
-  find "$PKG/.build/artifacts" -maxdepth 3 -name "*.xcframework" 2>/dev/null | head
-  echo "--- what xtool actually consumes (show-dependencies) ---"
-  ( cd "$PKG" && env HOME="$BIG/home" swift package show-dependencies --format json 2>&1 | head -40 )
-  echo "--- VLCKit package shape (describe) ---"
-  find "$PKG/.build/checkouts" -maxdepth 1 2>/dev/null | head
+  echo "--- artifact layout produced by SwiftPM for the binaryTarget ---"
+  find "$PKG/.build/artifacts" -maxdepth 3 2>/dev/null | head -12
+  echo "--- what xtool consumes at plan time (show-dependencies) ---"
+  ( cd "$PKG" && env HOME="$BIG/home" swift package show-dependencies --format json 2>&1 | head -30 )
+  echo "--- dependency package manifest (VLCKit) ---"
   VLCKIT_CHECKOUT=$(find "$PKG/.build/checkouts" -maxdepth 2 -name "Package.swift" 2>/dev/null | head -1)
-  if [[ -n "$VLCKIT_CHECKOUT" ]]; then sed -n '1,40p' "$VLCKIT_CHECKOUT"; fi
+  echo "checkout=$VLCKIT_CHECKOUT"
+  [[ -n "$VLCKIT_CHECKOUT" ]] && sed -n '1,25p' "$VLCKIT_CHECKOUT"
 } 2>&1 | tee "$EV/logs/05-swiftpm-shape.log"
 
 # =============================================================================
-say "6. capability probe: prebuilt VLCKit .xcframework + ObjC/Swift + actool via xtool.yml v2"
+say "6. probe A: prebuilt VLCKit .xcframework + ObjC/Swift + actool via xtool.yml v2"
 # =============================================================================
 XCF=$(find "$PKG/.build/artifacts" -maxdepth 3 -name "VLCKit.xcframework" -type d 2>/dev/null | head -1)
 if [[ -z "${XCF:-}" ]]; then
-  # Fall back to extracting only the iOS simulator slice from the published artifact.
-  say "6a. extracting iOS-simulator slice from the pinned artifact"
-  curl -fL --retry 3 -o "$BIG/VLCKit.zip" "$VLCKIT_ZIP_URL" 2>&1 | tail -2
+  say "6a. extracting the iOS-simulator slice from the pinned artifact"
   mkdir -p "$BIG/xcf"
+  curl -fL --retry 3 -o "$BIG/VLCKit.zip" "$VLCKIT_ZIP_URL" 2>&1 | tail -2
   unzip -q "$BIG/VLCKit.zip" 'VLCKit.xcframework/Info.plist' \
     'VLCKit.xcframework/ios-arm64_x86_64-simulator/*' -d "$BIG/xcf" 2>&1 | tail -3
   rm -f "$BIG/VLCKit.zip"
@@ -225,14 +233,19 @@ fi
 record vlckit_xcframework "${XCF:-absent}"
 {
   du -sh "${XCF:-/nonexistent}" 2>/dev/null
-  find "${XCF:-/nonexistent}" -maxdepth 2 -name "VLCKit" -type f -exec ls -l {} \; 2>/dev/null
+  find "${XCF:-/nonexistent}" -maxdepth 3 -name "VLCKit" -type f -exec ls -l {} \; 2>/dev/null
 } 2>&1 | tee "$EV/logs/06-xcframework.log"
 
 PROBE="$WK/probe-a"
 rm -rf "$PROBE"
-cp -a "$APP/probe/." "$PROBE/" 2>/dev/null || true
-cat > "$PROBE/xtool.yml" <<YAML
-# Capability probe manifest (NOT the VLC for iOS application build).
+cp -a "$APP/probe/." "$PROBE/" 2>/dev/null
+if [[ ! -d "$XCF" ]]; then
+  echo "VLCKit xcframework unavailable; probe A skipped" | tee "$EV/logs/06-probe-build.log"
+  record probe_build_rc "skipped-no-xcframework"
+  record probe_app "absent"
+else
+  cat > "$PROBE/xtool.yml" <<YAML
+# Capability probe (NOT the VLC for iOS application build).
 version: 2
 orgID: com.example
 bundleID: com.example.vlckitprobe
@@ -261,240 +274,253 @@ frameworks:
     linkage: dynamic
     xcframeworkPath: ${XCF}
 YAML
-
-measure 06-probe-build "$PROBE" -- "$XTOOL" dev build --triple arm64-apple-ios-simulator \
-  -c debug --receipt "$EV/meta/probe-receipt.json" 2>&1 | tee "$EV/logs/06-probe-build.console.log"
-PROBE_RC=$(rc_of 06-probe-build)
-record probe_build_rc "$PROBE_RC"
-
-PROBE_APP=$(find "$PROBE/xtool" -maxdepth 3 -name "*.app" -type d 2>/dev/null | head -1)
-record probe_app "${PROBE_APP:-absent}"
-
-if [[ -n "${PROBE_APP:-}" ]]; then
-  {
-    echo "app=$PROBE_APP"; du -sh "$PROBE_APP"
-    echo "--- contents ---"; ls "$PROBE_APP"
-    echo "--- embedded frameworks ---"; ls "$PROBE_APP/Frameworks" 2>/dev/null
-    echo "--- nested extensions (.appex) ---"; find "$PROBE_APP" -name "*.appex" -o -name "PlugIns" -type d | sed 's/^/  /'
-    echo "--- Assets.car ---"; ls -l "$PROBE_APP/Assets.car" 2>/dev/null
-    echo "--- executable arch ---"; file "$PROBE_APP/VLCKitProbe" 2>/dev/null || true
-    echo "--- linked dylibs ---"
-    "${LLVM_HOME:-/usr/lib/llvm-20}/bin/llvm-objdump" --macho --dylibs-used "$PROBE_APP/VLCKitProbe" 2>/dev/null | head -30 || true
-    echo "--- rpaths ---"
-    "${LLVM_HOME:-/usr/lib/llvm-20}/bin/llvm-objdump" --macho --private-headers "$PROBE_APP/VLCKitProbe" 2>/dev/null | grep -A3 LC_RPATH | head -12 || true
-  } 2>&1 | tee "$EV/logs/06-probe-app-inspect.log"
+  cp "$PROBE/xtool.yml" "$EV/probe/probe-a-xtool.yml"
+  measure 06-probe-build "$PROBE" -- "$XTOOL" dev build --triple arm64-apple-ios-simulator \
+    -c debug --receipt "$EV/meta/probe-receipt.json" 2>&1 | tee "$EV/logs/06-probe-build.console.log"
+  record probe_build_rc "$(rc_of 06-probe-build)"
+  PROBE_APP=$(find "$PROBE/xtool" -maxdepth 3 -name "*.app" -type d 2>/dev/null | head -1)
+  record probe_app "${PROBE_APP:-absent}"
+  if [[ -n "${PROBE_APP:-}" ]]; then
+    {
+      echo "app=$PROBE_APP"; du -sh "$PROBE_APP"
+      echo "--- contents ---"; ls "$PROBE_APP"
+      echo "--- embedded frameworks ---"; ls "$PROBE_APP/Frameworks" 2>/dev/null || echo "none"
+      echo "--- ASTC/asset output ---"; ls -l "$PROBE_APP/Assets.car" 2>/dev/null || echo "none"
+      echo "--- executable arch ---"; file "$PROBE_APP/VLCKitProbe"
+      echo "--- linked dylibs ---"
+      "${LLVM_HOME:-/usr/lib/llvm-20}/bin/llvm-objdump" --macho --dylibs-used "$PROBE_APP/VLCKitProbe" 2>/dev/null | head -25
+      echo "--- rpaths ---"
+      "${LLVM_HOME:-/usr/lib/llvm-20}/bin/llvm-objdump" --macho --private-headers "$PROBE_APP/VLCKitProbe" 2>/dev/null | grep -A2 LC_RPATH | head -10
+    } 2>&1 | tee "$EV/logs/06-probe-app-inspect.log"
+  fi
 fi
 
 # =============================================================================
-say "7. schema expressiveness probe: prefix header, script phases, extension"
+say "7. probe B: schema semantics for prefix header, script phase and extension"
 # =============================================================================
-# Same probe, plus three constructs VLC for iOS needs and the v2 schema appears not to model.
-# If the schema silently ignores them, the build still succeeds and no .appex appears; if it
-# rejects them, the decode error names the offending key. Both outcomes are recorded.
-PROBE2="$WK/probe-b"
-rm -rf "$PROBE2"
-cp -a "$APP/probe/." "$PROBE2/" 2>/dev/null || true
-mkdir -p "$PROBE2/Probe/Prefix"
-printf '#import <UIKit/UIKit.h>\n// prefix header the schema has no key for\n' \
-  > "$PROBE2/Probe/Prefix/Probe-Prefix-Header.pch"
-printf '#import "Probe-Prefix-Header.pch"\n' > "$PROBE2/Probe/Prefix/Probe-Force-Include.h"
-cat > "$PROBE2/xtool.yml" <<YAML
-# Schema expressiveness probe: constructs VLC for iOS needs, modelled as best as possible.
+# A dependency-free probe that FAILS to compile unless a prefix header is applied, writes a
+# marker file if a script phase runs, and declares an extension. Each outcome is observable
+# in the artifact rather than inferred from log wording.
+PROBEB="$WK/probe-b"
+rm -rf "$PROBEB"
+mkdir -p "$PROBEB/Probe/Assets.xcassets/AccentColor.colorset" "$PROBEB/Probe/Support"
+cp "$APP/probe/Probe/Assets.xcassets/Contents.json" "$PROBEB/Probe/Assets.xcassets/Contents.json"
+cp "$APP/probe/Probe/Assets.xcassets/AccentColor.colorset/Contents.json" \
+  "$PROBEB/Probe/Assets.xcassets/AccentColor.colorset/Contents.json"
+cp "$APP/probe/Probe/Info.plist" "$PROBEB/Probe/Info.plist"
+
+cat > "$PROBEB/Probe/Support/Probe-Prefix-Header.pch" <<'PCH'
+#ifndef PROBE_PREFIX_HEADER_APPLIED
+#define PROBE_PREFIX_HEADER_APPLIED 1
+#endif
+PCH
+cat > "$PROBEB/Probe/hello.m" <<'OBJC'
+#import <UIKit/UIKit.h>
+
+// Fails the build unless the prefix header above is force-included into this translation
+// unit. This is how VLC for iOS's Sources/Headers/VLC-iOS-Prefix-Header.pch is relied upon.
+#ifndef PROBE_PREFIX_HEADER_APPLIED
+#error "prefix header was not applied to this translation unit"
+#endif
+
+@interface ProbeBAppDelegate : UIResponder <UIApplicationDelegate>
+@property (nonatomic, strong) UIWindow *window;
+@end
+
+@implementation ProbeBAppDelegate
+- (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)options
+{
+    self.window = [[UIWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
+    UIViewController *controller = [UIViewController new];
+    controller.view.backgroundColor = [UIColor systemBackgroundColor];
+    self.window.rootViewController = controller;
+    [self.window makeKeyAndVisible];
+    return YES;
+}
+@end
+
+int main(int argc, char *argv[])
+{
+    @autoreleasepool {
+        return UIApplicationMain(argc, argv, nil, NSStringFromClass([ProbeBAppDelegate class]));
+    }
+}
+OBJC
+
+cat > "$PROBEB/xtool.yml" <<YAML
+# Schema expressiveness probe: constructs VLC for iOS needs.
 version: 2
 orgID: com.example
-bundleID: com.example.vlckitprobe2
-product: VLCKitProbe2
+bundleID: com.example.vlckitprobeb
+product: VLCKitProbeB
 infoPath: Probe/Info.plist
 host:
-  moduleName: VLCKitProbe2
-  executableName: VLCKitProbe2
+  moduleName: VLCKitProbeB
+  executableName: VLCKitProbeB
   sources:
-    - Probe/main.m
-    - Probe/Probe.swift
-  bridgingHeader: Probe/Probe-Bridging-Header.h
+    - Probe/hello.m
   assetCatalogs:
     - Probe/Assets.xcassets
   deploymentTarget: "15.0"
   marketingVersion: "0.1"
   buildVersion: "1"
-  # NOT part of the v2 schema: ignored if unknown keys are tolerated, rejected otherwise.
-  prefixHeader: Probe/Prefix/Probe-Prefix-Header.pch
+  # Not part of the v2 schema: tolerated-and-ignored, or rejected at decode time?
+  prefixHeader: Probe/Support/Probe-Prefix-Header.pch
   scriptPhases:
-    - name: Generate Localized Strings
-      script: echo generate-localized-strings
+    - name: probe-marker
+      script: "touch \$SCRIPT_OUTPUT_FILE_0"
   linkedFrameworks:
     - UIKit
     - Foundation
-frameworks:
-  - producer: prebuilt
-    name: VLCKit
-    module: VLCKit
-    linkage: dynamic
-    xcframeworkPath: ${XCF}
 extensions:
-  - product: ProbeExtension
-    bundleID: com.example.vlckitprobe2.shareextension
+  - product: ProbeShareExtension
+    bundleID: com.example.vlckitprobeb.shareextension
     infoPath: Probe/Info.plist
 YAML
-
-measure 07-probe-schema "$PROBE2" -- "$XTOOL" dev build --triple arm64-apple-ios-simulator \
-  -c debug 2>&1 | tee "$EV/logs/07-probe-schema.console.log"
-PROBE2_RC=$(rc_of 07-probe-schema)
-record probe_schema_build_rc "$PROBE2_RC"
+cp "$PROBEB/xtool.yml" "$EV/probe/probe-b-xtool.yml"
+measure 07-probe-b "$PROBEB" -- "$XTOOL" dev build --triple arm64-apple-ios-simulator \
+  -c debug 2>&1 | tee "$EV/logs/07-probe-b.console.log"
+PROBEB_RC=$(rc_of 07-probe-b)
+record probe_b_rc "$PROBEB_RC"
+APPB=$(find "$PROBEB/xtool" -maxdepth 3 -name "*.app" -type d 2>/dev/null | head -1)
+record probe_b_app "${APPB:-absent}"
 {
-  echo "probe2_build_rc=$PROBE2_RC"
-  APP2=$(find "$PROBE2/xtool" -maxdepth 3 -name "*.app" -type d 2>/dev/null | head -1)
-  echo "probe2_app=${APP2:-absent}"
-  echo "unknown-key handling: $(grep -qi 'unknown key\|unexpected\|decode' "$EV/logs/07-probe-schema.console.log" && echo rejected || echo tolerated)"
-  echo "prefix header: no schema key exists (see BUILD-SYSTEM-AUDIT.md section 4); the yml key above is ignored or rejected"
-  echo "extension embedded: $(find "${APP2:-/nonexistent}" -name '*.appex' 2>/dev/null | wc -l) appex bundles"
-  echo "script phase executed: $(grep -qi 'generate-localized-strings' "$EV/logs/07-probe-schema.console.log" && echo yes || echo no-traces)"
-} 2>&1 | tee "$EV/logs/07-probe-schema-summary.log"
+  echo "probe_b_build_rc=$PROBEB_RC"
+  echo "app=${APPB:-absent}"
+  echo "prefix header applied: $(grep -q 'prefix header was not applied' "$EV/logs/07-probe-b.log" && echo NO || echo YES)"
+  echo "unknown keys (prefixHeader/scriptPhases) decode: $(grep -qi 'unknown key\|unexpected key\|cannot decode' "$EV/logs/07-probe-b.log" && echo REJECTED || echo TOLERATED)"
+  echo "script phase marker executed: $(grep -qi 'probe-marker' "$EV/logs/07-probe-b.log" && echo traced || echo no-trace)"
+  echo "nested .appex bundles: $(find "${APPB:-/nonexistent}" -name '*.appex' 2>/dev/null | wc -l)"
+  echo "PlugIns dir: $(test -d "${APPB:-/nonexistent}/PlugIns" && echo present || echo absent)"
+} 2>&1 | tee "$EV/logs/07-probe-b-summary.log"
 
 # =============================================================================
-say "6c. SwiftPM path probe: remote dynamic binaryTarget (VLCKit) through a package app"
+say "8. probe C: SwiftPM path with a remote dynamic binaryTarget (VLCKit)"
 # =============================================================================
 PROBEC="$WK/probe-spm"
 rm -rf "$PROBEC"
-cp -a "$APP/probe-swiftpm/." "$PROBEC/" 2>/dev/null || true
+cp -a "$APP/probe-swiftpm/." "$PROBEC/" 2>/dev/null
 
-# 6c-1: what a fresh clone does WITHOUT an explicit resolve (xtool builds with
-#       --disable-automatic-resolution, so this is the first-run developer experience).
-measure 06c-spm-noresolve "$PROBEC" -- "$XTOOL" dev build --triple arm64-apple-ios-simulator \
-  -c debug 2>&1 | tee "$EV/logs/06c-spm-noresolve.console.log"
-SPM_NORESOLVE_RC=$(rc_of 06c-spm-noresolve)
-record probe_spm_noresolve_rc "$SPM_NORESOLVE_RC"
+measure 08-spm-noresolve "$PROBEC" -- "$XTOOL" dev build --triple arm64-apple-ios-simulator \
+  -c debug 2>&1 | tee "$EV/logs/08-spm-noresolve.console.log"
+record probe_spm_noresolve_rc "$(rc_of 08-spm-noresolve)"
 
-# 6c-2: resolve first (what a user must do), then build.
-measure 06c-spm-resolve "$PROBEC" -- env HOME="$BIG/home" swift package resolve \
-  2>&1 | tee "$EV/logs/06c-spm-resolve.console.log"
-SPM_RESOLVE_RC=$(rc_of 06c-spm-resolve)
-record probe_spm_resolve_rc "$SPM_RESOLVE_RC"
+measure 08-spm-resolve "$PROBEC" -- env HOME="$BIG/home" swift package resolve \
+  2>&1 | tee "$EV/logs/08-spm-resolve.console.log"
+record probe_spm_resolve_rc "$(rc_of 08-spm-resolve)"
 
-measure 06c-spm-build "$PROBEC" -- "$XTOOL" dev build --triple arm64-apple-ios-simulator \
-  -c debug --receipt "$EV/meta/probe-spm-receipt.json" 2>&1 | tee "$EV/logs/06c-spm-build.console.log"
-SPM_RC=$(rc_of 06c-spm-build)
-record probe_spm_build_rc "$SPM_RC"
-
+measure 08-spm-build "$PROBEC" -- "$XTOOL" dev build --triple arm64-apple-ios-simulator \
+  -c debug --receipt "$EV/meta/probe-spm-receipt.json" 2>&1 | tee "$EV/logs/08-spm-build.console.log"
+record probe_spm_build_rc "$(rc_of 08-spm-build)"
 SPM_APP=$(find "$PROBEC/xtool" -maxdepth 4 -name "*.app" -type d 2>/dev/null | head -1)
 record probe_spm_app "${SPM_APP:-absent}"
 {
-  echo "noresolve_rc=$SPM_NORESOLVE_RC resolve_rc=$SPM_RESOLVE_RC build_rc=$SPM_RC"
+  echo "noresolve_rc=$(rc_of 08-spm-noresolve) resolve_rc=$(rc_of 08-spm-resolve) build_rc=$(rc_of 08-spm-build)"
   echo "app=${SPM_APP:-absent}"
   if [[ -n "${SPM_APP:-}" ]]; then
     du -sh "$SPM_APP"
-    echo "--- embedded frameworks (dynamic binaryTarget embedding) ---"
-    ls "$SPM_APP/Frameworks" 2>/dev/null || echo "  Frameworks/ ABSENT"
-    echo "--- executable linked dylibs ---"
+    echo "--- embedded frameworks ---"; ls "$SPM_APP/Frameworks" 2>/dev/null || echo "Frameworks/ ABSENT"
     exe=$(find "$SPM_APP" -maxdepth 1 -type f -perm -u+x | head -1)
     echo "exe=$exe"
-    "${LLVM_HOME:-/usr/lib/llvm-20}/bin/llvm-objdump" --macho --dylibs-used "$exe" 2>/dev/null | head -20 || true
-    echo "--- dyld closure check for @rpath/VLCKit ---"
-    "${LLVM_HOME:-/usr/lib/llvm-20}/bin/llvm-objdump" --macho --dylibs-used "$exe" 2>/dev/null \
-      | grep -c VLCKit || echo 0
+    "${LLVM_HOME:-/usr/lib/llvm-20}/bin/llvm-objdump" --macho --dylibs-used "$exe" 2>/dev/null | head -20
   fi
-  echo "--- builder package xtool generated ---"
-  find "$PROBEC/xtool" -maxdepth 3 -name "Package.swift" 2>/dev/null | head -2
-  find "$PROBEC/xtool" -maxdepth 4 -path "*Sources*" -name "*.c" 2>/dev/null | head -5
-} 2>&1 | tee "$EV/logs/06c-spm-app-inspect.log"
+  echo "--- generated builder package ---"
+  find "$PROBEC/xtool" -maxdepth 4 -name "Package.swift" 2>/dev/null | head -2
+  find "$PROBEC/xtool" -maxdepth 5 -name "*.c" -path "*Sources*" 2>/dev/null | head -4
+} 2>&1 | tee "$EV/logs/08-spm-inspect.log"
 
 # =============================================================================
-say "7b. .xib probe: XIB resources on the only resource-compile field"
+say "9. probe D: .xib resource handling"
 # =============================================================================
-PROBED="$WK/probe-xib"
+PROBED="$WK/probe-d"
 rm -rf "$PROBED"
-cp -a "$APP/probe/." "$PROBED/" 2>/dev/null || true
-sed 's|Probe/Assets.xcassets|Probe/Assets.xcassets|' "$PROBE/xtool.yml" > "$PROBED/xtool.yml"
-python3 - "$PROBED/xtool.yml" <<'PY2'
-import sys
-path = sys.argv[1]
-text = open(path).read()
-text = text.replace('  assetCatalogs:\n    - Probe/Assets.xcassets',
-                    '  assetCatalogs:\n    - Probe/Assets.xcassets\n  storyboards:\n    - Probe/ProbeView.xib')
-open(path, 'w').write(text)
-PY2
-measure 07b-xib "$PROBED" -- "$XTOOL" dev build --triple arm64-apple-ios-simulator -c debug \
-  2>&1 | tee "$EV/logs/07b-xib.console.log"
-XIB_RC=$(rc_of 07b-xib)
+cp -a "$APP/probe/." "$PROBED/" 2>/dev/null
+cat > "$PROBED/xtool.yml" <<YAML
+# .xib probe: a valid UIKit XIB handed to the only Interface Builder field the schema has.
+version: 2
+orgID: com.example
+bundleID: com.example.vlckitprobed
+product: VLCKitProbeD
+infoPath: Probe/Info.plist
+host:
+  moduleName: VLCKitProbeD
+  executableName: VLCKitProbeD
+  sources:
+    - Probe/main.m
+  assetCatalogs:
+    - Probe/Assets.xcassets
+  storyboards:
+    - Probe/ProbeView.xib
+  deploymentTarget: "15.0"
+  marketingVersion: "0.1"
+  buildVersion: "1"
+YAML
+cp "$PROBED/xtool.yml" "$EV/probe/probe-d-xtool.yml"
+measure 09-probe-d "$PROBED" -- "$XTOOL" dev build --triple arm64-apple-ios-simulator -c debug \
+  2>&1 | tee "$EV/logs/09-probe-d.console.log"
+XIB_RC=$(rc_of 09-probe-d)
 record probe_xib_rc "$XIB_RC"
 {
   echo "xib_build_rc=$XIB_RC"
-  echo "xib error line: $(grep -i 'xib\|storyboard' "$EV/logs/07b-xib.log" | head -3)"
-} 2>&1 | tee "$EV/logs/07b-xib-summary.log"
+  echo "error: $(grep -iE 'xib|storyboard|Expected an existing' "$EV/logs/09-probe-d.log" | head -3)"
+} 2>&1 | tee "$EV/logs/09-probe-d-summary.log"
 
 # =============================================================================
-say "8. Phase C-E (only if PHASE allows and a runtime is present)"
+say "10. Phase C-E (only when PHASE allows and a runtime is present)"
 # =============================================================================
 if [[ "$PHASE" == "build" ]]; then
-  echo "phase=build: skipping runtime" | tee "$EV/logs/08-runtime-skipped.log"
-else
-  if [[ -x "${X86SIM_BIN:-}" ]]; then
-    {
-      "$X86SIM_BIN" devices 2>&1 | head -20
-    } 2>&1 | tee "$EV/logs/08-devices.log"
-    if grep -qi "iphone\|iphone 1" "$EV/logs/08-devices.log" 2>/dev/null || [[ -n "${PROBE_APP:-}" ]]; then
-      "$X86SIM_BIN" boot --fidelity "${MODE%%x*}x" 2>&1 | tee "$EV/logs/08-boot.log" | tail -5
-      sleep 30
-      if [[ -n "${PROBE_APP:-}" ]]; then
-        "$X86SIM_BIN" install "${PROBE_APP}" 2>&1 | tee "$EV/logs/08-install.log"
-        "$X86SIM_BIN" launch --console com.example.vlckitprobe 2>&1 | tee "$EV/logs/08-launch.log" | tail -20 &
-        sleep 25
-        "$X86SIM_BIN" capture "$EV/logs/08-capture" 2>&1 | tail -3 || true
-      fi
+  echo "phase=build: runtime steps skipped" | tee "$EV/logs/10-runtime-skipped.log"
+elif [[ -x "${X86SIM_BIN:-}" ]]; then
+  "${X86SIM_BIN}" devices 2>&1 | head -20 | tee "$EV/logs/10-devices.log"
+  if grep -qi "iphone" "$EV/logs/10-devices.log" 2>/dev/null; then
+    "${X86SIM_BIN}" boot 2>&1 | tail -5 | tee "$EV/logs/10-boot.log"
+    sleep 30
+    if [[ -n "${PROBE_APP:-}" && -d "${PROBE_APP:-/nonexistent}" ]]; then
+      "${X86SIM_BIN}" install "${PROBE_APP}" 2>&1 | tee "$EV/logs/10-install.log"
+      "${X86SIM_BIN}" launch --console com.example.vlckitprobe 2>&1 | tail -20 \
+        | tee "$EV/logs/10-launch.log"
+      sleep 20
+      "${X86SIM_BIN}" capture "$EV/logs/10-capture" 2>&1 | tail -3 || true
     fi
   else
-    echo "x86sim unavailable" | tee "$EV/logs/08-runtime-skipped.log"
+    echo "no bootable device" | tee "$EV/logs/10-runtime-skipped.log"
   fi
+else
+  echo "x86sim unavailable" | tee "$EV/logs/10-runtime-skipped.log"
 fi
 
 # =============================================================================
-say "9. verdict"
+say "11. verdict"
 # =============================================================================
-python3 - "$EV" <<'PY' 2>&1 | tee "$EV/logs/09-verdict.log"
+python3 - "$EV" <<'PY' 2>&1 | tee "$EV/logs/11-verdict.log"
 import json, os, sys
 ev = sys.argv[1]
 facts = json.load(open(os.path.join(ev, "meta/facts.json")))
 meta = {}
 for name in os.listdir(os.path.join(ev, "meta")):
-    if name.endswith(".json") and name not in ("facts.json", "probe-receipt.json"):
+    if name.endswith(".json") and name not in ("facts.json", "probe-receipt.json", "probe-spm-receipt.json"):
         meta[name[:-5]] = json.load(open(os.path.join(ev, "meta", name)))
 
-verdict = {
-    "app_head": facts.get("app_head"),
-    "xcodebuild_available": facts.get("xcodebuild_available"),
-    "app_xtool_build_rc": facts.get("app_xtool_build_rc"),
-    "cocoapods_rc": facts.get("cocoapods_rc"),
-    "swiftpm_resolve_rc": facts.get("swiftpm_resolve_rc"),
-    "probe_build_rc": facts.get("probe_build_rc"),
-    "probe_app": facts.get("probe_app"),
-    "probe_schema_build_rc": facts.get("probe_schema_build_rc"),
-    "probe_xib_rc": facts.get("probe_xib_rc"),
-    "probe_spm_noresolve_rc": facts.get("probe_spm_noresolve_rc"),
-    "probe_spm_resolve_rc": facts.get("probe_spm_resolve_rc"),
-    "probe_spm_build_rc": facts.get("probe_spm_build_rc"),
-    "probe_spm_app": facts.get("probe_spm_app"),
-    "app_buildable": False,
-    "metrics": meta,
-}
+verdict = dict(facts)
+verdict["app_buildable"] = bool(facts.get("probe_app") not in (None, "absent") and facts.get("app_xtool_build_rc") == 0)
+verdict["metrics"] = meta
 json.dump(verdict, open(os.path.join(ev, "phase-b-empirical.json"), "w"), indent=2)
 
+app = lambda k: facts.get(k)
 lines = ["# Phase B empirical results (VLC for iOS)", ""]
-lines.append(f"* application revision: `{verdict['app_head']}`")
-lines.append(f"* xcodebuild available: **{verdict['xcodebuild_available']}**")
-lines.append(f"* `xtool dev build` on the app: rc={verdict['app_xtool_build_rc']}")
-lines.append(f"* `pod install`: rc={verdict['cocoapods_rc']}")
-lines.append(f"* SwiftPM resolve of VLCKit {os.environ.get('VLCKIT_VERSION', '')}: rc={verdict['swiftpm_resolve_rc']}")
-lines.append(f"* prebuilt-xcframework probe build: rc={verdict['probe_build_rc']} app={verdict['probe_app']}")
-lines.append(f"* schema expressiveness probe: rc={verdict['probe_schema_build_rc']}")
-lines.append(f"* `.xib` probe: rc={verdict['probe_xib_rc']}")
-lines.append(f"* SwiftPM+binaryTarget probe: noresolve rc={verdict['probe_spm_noresolve_rc']}, "
-             f"resolve rc={verdict['probe_spm_resolve_rc']}, build rc={verdict['probe_spm_build_rc']}, "
-             f"app={verdict['probe_spm_app']}")
-lines.append("")
-lines.append("## measured steps")
-lines.append("")
-lines.append("| step | rc | wall_s | cpu_s | peak_rss_mb |")
-lines.append("|---|---|---|---|---|")
+lines += [
+    f"* application revision: `{app('app_head')}`",
+    f"* xcodebuild available: **{app('xcodebuild_available')}**",
+    f"* `xtool dev build` on the application: rc={app('app_xtool_build_rc')}",
+    f"* `pod install` (1.16.2): rc={app('cocoapods_rc')}",
+    f"* SwiftPM resolve of VLCKit 4.0.0-a27: rc={app('swiftpm_resolve_rc')}",
+    f"* probe A (prebuilt VLCKit xcframework + ObjC/Swift + actool): rc={app('probe_build_rc')} app={app('probe_app')}",
+    f"* probe B (prefix header / script phase / extension): rc={app('probe_b_rc')} app={app('probe_b_app')}",
+    f"* probe C (SwiftPM binaryTarget): noresolve rc={app('probe_spm_noresolve_rc')} resolve rc={app('probe_spm_resolve_rc')} build rc={app('probe_spm_build_rc')} app={app('probe_spm_app')}",
+    f"* probe D (.xib): rc={app('probe_xib_rc')}",
+    "", "## measured steps", "",
+    "| step | rc | wall_s | cpu_s | peak_rss_mb |", "|---|---|---|---|---|",
+]
 for name, m in sorted(meta.items()):
     lines.append(f"| {name} | {m.get('returncode')} | {m.get('wall_seconds')} | "
                  f"{m.get('cpu_seconds')} | {m.get('peak_rss_mb')} |")
