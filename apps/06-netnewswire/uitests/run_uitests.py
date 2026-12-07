@@ -162,6 +162,25 @@ def main() -> int:
         add("await first-run sidebar", "pass", started)
         screenshot(ui, evidence, "01-first-run")
 
+        # Dismiss the notification-permission alert that NetNewsWire requests
+        # on first launch; it otherwise covers the navigation bar.
+        for _ in range(4):
+            try:
+                alert = reply(ui, "alert.present", {})
+            except Exception:  # noqa: BLE001
+                break
+            if not alert.get("present"):
+                break
+            try:
+                reply(ui, "alert.deny", {})
+            except Exception:  # noqa: BLE001
+                try:
+                    reply(ui, "alert.dismiss", {})
+                except Exception:  # noqa: BLE001
+                    break
+            time.sleep(0.5)
+        screenshot(ui, evidence, "01b-after-alert")
+
         # -- add the local HTTP RSS feed -------------------------------------------
         started = time.monotonic()
         click_first(ui, selectors({"label": "Add"}, {"label_contains": "Add"}))
