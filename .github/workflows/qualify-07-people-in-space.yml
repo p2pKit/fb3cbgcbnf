@@ -227,40 +227,50 @@ jobs:
           # about Apple target support, so it is recorded and then ignored.
           p1=$(probe gradle-tasks-all-as-configured :ios-export:tasks --all)
 
-          # P2 is the authoritative host-capability probe: ask Gradle directly for the
-          # Apple compile task of :common. A disabled Kotlin/Native target makes the
-          # task absent or SKIPPED, and KGP prints why.
-          p2=$(probe gradle-apple-task :common:compileKotlinIosSimulatorArm64 --dry-run)
-          p3=$(probe gradle-apple-task-no-cache :common:compileKotlinIosSimulatorArm64 --dry-run --no-configuration-cache)
+          # P2 records which Apple tasks the pinned build actually wires up. Every task
+          # is SKIPPED under `--dry-run`, so this is a wiring signal only.
+          p2=$(probe gradle-apple-task-graph :common:compileKotlinIosSimulatorArm64 --dry-run)
+
+          # P3 is the authoritative probe: compile for the Apple target for real. If the
+          # Kotlin/Native target is disabled on this host, Gradle fails with a host/target
+          # diagnostic; if it compiles, the host can build this app.
+          set +e
+          ( cd "$APP_DIR" && timeout 1200 ./gradlew --no-daemon --console=plain --stacktrace \
+              --no-configuration-cache :common:compileKotlinIosSimulatorArm64 ) \
+            > "$evidence/gradle-apple-compile.log" 2>&1
+          p3=$?
+          set -e
 
           apple_tasks=false
-          if (( p3 == 0 )) && ! grep -q 'SKIPPED\|cannot run on the current host' \
-              "$evidence/gradle-apple-task-no-cache.log"; then
+          if (( p3 == 0 )); then
             apple_tasks=true
           fi
 
           {
             echo "probe_tasks_all_exit=$p1"
-            echo "probe_apple_task_exit=$p2"
-            echo "probe_apple_task_no_cache_exit=$p3"
+            echo "probe_apple_task_graph_exit=$p2"
+            echo "probe_apple_compile_exit=$p3"
             echo "apple_tasks=$apple_tasks"
-            echo "disabled_host_warnings=$(grep -c 'cannot run on the current host' "$evidence/gradle-apple-task-no-cache.log" || true)"
-            grep 'cannot run on the current host' "$evidence/gradle-apple-task-no-cache.log" | head -5 || true
+            echo "disabled_host_warnings=$(grep -c 'cannot run on the current host' "$evidence/gradle-apple-compile.log" || true)"
+            grep 'cannot run on the current host' "$evidence/gradle-apple-compile.log" | head -5 || true
             echo "tasks_all_failure_class=$(grep -o 'IllegalMutationException' "$evidence/gradle-tasks-all-as-configured.log" | head -1 || true)"
-            echo '--- apple-task probe (authoritative) ---'
-            sed -n '1,40p' "$evidence/gradle-apple-task-no-cache.log"
+            echo '--- apple compile probe (authoritative) ---'
+            grep -E "What went wrong|Reason:|not supported|disabled|Cannot run|BUILD (SUCCESSFUL|FAILED)" \
+              -A3 "$evidence/gradle-apple-compile.log" | head -30 || true
+            echo '--- apple tasks wired into the graph (dry run) ---'
+            grep -E '^:(common|db|ios-export):.*[Ii]os' "$evidence/gradle-apple-task-graph.log" | head -20 || true
             echo '--- tasks-all diagnostic (not a capability signal) ---'
             grep -E 'What went wrong|Gradle#projectsEvaluated' -A2 "$evidence/gradle-tasks-all-as-configured.log" | head -12 || true
           } > "$evidence/apple-target-probe.txt"
 
           echo "apple_tasks=$apple_tasks" >> "$GITHUB_OUTPUT"
           if [[ $apple_tasks == false ]]; then
-            echo "::warning title=KMP Apple targets unavailable on Linux host::The pinned app does not expose :common:compileKotlinIosSimulatorArm64 on this host."
+            echo "::warning title=KMP Apple targets unavailable on Linux host::The pinned app cannot compile :common for iosSimulatorArm64 on this host."
           fi
           # A probe that produced neither a result nor a reported Gradle failure is a
           # harness problem, not a platform result.
-          if ! grep -q 'What went wrong\|BUILD SUCCESSFUL\|BUILD FAILED' "$evidence/gradle-apple-task.log"; then
-            echo "::error::Gradle produced neither a task result nor a reported failure"
+          if ! grep -q 'What went wrong\|BUILD SUCCESSFUL\|BUILD FAILED' "$evidence/gradle-apple-compile.log"; then
+            echo "::error::Gradle produced neither a compile result nor a reported failure"
             exit 1
           fi
 
