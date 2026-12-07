@@ -81,6 +81,8 @@ QUALIFICATION_COMPONENT_REGISTRY_REF=ghcr.io/ios-linux/qualification-xcode-27.2-
 
 Without (1) the provisioner cannot even verify the pinned images; without (2) the decrypted SDK never materializes, so `xtool sdk install --slim` has no input.
 
+**Executed evidence for this blocker:** the branch push ran the workflow once — [run `47726199201`](https://github.com/p2pKit/fb3cbgcbnf/actions/runs/47726199201) — which failed in the `preflight` job after 9 s with the annotation *"Missing IOS_LINUX_GHCR_TOKEN QUALIFICATION_COMPONENT_AGE_IDENTITY. Build qualification cannot start…"* and left `build`, `runtime` and `blocked` skipped. The secrets were re-checked after the run: still zero.
+
 ---
 
 ## 6. Next actions when secrets appear

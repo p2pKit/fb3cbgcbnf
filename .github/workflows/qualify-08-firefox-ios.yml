@@ -560,20 +560,25 @@ jobs:
   # ---------------------------------------------------------------------------
   blocked:
     name: runtime blocked (no .app)
-    needs: build
-    if: needs.build.outputs.app-ready != 'true'
+    needs: [preflight, build]
+    if: always() && needs.preflight.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Record the runtime block
         run: |
+          app_ready='${{ needs.build.outputs.app-ready }}'
           {
             echo "## Runtime, feature and performance phases: BLOCKED"
             echo
-            echo "No simulator \`.app\` was produced, so \`x86sim\` install/launch, ui-test-actions"
-            echo "feature qualification and the 1x/2x performance runs did not execute."
-            echo
-            echo "See \`apps/08-firefox-ios/build-system-audit.md\` for the build-system findings and"
-            echo "the \`ffios-build-evidence\` artifact for the verbatim compiler logs."
+            if [ "$app_ready" = "true" ]; then
+              echo "The build produced a \`.app\` but the runtime job was skipped; see the job graph above."
+            else
+              echo "No simulator \`.app\` was produced, so \`x86sim\` install/launch, ui-test-actions"
+              echo "feature qualification and the 1x/2x performance runs did not execute."
+              echo
+              echo "See \`apps/08-firefox-ios/build-system-audit.md\` for the build-system findings and"
+              echo "the \`ffios-build-evidence\` artifact for the verbatim compiler logs."
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
           echo "::warning title=Runtime phases blocked::Build produced no .app; see the build-system audit."
