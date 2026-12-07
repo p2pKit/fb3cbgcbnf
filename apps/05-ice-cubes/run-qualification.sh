@@ -463,7 +463,7 @@ PYALERT2
         export UI_TEST_DEVICE="$device" UI_TEST_APP_IDS="$APP_ID"
         export UI_TEST_APP_INSTALLS="{\"$APP_ID\":\"$SIM_APP\"}"
         export UI_TEST_TOKEN_SHA256="$token_sha" UI_TEST_DURATION=25 UI_TEST_STARTUP_TIMEOUT=240
-        export UI_TEST_LAUNCH="'$X86SIM_BIN' --phone '$device' install '$SIM_APP'; '$X86SIM_BIN' --phone '$device' app '$APP_ID'"
+        export UI_TEST_LAUNCH="true"   # Phase C already installed+launched; do not re-cold-start
         cat > "$WORK_DIR/ready-$fid.sh" <<READY
 #!/usr/bin/env bash
 exec '$X86SIM_BIN' --phone '$device' app-state '$APP_ID' --json | python3 -c 'import json,sys; a=json.load(sys.stdin)["apps"][0]; sys.exit(0 if a["installed"] and a["running"] else 1)'

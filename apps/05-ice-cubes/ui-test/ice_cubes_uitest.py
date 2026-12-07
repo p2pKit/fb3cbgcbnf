@@ -165,6 +165,23 @@ class Session:
     def app(self, what: str, **params: Any) -> dict[str, Any]:
         return self.action(what, id=self.bundle, **params)
 
+    def wait_for_tree(self, timeout: float = 150.0) -> tuple[bool, dict[str, Any]]:
+        """Poll until x86sim returns at least one node.
+
+        On a CPU-rendered simulator Ice Cubes' first SwiftUI frame plus the notification-permission
+        alert can take tens of seconds, during which x86sim answers `busy: the main thread did not
+        answer in time` and returns an empty element list. An empty tree here is *not* a failure -
+        it is the measurement of that first-paint latency."""
+        deadline = time.monotonic() + timeout
+        tree = self.snapshot(label="first-paint")
+        started = time.monotonic()
+        while time.monotonic() < deadline:
+            if self.nodes(tree):
+                return True, tree
+            time.sleep(5.0)
+            tree = self.snapshot(label="first-paint")
+        return False, tree
+
     def dismiss_alerts(self, label: str = "alert") -> bool:
         """Ice Cubes asks for notification permission on first launch; that is a *system* alert and
         it hides the app's own accessibility tree. Deny it (read-only qualification), then fall back
@@ -193,9 +210,17 @@ def probe_launch(s: Session, out: list[Case]) -> None:
     t0 = time.monotonic()
     try:
         s.app("app.launch", timeout_ms=60000)
-    except RuntimeError as exc:
-        out.append(Case("C1", "cold launch", FAIL, f"app.launch failed: {exc}"))
-        return
+    except RuntimeError:
+        pass  # already running from Phase C: attaching is the point
+    painted, tree = s.wait_for_tree(150)
+    first_paint = round((time.monotonic() - t0) * 1000)
+    if painted:
+        out.append(Case("C1a", "first accessibility tree after launch", PASS,
+                        f"{first_paint} ms to a non-empty AX tree", [], {"first_paint_ms": first_paint}))
+    else:
+        out.append(Case("C1a", "first accessibility tree after launch", FAIL,
+                        f"no AX node within 150 s (main thread busy rendering)", [],
+                        {"first_paint_ms": first_paint}))
     s.dismiss_alerts("cold-launch-alert")
     ok, tree = s.wait_for_text(("Timeline", "Explore", "Sign in", "Add Account", "Notifications",
                                 "Ice Cubes", "Settings"), timeout=45)
