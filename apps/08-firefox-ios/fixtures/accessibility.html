@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Accessibility semantics</title>
+  <style>
+    body{font:16px/1.5 system-ui,sans-serif;margin:16px}
+    .row{margin:12px 0}
+    [role="switch"]{display:inline-block;width:56px;height:30px;border-radius:15px;background:#bbb}
+    [role="switch"][aria-checked="true"]{background:#2b7}
+    .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  </style>
+</head>
+<body>
+  <h1 id="page-heading">Accessibility semantics fixture</h1>
+
+  <nav aria-label="Fixture sections">
+    <ul>
+      <li><a id="nav-1" href="#form-section">Form section</a></li>
+      <li><a id="nav-2" href="#table-section">Table section</a></li>
+      <li><a id="nav-3" href="#live-section">Live region section</a></li>
+    </ul>
+  </nav>
+
+  <section id="form-section" aria-labelledby="form-heading">
+    <h2 id="form-heading">Labeled form controls</h2>
+
+    <div class="row">
+      <label for="text-input">Full name</label>
+      <input id="text-input" type="text" autocomplete="name" value="">
+    </div>
+
+    <div class="row">
+      <label for="email-input">Email address</label>
+      <input id="email-input" type="email" inputmode="email" value="">
+    </div>
+
+    <div class="row">
+      <label for="password-input">Password</label>
+      <input id="password-input" type="password" value="">
+    </div>
+
+    <fieldset class="row">
+      <legend>Preferred channel</legend>
+      <label><input id="radio-email" type="radio" name="channel" value="email" checked> Email</label>
+      <label><input id="radio-phone" type="radio" name="channel" value="phone"> Phone</label>
+    </fieldset>
+
+    <div class="row">
+      <label for="select-input">Region</label>
+      <select id="select-input">
+        <option value="eu">Europe</option>
+        <option value="na">North America</option>
+        <option value="apac">Asia Pacific</option>
+      </select>
+    </div>
+
+    <div class="row">
+      <label for="range-input">Volume</label>
+      <input id="range-input" type="range" min="0" max="10" value="4" aria-valuetext="4 of 10">
+    </div>
+
+    <div class="row">
+      <span id="switch-label">Enable sync</span>
+      <span id="switch" role="switch" aria-checked="false" aria-labelledby="switch-label" tabindex="0"></span>
+    </div>
+
+    <button id="primary-button" type="button">Primary action</button>
+    <button id="disabled-button" type="button" disabled>Disabled action</button>
+  </section>
+
+  <section id="table-section" aria-labelledby="table-heading">
+    <h2 id="table-heading">Table with header associations</h2>
+    <table id="data-table">
+      <caption>Quarterly totals</caption>
+      <thead>
+        <tr><th scope="col">Quarter</th><th scope="col">Visits</th></tr>
+      </thead>
+      <tbody>
+        <tr><th scope="row">Q1</th><td>120</td></tr>
+        <tr><th scope="row">Q2</th><td>340</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="live-section" aria-labelledby="live-heading">
+    <h2 id="live-heading">Live region and dynamic content</h2>
+    <p id="live-status" role="status" aria-live="polite">Idle</p>
+    <button id="update-live" type="button">Update live region</button>
+    <div id="dynamic-container"></div>
+  </section>
+
+  <section aria-labelledby="media-heading">
+    <h2 id="media-heading">Image and icon labelling</h2>
+    <img id="alt-image" src="/sw.js" alt="Decorative fixture image with an explicit alternative text" width="1" height="1">
+    <img id="decorative-image" src="/sw.js" alt="" width="1" height="1">
+    <button id="icon-button" type="button" aria-label="Dismiss the fixture banner">
+      <span aria-hidden="true">&#10005;</span>
+    </button>
+  </section>
+
+  <p id="ready">FIXTURE-READY 3</p>
+  <pre id="out" aria-live="polite"></pre>
+  <p id="summary"></p>
+
+  <script src="/harness.js"></script>
+  <script>
+    document.getElementById("update-live").addEventListener("click", function () {
+      document.getElementById("live-status").textContent = "Updated at " + new Date().toISOString();
+      var el = document.createElement("p");
+      el.id = "dynamic-paragraph";
+      el.textContent = "Dynamically inserted paragraph";
+      document.getElementById("dynamic-container").appendChild(el);
+    });
+
+    document.getElementById("switch").addEventListener("click", function () {
+      var el = document.getElementById("switch");
+      el.setAttribute("aria-checked", el.getAttribute("aria-checked") === "true" ? "false" : "true");
+    });
+
+    __fixture.record(document.getElementById("page-heading").textContent.length > 0, "a11y-heading-present", "h1");
+    __fixture.record(document.querySelectorAll("label[for]").length === 5, "a11y-explicit-labels", String(document.querySelectorAll("label[for]").length));
+    __fixture.record(document.getElementById("switch").getAttribute("role") === "switch", "a11y-switch-role", "switch");
+    __fixture.record(document.getElementById("alt-image").getAttribute("alt").length > 0, "a11y-alt-text-present", "alt");
+    __fixture.record(document.getElementById("icon-button").getAttribute("aria-label") !== null, "a11y-aria-label-button", "aria-label");
+    __fixture.record(document.getElementById("live-status").getAttribute("aria-live") === "polite", "a11y-live-region", "polite");
+    __fixture.finish();
+  </script>
+</body>
+</html>

@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Downloads and attachments</title>
+  <style>body{font:15px/1.45 system-ui,sans-serif;margin:16px}li{margin:10px 0}</style>
+</head>
+<body>
+  <h1 id="marker">DOWNLOAD-PAGE</h1>
+  <p>Three attachment shapes: server <code>Content-Disposition</code>, HTML <code>download</code> attribute, and a plain text file that WKWebView would otherwise render inline.</p>
+
+  <ul>
+    <li><a id="attachment-bin" href="/download/sample.bin">Server attachment (sample.bin, application/octet-stream)</a></li>
+    <li><a id="attachment-txt" href="/download/report.txt">Server attachment (qualification-report.txt, text/plain)</a></li>
+    <li><a id="download-attr" href="/download/sample.bin" download="renamed.bin">HTML download attribute (renamed.bin)</a></li>
+    <li><a id="inline-txt" href="/echo">Inline JSON (should render, not download)</a></li>
+  </ul>
+
+  <p id="size-hint">SAMPLE_SIZE:<span id="size-value">unknown</span></p>
+  <p id="ready">FIXTURE-READY 2</p>
+  <pre id="out"></pre>
+  <p id="summary"></p>
+
+  <script src="/harness.js"></script>
+  <script>
+    __fixture.record(document.getElementById("marker").textContent === "DOWNLOAD-PAGE", "download-page-marker", "DOWNLOAD-PAGE");
+    fetch("/download/sample.bin", { method: "HEAD" }).then(function (r) {
+      var len = r.headers.get("content-length") || "unknown";
+      document.getElementById("size-value").textContent = len;
+      __fixture.record(len !== "unknown" && Number(len) > 0, "download-head-content-length", len);
+      __fixture.finish();
+    }).catch(function (e) {
+      __fixture.record(false, "download-head-content-length", "fetch failed: " + (e && e.message ? e.message : e));
+      __fixture.finish();
+    });
+  </script>
+</body>
+</html>

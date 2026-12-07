@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Permissions probes</title>
+  <style>body{font:15px/1.45 system-ui,sans-serif;margin:16px}button{font-size:16px;padding:10px 14px;margin:6px 0;display:block;width:100%;max-width:320px}</style>
+</head>
+<body>
+  <h1 id="marker">PERMISSIONS-PAGE</h1>
+  <p>Each button requests one permission. The result line reports the API outcome; the app-level prompt is verified separately in the accessibility tree.</p>
+
+  <button id="ask-geolocation" type="button">Request geolocation</button>
+  <button id="ask-notifications" type="button">Request notifications</button>
+  <button id="ask-camera" type="button">Request camera (video)</button>
+  <button id="ask-microphone" type="button">Request microphone (audio)</button>
+
+  <p id="geo-line">GEO:<span id="geo-value">idle</span></p>
+  <p id="notif-line">NOTIF:<span id="notif-value">idle</span></p>
+  <p id="camera-line">CAMERA:<span id="camera-value">idle</span></p>
+  <p id="mic-line">MIC:<span id="mic-value">idle</span></p>
+  <p id="ready">FIXTURE-READY 1</p>
+  <pre id="out" aria-live="polite"></pre>
+  <p id="summary"></p>
+
+  <script src="/harness.js"></script>
+  <script>
+    function setValue(id, text) { document.getElementById(id).textContent = text; }
+
+    document.getElementById("ask-geolocation").addEventListener("click", function () {
+      setValue("geo-value", "requesting");
+      if (!navigator.geolocation) { setValue("geo-value", "unsupported"); return; }
+      navigator.geolocation.getCurrentPosition(
+        function (p) { setValue("geo-value", "granted " + p.coords.latitude.toFixed(3) + "," + p.coords.longitude.toFixed(3)); },
+        function (e) { setValue("geo-value", "denied/error " + e.code + " " + e.message); },
+        { timeout: 15000, maximumAge: 0 }
+      );
+    });
+
+    document.getElementById("ask-notifications").addEventListener("click", function () {
+      setValue("notif-value", "requesting");
+      if (!("Notification" in window)) { setValue("notif-value", "unsupported"); return; }
+      Notification.requestPermission().then(function (p) { setValue("notif-value", p); });
+    });
+
+    function requestMedia(kind, id) {
+      setValue(id, "requesting");
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { setValue(id, "unsupported"); return; }
+      var constraints = kind === "camera" ? { video: true } : { audio: true };
+      navigator.mediaDevices.getUserMedia(constraints).then(function (stream) {
+        var track = stream.getTracks()[0];
+        setValue(id, "granted " + (track ? track.label || track.kind : "stream"));
+        setTimeout(function () { stream.getTracks().forEach(function (t) { t.stop(); }); }, 300);
+      }).catch(function (e) { setValue(id, "denied/error " + e.name + ": " + e.message); });
+    }
+
+    document.getElementById("ask-camera").addEventListener("click", function () { requestMedia("camera", "camera-value"); });
+    document.getElementById("ask-microphone").addEventListener("click", function () { requestMedia("microphone", "mic-value"); });
+
+    __fixture.record(true, "permissions-page-marker", "PERMISSIONS-PAGE");
+    __fixture.record(typeof navigator.geolocation === "object", "permissions-geolocation-api", String(!!navigator.geolocation));
+    __fixture.finish();
+  </script>
+</body>
+</html>

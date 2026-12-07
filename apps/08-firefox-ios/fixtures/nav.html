@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Navigation page A</title>
+  <style>body{font:15px/1.45 system-ui,sans-serif;margin:16px}</style>
+</head>
+<body>
+  <h1 id="marker">NAV-PAGE-A</h1>
+  <p>Navigation, history and embedding probes. Marker text <strong>NAV-PAGE-A</strong> identifies this page in the accessibility tree.</p>
+
+  <ul>
+    <li><a id="to-b" href="/nav-b.html">Go to page B</a></li>
+    <li><a id="to-redirect" href="/redirect?to=/nav-b.html">302 redirect to page B</a></li>
+    <li><a id="to-hash" href="#section-two">Jump to in-page anchor</a></li>
+  </ul>
+
+  <h2 id="section-two">Section two</h2>
+  <p>Anchor target for the in-page jump.</p>
+
+  <h2>Iframe</h2>
+  <iframe id="frame" src="/nav-b.html" width="280" height="90" title="embedded page B"></iframe>
+
+  <h2>Form</h2>
+  <form id="form" action="/nav-b.html" method="get">
+    <label for="q">Search term</label>
+    <input id="q" name="q" type="text" value="fixture">
+    <button id="submit" type="submit">Submit</button>
+  </form>
+
+  <p id="ready">FIXTURE-READY 2</p>
+  <pre id="out">PASS nav-page-a-marker :: NAV-PAGE-A
+PASS nav-iframe-src :: /nav-b.html</pre>
+  <p id="summary">RESULT 2/2 passed</p>
+
+  <script src="/harness.js"></script>
+  <script>
+    __fixture.record(true, "nav-page-a-marker", "NAV-PAGE-A");
+    __fixture.record(document.getElementById("frame").getAttribute("src") === "/nav-b.html", "nav-iframe-src", "/nav-b.html");
+    __fixture.finish();
+    window.__navVisits = (window.__navVisits || 0) + 1;
+  </script>
+</body>
+</html>

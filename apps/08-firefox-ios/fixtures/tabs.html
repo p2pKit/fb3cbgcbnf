@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tabs and new-window handling</title>
+  <style>body{font:15px/1.45 system-ui,sans-serif;margin:16px}li{margin:10px 0}</style>
+</head>
+<body>
+  <h1 id="marker">TABS-SOURCE</h1>
+  <p>Each control must open the destination in a new browser tab, not replace this page. <strong>TABS-SOURCE</strong> stays visible if the tab opened correctly.</p>
+
+  <ul>
+    <li><a id="target-blank" href="/tabs-dest.html?case=target-blank" target="_blank">target=_blank link</a></li>
+    <li><a id="target-blank-rel" href="/tabs-dest.html?case=rel-noopener" target="_blank" rel="noopener noreferrer">target=_blank with rel=noopener</a></li>
+    <li><a id="window-open" href="#" onclick="window.open('/tabs-dest.html?case=window-open','_blank');return false;">window.open()</a></li>
+    <li><a id="same-tab" href="/tabs-dest.html?case=same-tab">Same-tab navigation (control)</a></li>
+  </ul>
+
+  <p id="opener-state">OPENER:<span id="opener-value">unset</span></p>
+  <p id="ready">FIXTURE-READY 2</p>
+  <pre id="out"></pre>
+  <p id="summary"></p>
+
+  <script src="/harness.js"></script>
+  <script>
+    __fixture.record(document.getElementById("marker").textContent === "TABS-SOURCE", "tabs-source-marker", "TABS-SOURCE");
+    __fixture.record(document.querySelectorAll("a[target='_blank']").length === 2, "tabs-blank-links-present", "2");
+    document.getElementById("opener-value").textContent = window.opener ? "present" : "absent";
+    __fixture.finish();
+  </script>
+</body>
+</html>

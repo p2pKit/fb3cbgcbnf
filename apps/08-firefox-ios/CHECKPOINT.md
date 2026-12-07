@@ -1,0 +1,92 @@
+# Phase A Checkpoint — Agent 08 (Firefox for iOS)
+
+**Status:** Phase A complete. Phases B–E blocked at the preflight gate by missing repository secrets (documented below, with exact prerequisite).
+**Branch:** `agent-08-firefox-ios` in `p2pKit/fb3cbgcbnf`
+**Date:** 2026-12-07
+
+---
+
+## 1. Source pin and access
+
+| Item | Verified value | How |
+| --- | --- | --- |
+| Repository | `https://github.com/mozilla-mobile/firefox-ios` | `gh api repos/mozilla-mobile/firefox-ios` |
+| Visibility | public | `"private": false` |
+| License | MPL-2.0 | `"license": {"spdx_id": "MPL-2.0"}` |
+| Default branch | `main` | API metadata |
+| **Pinned commit** | **`8b3f186d830e52ffa9f2582f00f427d9dff06450`** | `git ls-remote … refs/heads/main` (HEAD == main at pin time) |
+| Last push at pin | `2026-12-06T18:10:51Z` | API metadata |
+| Repository size | 1,098,231 KB (≈1.1 GB) | API metadata |
+
+Reproducibility: the workflow re-checks `git rev-parse HEAD` against `FF_REV` after cloning and fails closed if the checkout does not match.
+
+---
+
+## 2. Read-only compliance
+
+* No file of the application checkout is modified. The workflow clones into `/mnt/qualification/firefox-ios` and writes the external manifest into `/mnt/qualification/ff-schema`, never into the clone.
+* No `xtool`, `x86sim`, `metal2vulkan`, `ui-test-actions`, Apple SDK or runtime source is modified; every component is pulled at its pinned revision/digest.
+* Nothing is written to `/tmp` by any qualification script (the fixture server and all outputs live under `apps/08-firefox-ios/`, `qualification-out/` or `/mnt/qualification`).
+* Only `apps/08-firefox-ios/**` and `.github/workflows/qualify-08-firefox-ios.yml` are added on this branch.
+
+---
+
+## 3. Build-system findings (Phase A inspection)
+
+Full evidence in [`build-system-audit.md`](./build-system-audit.md). Summary:
+
+1. The app is a **3.2 MB `Client.xcodeproj`** (`objectVersion 70`, 22 native targets, 17 shell-script build phases). The root `Package.swift` builds only Danger tooling.
+2. `xtool build` accepts exactly two inputs — a `Package.swift`, or a v2 `xtool.yml` with a `host:` block — verified in `Sources/XToolSupport/DevCommand.swift` @ `4af76c88`.
+3. The v2 `host` schema has no representation for: pre-compile code generation (Glean `sdk_generator.sh`, Nimbus FML), post-build product mutation (Info.plist activity graph, symbol stripping), per-configuration resource injection, extension products, or per-target SwiftPM dependency re-declaration.
+4. Four required inputs are **absent from a clean checkout** and `.gitignore`d: `Client/Generated`, `Storage/Generated`, `Sync/Generated` (Glean) and the 11 webpack user-script bundles in `Client/Assets`.
+5. A Rust binary target (`MozillaRustComponents.xcframework`, checksum `80421ff5…`, Taskcluster) is consumed via SwiftPM; the wrapper package and its tests exist in-repo (`MozillaRustComponents/`).
+6. One genuinely SwiftPM-shaped surface exists: `BrowserKit` (`swift-tools-version 6.2`), containing `WebEngine` (the WKWebView engine) and 557 Swift files. It is the positive Build probe (Attempt C).
+
+**Classification:** blocked by unsupported build system (Xcode project + generated code + Rust XCFramework + Node resource pipeline + six extension products). Not an `xtool` defect.
+
+---
+
+## 4. Artifacts produced in Phase A
+
+| Path | Purpose |
+| --- | --- |
+| `apps/08-firefox-ios/manifest.json` | Machine-readable pin, target inventory, strategy, feature areas |
+| `apps/08-firefox-ios/feature-inventory.md` | 14-area inventory mapped to fixtures and driver capabilities |
+| `apps/08-firefox-ios/build-system-audit.md` | Evidence-based audit of every build blocker |
+| `apps/08-firefox-ios/xtool.yml` | External Option A manifest attempt (v2 `host`), documented as expected-to-fail |
+| `apps/08-firefox-ios/fixtures/` | Controlled local HTTP fixtures: 12 pages, shared harness, attachment/redirect/cookie/slow/echo endpoints, service-worker probe |
+| `apps/08-firefox-ios/tests/uita_suite.py` | Feature suite over the accessibility tree (11 areas) |
+| `apps/08-firefox-ios/tests/perf_stability.py` | 1x/2x launch, navigation, snapshot latency, memory and stability metrics |
+| `.github/workflows/qualify-08-firefox-ios.yml` | Preflight gate, 5 build attempts, gated runtime/feature/perf phases |
+
+Fixture server validated locally: index 200, `Content-Disposition` attachment (1,054 bytes), 302 redirect, duplicate `Set-Cookie`, JSON echo, 404 — all as designed.
+
+---
+
+## 5. Blocker: repository secrets (verified, not assumed)
+
+`gh secret list -R p2pKit/fb3cbgcbnf` with the authenticated account (repository `permissions.admin = true`) returns **no secrets at all** (exit 0, empty output). Only one variable exists:
+
+```
+QUALIFICATION_COMPONENT_REGISTRY_REF=ghcr.io/ios-linux/qualification-xcode-27.2-27b52-arm64@sha256:af4642caeb1be13b762374ab3b22caf4a01fc36baa21480a323e694ac162b74c
+```
+
+**Exact prerequisite to unblock Phases B–E:**
+
+1. `IOS_LINUX_GHCR_TOKEN` — a token with `read:packages` on the `ios-linux` org, required for `oras manifest fetch/pull` of:
+   * `ghcr.io/ios-linux/qualification-xtool-ci@sha256:e9eaeab0…` (`xtool 4af76c88`)
+   * `ghcr.io/ios-linux/qualification-x86sim-ci@sha256:2cd682e3…` (`x86sim 0b82626e`)
+   * `ghcr.io/ios-linux/qualification-xcode-27.2-27b52-arm64@sha256:af4642ca…`
+2. `QUALIFICATION_COMPONENT_AGE_IDENTITY` — the age private key that decrypts the Xcode 27.2 component (`shared/setup/receive-xcode-registry.sh` writes it as `identity.txt` and `shared/setup/decrypt-xcode-component.sh` consumes it).
+
+Without (1) the provisioner cannot even verify the pinned images; without (2) the decrypted SDK never materializes, so `xtool sdk install --slim` has no input.
+
+---
+
+## 6. Next actions when secrets appear
+
+1. Dispatch `qualify-08-firefox-ios` on `agent-08-firefox-ios` (also triggered by the branch push).
+2. Collect `ffios-build-evidence` (attempt logs A–E) and paste the verbatim first-failure lines into `build-system-audit.md` §6 and `REPORT.md`.
+3. If Attempt C succeeds, record the engine build as the one green Build signal.
+4. If a `.app` appears (not expected), the `runtime` job runs automatically: x86sim install/launch/lifecycle → ui-test-actions feature suite → 1x/2x performance; otherwise the `blocked` job records the runtime block.
+5. Re-run the duplicate check against `p2pKit/fb3cbgcbnf` issues before filing anything.

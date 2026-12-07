@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Firefox iOS Qualification Fixtures</title>
+  <style>
+    body { font: 16px/1.4 -apple-system, system-ui, sans-serif; margin: 16px; }
+    li { margin: 8px 0; }
+    code { background: #eee; padding: 1px 4px; }
+    a { display: inline-block; padding: 6px 2px; }
+  </style>
+</head>
+<body>
+  <h1 id="title">Qualification fixture index</h1>
+  <p id="instructions">Each link opens one controlled scenario. Results pages print PASS/FAIL lines in the <code>#out</code> block.</p>
+
+  <ul id="scenarios">
+    <li><a id="link-js" href="/js.html">1. JavaScript execution and DOM APIs</a></li>
+    <li><a id="link-nav" href="/nav.html">2. Navigation, history, redirects and iframes</a></li>
+    <li><a id="link-cookies" href="/cookies.html">3. Cookies, localStorage and IndexedDB</a></li>
+    <li><a id="link-tabs" href="/tabs.html">4. Tabs and target=_blank handling</a></li>
+    <li><a id="link-download" href="/download.html">5. Downloads and attachments</a></li>
+    <li><a id="link-private" href="/private.html">6. Private browsing storage isolation</a></li>
+    <li><a id="link-permissions" href="/permissions.html">7. Permissions (geolocation, notifications, media)</a></li>
+    <li><a id="link-a11y" href="/accessibility.html">8. Accessibility semantics</a></li>
+    <li><a id="link-webkit" href="/webkit.html">9. WebKit rendering, canvas, WebGL and workers</a></li>
+  </ul>
+
+  <h2>Server probes</h2>
+  <ul>
+    <li><a id="link-echo" href="/echo">/echo (request/header reflection)</a></li>
+    <li><a id="link-slow" href="/slow?ms=1500">/slow (1.5 s response)</a></li>
+    <li><a id="link-redirect" href="/redirect?to=/nav-b.html">/redirect (302 to nav-b)</a></li>
+  </ul>
+
+  <p id="ready">FIXTURE-READY 0</p>
+  <pre id="out"></pre>
+  <p id="summary"></p>
+  <script src="/harness.js"></script>
+  <script>
+    __fixture.test("server-delivered-page", function () { return document.title.length > 0; });
+    __fixture.test("user-agent-present", function () { return navigator.userAgent || false; });
+    __fixture.test("gecko-or-webkit-engine-marker", function () {
+      var ua = navigator.userAgent;
+      return /AppleWebKit/.test(ua) ? "AppleWebKit (WKWebView expectation)" : ua;
+    });
+    __fixture.finish();
+  </script>
+</body>
+</html>

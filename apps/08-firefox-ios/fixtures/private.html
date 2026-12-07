@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Private browsing storage probe</title>
+  <style>body{font:15px/1.45 system-ui,sans-serif;margin:16px}code{background:#eee;padding:1px 4px}</style>
+</head>
+<body>
+  <h1>Private browsing storage isolation</h1>
+  <p>The page prints a random <strong>MARKER</strong>, stores it in <code>localStorage</code> and a cookie, and reports any marker that was already present. Load it in a normal tab and again in a private tab: private storage must start empty and must not leak back into the normal tab.</p>
+
+  <p id="marker-line">MARKER:<span id="marker-value">none</span></p>
+  <p id="previous-line">PREVIOUS:<span id="previous-value">none</span></p>
+  <p id="storage-line">STORAGE:<span id="storage-value">none</span></p>
+  <p id="ready">PENDING</p>
+  <pre id="out" aria-live="polite"></pre>
+  <p id="summary"></p>
+
+  <script src="/harness.js"></script>
+  <script>
+    var mode = new URLSearchParams(location.search).get("mode") || "normal";
+    var marker = mode + "-" + Math.random().toString(36).slice(2, 10) + "-" + Date.now();
+    var previous = null;
+    var storageError = "none";
+
+    try {
+      previous = localStorage.getItem("fixture.private.marker");
+      localStorage.setItem("fixture.private.marker", marker);
+    } catch (e) {
+      storageError = "localStorage error: " + (e && e.message ? e.message : e);
+    }
+
+    try { document.cookie = "fixture_private_marker=" + marker + "; path=/; SameSite=Lax"; } catch (e) { /* ignore */ }
+
+    document.getElementById("marker-value").textContent = marker;
+    document.getElementById("previous-value").textContent = previous || "none";
+    document.getElementById("storage-value").textContent = storageError;
+
+    __fixture.record(marker.length > 10, "private-marker-emitted", marker);
+    __fixture.record(storageError === "none", "private-localstorage-writable", storageError);
+    __fixture.record(true, "private-previous-marker", previous || "none");
+    __fixture.record(document.cookie.indexOf("fixture_private_marker=" + marker) !== -1,
+      "private-cookie-writable", document.cookie ? "cookie present" : "no cookie");
+
+    window.addEventListener("load", function () {
+      setTimeout(function () { __fixture.finish(); }, 500);
+    });
+  </script>
+</body>
+</html>

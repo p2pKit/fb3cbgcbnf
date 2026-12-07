@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tab destination</title>
+  <style>body{font:15px/1.45 system-ui,sans-serif;margin:16px}</style>
+</head>
+<body>
+  <h1 id="marker">TABS-DEST</h1>
+  <p id="case">CASE:<span id="case-value">none</span></p>
+  <p>Marker <strong>TABS-DEST</strong> indicates the new tab rendered this page.</p>
+  <p id="ready">FIXTURE-READY 2</p>
+  <pre id="out"></pre>
+  <p id="summary"></p>
+  <script src="/harness.js"></script>
+  <script>
+    var c = new URLSearchParams(location.search).get("case") || "none";
+    document.getElementById("case-value").textContent = c;
+    __fixture.record(document.getElementById("marker").textContent === "TABS-DEST", "tabs-dest-marker", "TABS-DEST");
+    __fixture.record(true, "tabs-dest-case", c);
+    __fixture.finish();
+  </script>
+</body>
+</html>

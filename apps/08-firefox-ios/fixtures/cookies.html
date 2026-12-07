@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cookies and web storage</title>
+  <style>body{font:15px/1.45 system-ui,sans-serif;margin:16px}pre{white-space:pre-wrap}</style>
+</head>
+<body>
+  <h1>Cookies, localStorage and IndexedDB</h1>
+  <p>Each value is written once and read back. The <code>server-set</code> probe loads <code>/set-cookie</code> first if requested with <code>?server=1</code>.</p>
+
+  <p id="cookie">COOKIE-VALUE:<span id="cookie-value">none</span></p>
+  <p id="ready">PENDING</p>
+  <pre id="out" aria-live="polite"></pre>
+  <p id="summary"></p>
+
+  <script src="/harness.js"></script>
+  <script>
+    var t = __fixture.test;
+    var params = new URLSearchParams(location.search);
+
+    t("cookie-write-read", function () {
+      document.cookie = "fixture_js_cookie=js-value; path=/; SameSite=Lax";
+      return document.cookie.indexOf("fixture_js_cookie=js-value") !== -1 ? true : "cookie: " + document.cookie;
+    });
+    t("cookie-update", function () {
+      document.cookie = "fixture_js_cookie=updated; path=/; SameSite=Lax";
+      return document.cookie.indexOf("fixture_js_cookie=updated") !== -1;
+    });
+    t("localstorage-persist", function () {
+      localStorage.setItem("fixture.persist", "value-1");
+      return localStorage.getItem("fixture.persist") === "value-1";
+    });
+    t("localstorage-remove", function () {
+      localStorage.setItem("fixture.temp", "x");
+      localStorage.removeItem("fixture.temp");
+      return localStorage.getItem("fixture.temp") === null;
+    });
+    t("sessionstorage-present", function () {
+      sessionStorage.setItem("fixture.session", "s");
+      return sessionStorage.getItem("fixture.session") === "s";
+    });
+    t("indexeddb-write-read", function () {
+      return new Promise(function (resolve) {
+        if (typeof indexedDB !== "object") { resolve("no indexedDB"); return; }
+        var open = indexedDB.open("fixture-db", 1);
+        var timer = setTimeout(function () { resolve("indexeddb timeout"); }, 6000);
+        open.onupgradeneeded = function () {
+          open.result.createObjectStore("kv", { keyPath: "k" });
+        };
+        open.onerror = function () { clearTimeout(timer); resolve("open error"); };
+        open.onsuccess = function () {
+          var db = open.result;
+          var tx = db.transaction("kv", "readwrite");
+          tx.objectStore("kv").put({ k: "answer", v: 42 });
+          tx.oncomplete = function () {
+            var read = db.transaction("kv", "readonly").objectStore("kv").get("answer");
+            read.onsuccess = function () {
+              clearTimeout(timer);
+              resolve(read.result && read.result.v === 42 ? true : "read " + JSON.stringify(read.result));
+            };
+            read.onerror = function () { clearTimeout(timer); resolve("read error"); };
+          };
+          tx.onerror = function () { clearTimeout(timer); resolve("write error"); };
+        };
+      });
+    });
+    t("server-cookie-visible", function () {
+      if (params.get("server") !== "1") return "skipped (no ?server=1)";
+      var seen = document.cookie.split(";").map(function (c) { return c.trim(); });
+      return seen.indexOf("fixture_server_cookie=server-value") !== -1 ? true : "cookie: " + document.cookie;
+    });
+
+    document.getElementById("cookie-value").textContent = document.cookie || "none";
+
+    window.addEventListener("load", function () {
+      setTimeout(function () { __fixture.finish(); }, 900);
+    });
+  </script>
+</body>
+</html>

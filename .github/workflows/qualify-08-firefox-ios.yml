@@ -1,0 +1,579 @@
+name: qualify-08-firefox-ios
+
+# Read-only qualification of Firefox for iOS (mozilla-mobile/firefox-ios) against
+# the pinned xtool / x86sim / ui-test-actions baseline.
+#
+# Trigger model: this workflow lives on the agent's own branch so it can be
+# dispatched and iterated without touching main or another agent's files.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - agent-08-firefox-ios
+    paths:
+      - 'apps/08-firefox-ios/**'
+      - '.github/workflows/qualify-08-firefox-ios.yml'
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: qualify-08-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FF_REPO: mozilla-mobile/firefox-ios
+  FF_REV: 8b3f186d830e52ffa9f2582f00f427d9dff06450
+  FF_BUNDLE_ID: org.mozilla.ios.Fennec
+  XTOOL_IMAGE: ghcr.io/ios-linux/qualification-xtool-ci@sha256:e9eaeab04f49fa45c46b7910070188e0c0c53434b5cf6ceed425fdd1ceef4986
+  XTOOL_REV: 4af76c8807293861beb9fe948b781477ec3d35bf
+  X86SIM_IMAGE: ghcr.io/ios-linux/qualification-x86sim-ci@sha256:2cd682e3532d7c21f5faffdb31a145eac6675aa6723c2478936f03e57c27cd0f
+  X86SIM_REV: 0b82626e615b3f3547b6d52e8d2c9a41e78e8391
+  UITA_REPO: ui-test-actions/ui-test-actions
+  UITA_REV: eb4aa1116513de6228b23a599782a7a2c2e16f41
+  XCODE_REF: ${{ vars.QUALIFICATION_COMPONENT_REGISTRY_REF }}
+  SIM_RUNTIME: 24B8117
+  QUALIFICATION: /mnt/qualification
+  OUT: ${{ github.workspace }}/qualification-out
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Gate: the two repository secrets and one variable the baseline requires.
+  # Without them no pinned tool can even be pulled, so every later job would
+  # fail for the wrong reason. This job states the exact prerequisite instead.
+  # ---------------------------------------------------------------------------
+  preflight:
+    name: preflight (secrets and pinned inputs)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Verify repository secrets
+        env:
+          GHCR_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+          AGE_IDENTITY: ${{ secrets.QUALIFICATION_COMPONENT_AGE_IDENTITY }}
+          PACKAGE_REF: ${{ vars.QUALIFICATION_COMPONENT_REGISTRY_REF }}
+        run: |
+          set -u
+          missing=()
+          [ -n "${GHCR_TOKEN:-}" ]   || missing+=("IOS_LINUX_GHCR_TOKEN")
+          [ -n "${AGE_IDENTITY:-}" ] || missing+=("QUALIFICATION_COMPONENT_AGE_IDENTITY")
+          [ -n "${PACKAGE_REF:-}" ]  || missing+=("vars.QUALIFICATION_COMPONENT_REGISTRY_REF")
+
+          {
+            echo "## Firefox for iOS — qualification preflight"
+            echo
+            echo "| Input | State |"
+            echo "| --- | --- |"
+            echo "| \`secrets.IOS_LINUX_GHCR_TOKEN\` | $([ -n "${GHCR_TOKEN:-}" ] && echo present || echo '**missing**') |"
+            echo "| \`secrets.QUALIFICATION_COMPONENT_AGE_IDENTITY\` | $([ -n "${AGE_IDENTITY:-}" ] && echo present || echo '**missing**') |"
+            echo "| \`vars.QUALIFICATION_COMPONENT_REGISTRY_REF\` | $([ -n "${PACKAGE_REF:-}" ] && echo present || echo '**missing**') |"
+            echo
+            echo "| Pinned input | Value |"
+            echo "| --- | --- |"
+            echo "| firefox-ios revision | \`${FF_REV}\` |"
+            echo "| xtool | \`${XTOOL_REV}\` |"
+            echo "| x86sim | \`${X86SIM_REV}\` |"
+            echo "| ui-test-actions | \`${UITA_REV}\` |"
+            echo "| iOS simulator runtime | \`${SIM_RUNTIME}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if (( ${#missing[@]} )); then
+            echo "::error title=Blocked: repository secrets not provisioned::Missing ${missing[*]}. Build qualification cannot start: xtool, x86sim and the Xcode 27.2 store are private ghcr.io/ios-linux artifacts and the SDK is age-encrypted."
+            exit 1
+          fi
+
+      - name: Record pinned artifact references
+        run: |
+          {
+            echo
+            echo "### Pinned artifact references"
+            echo '```'
+            echo "xtool_image=${XTOOL_IMAGE}"
+            echo "xtool_revision=${XTOOL_REV}"
+            echo "x86sim_image=${X86SIM_IMAGE}"
+            echo "x86sim_revision=${X86SIM_REV}"
+            echo "ui_test_actions_revision=${UITA_REV}"
+            echo "xcode_store=${XCODE_REF}"
+            echo "sim_runtime=${SIM_RUNTIME}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # ---------------------------------------------------------------------------
+  # Phase B: build qualification.
+  # ---------------------------------------------------------------------------
+  build:
+    name: build qualification (xtool + Xcode 27.2 SDK)
+    needs: preflight
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    outputs:
+      app-ready: ${{ steps.verdict.outputs.app_ready }}
+      engine-built: ${{ steps.verdict.outputs.engine_built }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Free runner disk and prepare workspace
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL \
+                      /usr/local/share/boost /usr/share/swift 2>/dev/null || true
+          sudo mkdir -p "$QUALIFICATION" "$OUT"
+          sudo chown -R "$USER:$USER" "$QUALIFICATION" "$OUT"
+          df -h "$QUALIFICATION" / | sed -n '1,6p'
+
+      - name: Install host prerequisites
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            jq unzip zip squashfs-tools libxml2-dev rsync curl ca-certificates
+          # oras 1.4.0 (the version pinned by the baseline) for ghcr.io pulls
+          curl -fsSL --retry 3 -o /tmp/oras.tgz \
+            https://github.com/oras-project/oras/releases/download/v1.4.0/oras_1.4.0_linux_amd64.tar.gz
+          tar -xzf /tmp/oras.tgz -C /tmp oras
+          sudo install -m755 /tmp/oras /usr/local/bin/oras
+          oras version
+
+      - name: Install Swift 6.4.3 (pinned, signature verified)
+        run: bash shared/setup/swift-linux.sh
+
+      - name: Install LLVM/clang/lld 20
+        run: bash shared/setup/darwin-llvm.sh
+
+      - name: Vendor .deps/x86sim at the pinned revision
+        run: |
+          # shared/provision-baseline.sh consumes $GITHUB_WORKSPACE/.deps/x86sim
+          mkdir -p .deps
+          git init -q .deps/x86sim
+          git -C .deps/x86sim remote add origin https://github.com/ios-linux/x86sim.git
+          git -C .deps/x86sim fetch -q --depth 1 origin "$X86SIM_REV"
+          git -C .deps/x86sim checkout -q FETCH_HEAD
+          git -C .deps/x86sim rev-parse HEAD
+
+      - name: Provision pinned xtool, x86sim and actool
+        env:
+          GH_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+        run: bash shared/provision-baseline.sh full
+
+      - name: Receive and decrypt the pinned Xcode 27.2 store
+        id: xcode
+        env:
+          GH_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+          PACKAGE_REGISTRY_REF: ${{ vars.QUALIFICATION_COMPONENT_REGISTRY_REF }}
+          PACKAGE_AGE_IDENTITY: ${{ secrets.QUALIFICATION_COMPONENT_AGE_IDENTITY }}
+        run: |
+          set -euo pipefail
+          store="$QUALIFICATION/xcode-store"
+          mkdir -p "$store"
+          bash shared/setup/receive-xcode-registry.sh "$store"
+          unzip -q "$store/artifact.zip" -d "$store/unpacked"
+          # The store layout is discovered rather than assumed: a .xip, an
+          # Xcode .app or a prebuilt .xtoolsdk are all valid SDK inputs.
+          found=$(find "$store/unpacked" -maxdepth 4 \( -name 'Xcode*.xip' -o -name 'Xcode*.app' -o -name '*.xtoolsdk' \) -print -quit)
+          if [ -z "$found" ]; then
+            echo "::error::The decrypted component contained no Xcode .xip, .app or .xtoolsdk"
+            find "$store/unpacked" -maxdepth 3 -print | head -60
+            exit 1
+          fi
+          echo "sdk_input=$found" >> "$GITHUB_OUTPUT"
+          echo "Resolved SDK input: $found"
+
+      - name: Install the Darwin Swift SDK (slim)
+        run: |
+          xtool sdk install --slim "${{ steps.xcode.outputs.sdk_input }}"
+          xtool sdk status
+          swift sdk list
+
+      - name: Check out Firefox for iOS at the pinned revision
+        run: |
+          git clone --depth 1 --branch main "https://github.com/${FF_REPO}.git" "$QUALIFICATION/firefox-ios"
+          cd "$QUALIFICATION/firefox-ios"
+          actual=$(git rev-parse HEAD)
+          if [ "$actual" != "$FF_REV" ]; then
+            git fetch -q --depth 1 origin "$FF_REV"
+            git checkout -q FETCH_HEAD
+            actual=$(git rev-parse HEAD)
+          fi
+          test "$actual" = "$FF_REV"
+          echo "FF_SRC=$QUALIFICATION/firefox-ios" >> "$GITHUB_ENV"
+          echo "checked out $actual"
+
+      - name: Attempt A — build the app with its existing configuration
+        run: |
+          set +e
+          cd "$QUALIFICATION/firefox-ios"
+          {
+            echo "### Attempt A — xtool build with the existing configuration"
+            echo '```'
+            echo "----- repository root -----"
+            ls -1 | head -40
+            echo "----- Package.swift (Danger tooling, not the app) -----"
+            cat Package.swift
+            echo "----- xtool build -c debug -----"
+          } > "$OUT/attempt-a.log"
+          xtool build -c debug >> "$OUT/attempt-a.log" 2>&1
+          echo "exit=$?" >> "$OUT/attempt-a.log"
+          cat "$OUT/attempt-a.log"
+          exit 0
+
+      - name: Attempt B — external xtool manifest over the app's own sources
+        run: |
+          set +e
+          mkdir -p "$QUALIFICATION/ff-schema"
+          cp apps/08-firefox-ios/xtool.yml "$QUALIFICATION/ff-schema/xtool.yml"
+          cd "$QUALIFICATION/ff-schema"
+          {
+            echo "### Attempt B — xtool.yml v2 external manifest"
+            echo '```'
+            cat xtool.yml
+            echo "----- xtool build -c debug -----"
+          } > "$OUT/attempt-b.log"
+          xtool build -c debug >> "$OUT/attempt-b.log" 2>&1
+          echo "exit=$?" >> "$OUT/attempt-b.log"
+          tail -250 "$OUT/attempt-b.log"
+          exit 0
+
+      - name: Attempt C — BrowserKit/WebEngine SwiftPM cross-build
+        run: |
+          set +e
+          cd "$QUALIFICATION/firefox-ios/BrowserKit"
+          {
+            echo "### Attempt C — BrowserKit WebEngine for the iOS simulator triple"
+            echo '```'
+          } > "$OUT/attempt-c.log"
+          sdk="darwin"
+          swift build --swift-sdk "$sdk" -c debug --target WebEngine >> "$OUT/attempt-c.log" 2>&1
+          echo "debug_exit=$?" >> "$OUT/attempt-c.log"
+          swift build --swift-sdk "$sdk" -c release --target WebEngine >> "$OUT/attempt-c.log" 2>&1
+          echo "release_exit=$?" >> "$OUT/attempt-c.log"
+          swift build --swift-sdk "$sdk" -c debug --build-tests --target WebEngineTests >> "$OUT/attempt-c.log" 2>&1
+          echo "tests_exit=$?" >> "$OUT/attempt-c.log"
+          tail -150 "$OUT/attempt-c.log"
+          exit 0
+
+      - name: Attempt D — Rust XCFramework consumption
+        run: |
+          set +e
+          {
+            echo "### Attempt D — MozillaRustComponents binary target"
+            echo '```'
+            cd "$QUALIFICATION/firefox-ios/MozillaRustComponents"
+            grep -nE 'url:|checksum:|version' Package.swift | head -20
+            echo "----- swift package resolve -----"
+            swift package resolve 2>&1 | tail -40
+            echo "resolve_exit=$?"
+            echo "----- artifact reachability -----"
+            url=$(grep -oE 'https://firefox-ci-tc[^"]+' Package.swift | head -1)
+            echo "url=$url"
+            curl -sSIL --max-time 60 "$url" | grep -iE '^HTTP/|^content-length|^content-type'
+          } > "$OUT/attempt-d.log" 2>&1
+          cat "$OUT/attempt-d.log"
+          exit 0
+
+      - name: Attempt E — device build, only when a simulator app exists
+        run: |
+          set +e
+          app=$(find "$QUALIFICATION/firefox-ios" "$QUALIFICATION/ff-schema" -name '*.app' -type d -print -quit 2>/dev/null)
+          {
+            echo "### Attempt E — ARM64 iPhoneOS release .ipa/.dSYM"
+            echo '```'
+            if [ -z "$app" ]; then
+              echo "blocked_upstream=no simulator .app was produced by attempts A/B"
+            else
+              echo "simulator_app=$app"
+              cd "$QUALIFICATION/ff-schema"
+              xtool build --triple arm64-apple-ios -c release 2>&1 | tail -100
+              echo "device_exit=$?"
+              find . -maxdepth 4 \( -name '*.ipa' -o -name '*.dSYM' \) -print
+            fi
+          } > "$OUT/attempt-e.log" 2>&1
+          cat "$OUT/attempt-e.log"
+          exit 0
+
+      - name: Publish build verdict
+        id: verdict
+        run: |
+          set -euo pipefail
+          app=$(find "$QUALIFICATION" -name '*.app' -type d -path '*Debug*iphonesimulator*' -print -quit 2>/dev/null || true)
+          engine="unknown"
+          grep -q 'debug_exit=0' "$OUT/attempt-c.log" 2>/dev/null && engine="yes" || engine="no"
+
+          if [ -n "$app" ]; then
+            app_ready=true
+            mkdir -p "$OUT/app-bundle"
+            cp -a "$app" "$OUT/app-bundle/"
+            (cd "$OUT/app-bundle" && zip -qry "$OUT/firefox-simulator.app.zip" .)
+          else
+            app_ready=false
+          fi
+
+          {
+            echo "## Build qualification verdict"
+            echo
+            echo "| Attempt | Result | Evidence |"
+            echo "| --- | --- | --- |"
+            echo "| A — existing configuration | $(grep -q 'Could not find Package.swift' "$OUT/attempt-a.log" 2>/dev/null && echo 'blocked: Xcode project, no Package.swift' || echo 'see log') | attempt-a.log |"
+            echo "| B — external manifest | $(grep -q 'error:' "$OUT/attempt-b.log" 2>/dev/null && echo 'blocked: compile errors at the generated-code boundary' || echo 'see log') | attempt-b.log |"
+            echo "| C — BrowserKit/WebEngine | ${engine} | attempt-c.log |"
+            echo "| D — Rust XCFramework | see log | attempt-d.log |"
+            echo "| E — device IPA | $(grep -q 'blocked_upstream' "$OUT/attempt-e.log" 2>/dev/null && echo 'blocked upstream (no simulator app)' || echo 'see log') | attempt-e.log |"
+            echo
+            echo "Simulator \`.app\` produced: **${app_ready}**"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          printf 'app_ready=%s\n' "$app_ready" >> "$GITHUB_OUTPUT"
+          printf 'engine_built=%s\n' "$engine" >> "$GITHUB_OUTPUT"
+
+      - name: Upload build evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ffios-build-evidence
+          path: |
+            qualification-out/attempt-*.log
+            qualification-out/firefox-simulator.app.zip
+          if-no-files-found: warn
+          retention-days: 14
+
+  # ---------------------------------------------------------------------------
+  # Phases C–E: runtime, features and performance. Gated on a produced .app.
+  # ---------------------------------------------------------------------------
+  runtime:
+    name: runtime, features and performance (x86sim)
+    needs: build
+    if: needs.build.outputs.app-ready == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Free runner disk and prepare workspace
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost 2>/dev/null || true
+          sudo mkdir -p "$QUALIFICATION" /mnt/x86sim "$OUT"
+          sudo chown -R "$USER:$USER" "$QUALIFICATION" /mnt/x86sim "$OUT"
+          echo "X86SIM_DATA=/mnt/x86sim/data"   >> "$GITHUB_ENV"
+          echo "X86SIM_CACHE=/mnt/x86sim/cache" >> "$GITHUB_ENV"
+          df -h /mnt | tail -1
+
+      - name: Install host prerequisites
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            jq unzip zip squashfs-tools libxml2-dev rsync curl ca-certificates python3 python3-pip
+          curl -fsSL --retry 3 -o /tmp/oras.tgz \
+            https://github.com/oras-project/oras/releases/download/v1.4.0/oras_1.4.0_linux_amd64.tar.gz
+          tar -xzf /tmp/oras.tgz -C /tmp oras
+          sudo install -m755 /tmp/oras /usr/local/bin/oras
+
+      - name: Vendor .deps/x86sim at the pinned revision
+        run: |
+          mkdir -p .deps
+          git init -q .deps/x86sim
+          git -C .deps/x86sim remote add origin https://github.com/ios-linux/x86sim.git
+          git -C .deps/x86sim fetch -q --depth 1 origin "$X86SIM_REV"
+          git -C .deps/x86sim checkout -q FETCH_HEAD
+
+      - name: Provision pinned x86sim tooling
+        env:
+          GH_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+          SKIP_ACTOOL: '1'
+        run: bash shared/provision-baseline.sh full
+
+      - name: Check out pinned ui-test-actions
+        run: |
+          mkdir -p "$QUALIFICATION/uita"
+          git init -q "$QUALIFICATION/uita"
+          git -C "$QUALIFICATION/uita" remote add origin "https://github.com/${UITA_REPO}.git"
+          git -C "$QUALIFICATION/uita" fetch -q --depth 1 origin "$UITA_REV"
+          git -C "$QUALIFICATION/uita" checkout -q FETCH_HEAD
+          test "$(git -C "$QUALIFICATION/uita" rev-parse HEAD)" = "$UITA_REV"
+          echo "UITA_SDK_DIR=$QUALIFICATION/uita" >> "$GITHUB_ENV"
+
+      - name: Download the built .app
+        uses: actions/download-artifact@v4
+        with:
+          name: ffios-build-evidence
+          path: qualification-out
+
+      - name: Unpack the simulator bundle
+        run: |
+          unzip -q qualification-out/firefox-simulator.app.zip -d "$QUALIFICATION/app-bundle"
+          appdir=$(find "$QUALIFICATION/app-bundle" -maxdepth 2 -name 'Client.app' -type d -print -quit)
+          test -n "$appdir"
+          echo "APP_DIR=$appdir" >> "$GITHUB_ENV"
+          python3 -c "import plistlib,sys;print(plistlib.load(open(sys.argv[1],'rb'))['CFBundleIdentifier'])" "$appdir/Info.plist"
+
+      - name: Prepare runtime and boot the 1x device
+        run: |
+          export X86SIM_CI_DIR="$QUALIFICATION/x86sim-ci"
+          export X86SIM_CI_FIDELITY=fast
+          bash .deps/x86sim/ci/x86sim-ci.sh prepare
+          bash .deps/x86sim/ci/x86sim-ci.sh boot 1 | tee "$OUT/devices.txt"
+          device=$(head -1 "$OUT/devices.txt" | tr ',' '\n' | head -1)
+          test -n "$device"
+          echo "X86SIM_DEVICE=$device" >> "$GITHUB_ENV"
+          x86sim --phone "$device" info | tee "$OUT/device-info-fast.json" || true
+
+      - name: Start the controlled fixture server
+        run: |
+          mkdir -p "$OUT/evidence"
+          nohup python3 apps/08-firefox-ios/fixtures/serve_fixtures.py --host 0.0.0.0 --port 8765 \
+            > "$OUT/evidence/fixture-server.log" 2>&1 &
+          echo $! > "$OUT/evidence/fixture-server.pid"
+          for _ in $(seq 1 40); do
+            grep -q FIXTURE_SERVER_READY "$OUT/evidence/fixture-server.log" && break
+            sleep 0.5
+          done
+          cat "$OUT/evidence/fixture-server.log"
+          curl -fsS http://127.0.0.1:8765/index.html -o /dev/null && echo "fixture server reachable from the runner"
+
+      - name: Install, launch and lifecycle checks
+        run: |
+          set +e
+          mkdir -p "$OUT/evidence/lifecycle"
+          {
+            echo "### Lifecycle"
+            echo '```'
+            x86sim --phone "$X86SIM_DEVICE" install "$APP_DIR" 2>&1
+            echo "install_exit=$?"
+            x86sim --phone "$X86SIM_DEVICE" launch "$FF_BUNDLE_ID" 2>&1
+            echo "launch_exit=$?"
+            sleep 8
+            x86sim --phone "$X86SIM_DEVICE" app-state "$FF_BUNDLE_ID" --json
+            x86sim --phone "$X86SIM_DEVICE" screenshot "$OUT/evidence/lifecycle/launched.png"
+            x86sim --phone "$X86SIM_DEVICE" terminate "$FF_BUNDLE_ID"
+            echo "terminate_exit=$?"
+            sleep 2
+            x86sim --phone "$X86SIM_DEVICE" launch "$FF_BUNDLE_ID"
+            echo "relaunch_exit=$?"
+            sleep 8
+            x86sim --phone "$X86SIM_DEVICE" app-state "$FF_BUNDLE_ID" --json
+            x86sim --phone "$X86SIM_DEVICE" screenshot "$OUT/evidence/lifecycle/relaunched.png"
+            echo '```'
+          } | tee "$OUT/evidence/lifecycle/lifecycle.txt"
+          exit 0
+
+      - name: Feature qualification through ui-test-actions
+        run: |
+          set -uo pipefail
+          export UI_TEST_TARGET=ios
+          export UI_TEST_IOS_BACKEND=x86sim
+          export UI_TEST_IOS_X86SIM="$(command -v x86sim)"
+          export UI_TEST_DEVICE="$X86SIM_DEVICE"
+          export UI_TEST_APP_IDS="$FF_BUNDLE_ID"
+          export UI_TEST_APP_INSTALLS="{\"$FF_BUNDLE_ID\":\"$APP_DIR\"}"
+          export UI_TEST_APP_ENVIRONMENT='{}'
+          export UI_TEST_DEEPLINK_SCHEMES="firefox,fennec"
+          export UI_TEST_BASH=/bin/bash
+          token=$(openssl rand -hex 32)
+          printf '%s\n' "$token" > "$OUT/evidence/session-token"
+          export UI_TEST_TOKEN_SHA256="$(printf '%s' "$token" | sha256sum | cut -d' ' -f1)"
+          export UI_TEST_DURATION=90
+          export UI_TEST_MAX_DURATION=120
+          export UI_TEST_STARTUP_TIMEOUT=300
+          export UI_TEST_TRANSPORT=local
+          export UI_TEST_LAUNCH='x86sim --phone "$UI_TEST_DEVICE" launch org.mozilla.ios.Fennec'
+          export UI_TEST_READY='x86sim --phone "$UI_TEST_DEVICE" app-state org.mozilla.ios.Fennec --json'
+
+          python3 "$QUALIFICATION/uita/lifecycle.py" start
+          conn=$(find "$RUNNER_TEMP" -maxdepth 2 -name connection.json -print -quit)
+          test -n "$conn"
+          echo "UITA_CONNECTION_FILE=$conn" >> "$GITHUB_ENV"
+          echo "UITA_TOKEN_FILE=$OUT/evidence/session-token" >> "$GITHUB_ENV"
+          echo "FIXTURE_BASE_URL=http://127.0.0.1:8765" >> "$GITHUB_ENV"
+
+          mkdir -p "$OUT/evidence/uita"
+          QUALIFICATION_OUT="$OUT/evidence/uita" \
+            python3 apps/08-firefox-ios/tests/uita_suite.py \
+              --out-dir "$OUT/evidence/uita" 2>&1 | tee "$OUT/evidence/uita/run.log"
+          echo "suite_exit=$?"
+
+      - name: Performance and stability (1x fast)
+        run: |
+          set +e
+          mkdir -p "$OUT/evidence/perf"
+          python3 apps/08-firefox-ios/tests/perf_stability.py \
+            --out-dir "$OUT/evidence/perf" --fidelity fast \
+            --x86sim "$(command -v x86sim)" --device "$X86SIM_DEVICE" \
+            --base http://127.0.0.1:8765 2>&1 | tee "$OUT/evidence/perf/fast.log"
+          exit 0
+
+      - name: Boot the 2x device
+        run: |
+          export X86SIM_CI_DIR="$QUALIFICATION/x86sim-ci"
+          export X86SIM_CI_FIDELITY=high
+          export X86SIM_CI_POOL=ci2
+          export X86SIM_CI_BASE=ci2-base
+          bash .deps/x86sim/ci/x86sim-ci.sh prepare
+          bash .deps/x86sim/ci/x86sim-ci.sh boot 1 | tee "$OUT/devices2.txt"
+          device=$(head -1 "$OUT/devices2.txt" | tr ',' '\n' | head -1)
+          echo "X86SIM_DEVICE2=$device" >> "$GITHUB_ENV"
+          x86sim --phone "$device" info | tee "$OUT/device-info-high.json" || true
+
+      - name: Performance and stability (2x high)
+        run: |
+          set +e
+          x86sim --phone "$X86SIM_DEVICE2" install "$APP_DIR"
+          x86sim --phone "$X86SIM_DEVICE2" launch "$FF_BUNDLE_ID"
+          sleep 5
+          python3 apps/08-firefox-ios/tests/perf_stability.py \
+            --out-dir "$OUT/evidence/perf" --fidelity high \
+            --x86sim "$(command -v x86sim)" --device "$X86SIM_DEVICE2" \
+            --base http://127.0.0.1:8765 2>&1 | tee "$OUT/evidence/perf/high.log"
+          exit 0
+
+      - name: Collect device evidence
+        if: always()
+        run: |
+          export X86SIM_CI_DIR="$QUALIFICATION/x86sim-ci"
+          mkdir -p "$OUT/evidence/device"
+          bash .deps/x86sim/ci/x86sim-ci.sh collect "$OUT/evidence/device" || true
+          kill "$(cat "$OUT/evidence/fixture-server.pid" 2>/dev/null)" 2>/dev/null || true
+          cp "$OUT/evidence/fixture-server.log" "$OUT/evidence/device/" 2>/dev/null || true
+
+      - name: Upload runtime evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ffios-runtime-evidence
+          path: qualification-out/evidence
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Stop devices
+        if: always()
+        run: |
+          export X86SIM_CI_DIR="$QUALIFICATION/x86sim-ci"
+          bash .deps/x86sim/ci/x86sim-ci.sh down --delete || true
+
+  # ---------------------------------------------------------------------------
+  # When the build is blocked, say so in the run summary instead of leaving a
+  # silently skipped runtime job.
+  # ---------------------------------------------------------------------------
+  blocked:
+    name: runtime blocked (no .app)
+    needs: build
+    if: needs.build.outputs.app-ready != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Record the runtime block
+        run: |
+          {
+            echo "## Runtime, feature and performance phases: BLOCKED"
+            echo
+            echo "No simulator \`.app\` was produced, so \`x86sim\` install/launch, ui-test-actions"
+            echo "feature qualification and the 1x/2x performance runs did not execute."
+            echo
+            echo "See \`apps/08-firefox-ios/build-system-audit.md\` for the build-system findings and"
+            echo "the \`ffios-build-evidence\` artifact for the verbatim compiler logs."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::warning title=Runtime phases blocked::Build produced no .app; see the build-system audit."

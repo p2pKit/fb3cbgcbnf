@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WebKit rendering, canvas, WebGL and workers</title>
+  <style>
+    body{font:15px/1.45 system-ui,sans-serif;margin:16px}
+    #box{width:80px;height:40px;background:#0a0;transform:rotate(4deg);transition:transform .2s}
+    svg{width:90px;height:50px}
+    pre{white-space:pre-wrap}
+  </style>
+</head>
+<body>
+  <h1>WebKit rendering features</h1>
+  <div id="box"></div>
+  <svg id="svg" viewBox="0 0 90 50" aria-label="svg-fixture"><circle cx="25" cy="25" r="20" fill="#06c"/><rect x="50" y="10" width="30" height="30" fill="#c60"/></svg>
+  <video id="video" preload="metadata" muted playsinline width="160"></video>
+  <p id="ready">PENDING</p>
+  <pre id="out" aria-live="polite"></pre>
+  <p id="summary"></p>
+
+  <script src="/harness.js"></script>
+  <script>
+    var t = __fixture.test;
+
+    t("css-transform-applied", function () {
+      var m = getComputedStyle(document.getElementById("box")).transform;
+      return m && m !== "none" ? true : "transform " + m;
+    });
+    t("css-custom-properties", function () {
+      document.documentElement.style.setProperty("--fixture-color", "#123456");
+      var v = getComputedStyle(document.documentElement).getPropertyValue("--fixture-color").trim();
+      return v === "#123456" ? true : "got '" + v + "'";
+    });
+    t("intersection-observer", function () { return typeof IntersectionObserver === "function"; });
+    t("mutation-observer", function () { return typeof MutationObserver === "function"; });
+    t("resize-observer", function () { return typeof ResizeObserver === "function"; });
+    t("request-animation-frame", function () { return typeof requestAnimationFrame === "function"; });
+    t("match-media-dark-and-reduce-motion", function () {
+      return typeof matchMedia === "function" && typeof matchMedia("(prefers-color-scheme: dark)").matches === "boolean";
+    });
+    t("devicepixelratio", function () { return window.devicePixelRatio > 0 ? "dpr " + window.devicePixelRatio : false; });
+
+    t("webgl-context", function () {
+      var c = document.createElement("canvas");
+      var gl = c.getContext("webgl") || c.getContext("experimental-webgl");
+      if (!gl) return "no webgl context";
+      var renderer = gl.getParameter(gl.RENDERER);
+      return renderer ? "renderer " + renderer : "webgl without renderer string";
+    });
+    t("webgl2-context", function () {
+      var c = document.createElement("canvas");
+      return typeof WebGL2RenderingContext !== "undefined" ? (c.getContext("webgl2") ? true : "no webgl2 context") : "no WebGL2 constructor";
+    });
+
+    t("worker-runs", function () {
+      return new Promise(function (resolve) {
+        if (typeof Worker !== "function") { resolve("no Worker"); return; }
+        var src = "self.onmessage=function(e){self.postMessage(e.data*2)}";
+        var url = URL.createObjectURL(new Blob([src], { type: "application/javascript" }));
+        var w = new Worker(url);
+        var timer = setTimeout(function () { w.terminate(); resolve("worker timeout"); }, 4000);
+        w.onmessage = function (e) {
+          clearTimeout(timer);
+          w.terminate();
+          URL.revokeObjectURL(url);
+          resolve(e.data === 42 ? true : "got " + e.data);
+        };
+        w.postMessage(21);
+      });
+    });
+
+    t("service-worker-registration", async function () {
+      if (!navigator.serviceWorker) return "no navigator.serviceWorker";
+      try {
+        await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+        return "registered";
+      } catch (e) {
+        return "registration failed: " + (e && e.message ? e.message : e);
+      }
+    });
+
+    t("svg-element-geometry", function () {
+      var c = document.querySelector("#svg circle");
+      return c && c.r.baseVal.value === 20 ? true : "radius missing";
+    });
+
+    t("media-element-present", function () {
+      return document.getElementById("video") instanceof HTMLMediaElement;
+    });
+
+    window.addEventListener("load", function () {
+      setTimeout(function () { __fixture.finish(); }, 1200);
+    });
+  </script>
+</body>
+</html>

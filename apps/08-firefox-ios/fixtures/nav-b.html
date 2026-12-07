@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Navigation page B</title>
+  <style>body{font:15px/1.45 system-ui,sans-serif;margin:16px}</style>
+</head>
+<body>
+  <h1 id="marker">NAV-PAGE-B</h1>
+  <p>Marker text <strong>NAV-PAGE-B</strong> confirms the navigation completed.</p>
+
+  <ul>
+    <li><a id="back-to-a" href="/nav.html">Back to page A</a></li>
+    <li><a id="to-slow" href="/slow?ms=1200">Slow response page</a></li>
+    <li><a id="to-external-bad" href="http://invalid.invalid/qualification">Unreachable host (error page probe)</a></li>
+  </ul>
+
+  <p id="query">QUERY:<span id="query-value">none</span></p>
+  <p id="referrer">REFERRER:<span id="referrer-value"></span></p>
+
+  <p id="ready">FIXTURE-READY 2</p>
+  <pre id="out"></pre>
+  <p id="summary"></p>
+
+  <script src="/harness.js"></script>
+  <script>
+    var q = new URLSearchParams(location.search).get("q") || "none";
+    document.getElementById("query-value").textContent = q;
+    document.getElementById("referrer-value").textContent = document.referrer || "none";
+
+    __fixture.record(document.getElementById("marker").textContent === "NAV-PAGE-B", "nav-page-b-marker", "NAV-PAGE-B");
+    __fixture.record(q !== "", "nav-query-preserved", "q=" + q);
+    __fixture.record(history.length >= 1, "nav-history-length", String(history.length));
+    __fixture.finish();
+  </script>
+</body>
+</html>

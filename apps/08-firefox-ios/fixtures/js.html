@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>JS execution and DOM APIs</title>
+  <style>body{font:15px/1.45 system-ui,sans-serif;margin:16px}pre{white-space:pre-wrap}</style>
+</head>
+<body>
+  <h1>JavaScript execution and DOM APIs</h1>
+  <p>This page exercises the WKWebView JavaScriptCore surface that Firefox for iOS relies on for its injected user scripts.</p>
+
+  <div id="dom-target"></div>
+  <canvas id="canvas" width="120" height="60"></canvas>
+
+  <p id="ready">PENDING</p>
+  <pre id="out" aria-live="polite"></pre>
+  <p id="summary"></p>
+
+  <script src="/harness.js"></script>
+  <script>
+    var t = __fixture.test;
+
+    t("es2015-let-const-arrow", function () { let a = 1; const b = 2; const f = (x) => x + a + b; return f(1) === 4; });
+    t("es2017-async-await", async function () {
+      const v = await Promise.resolve(41);
+      return v + 1 === 42 ? true : "got " + v;
+    });
+    t("es2019-flat-object-from-entries", function () {
+      return [[1, [2]]].flat(2).length === 2 && Object.fromEntries([["a", 1]]).a === 1;
+    });
+    t("es2020-optional-chaining-nullish", function () {
+      const o = { a: { b: 0 } };
+      return (o?.a?.b ?? 7) === 0 && (o?.x?.y ?? 7) === 7;
+    });
+    t("es2021-replaceAll-and-promise-any", function () {
+      return "a-b-c".replaceAll("-", "+") === "a+b+c" && typeof Promise.any === "function";
+    });
+    t("es2022-at-and-hasOwn", function () {
+      return [1, 2, 3].at(-1) === 3 && Object.hasOwn({ k: 1 }, "k") === true;
+    });
+    t("intl-datetime-and-collator", function () {
+      return typeof Intl.DateTimeFormat === "function" && typeof Intl.Collator === "function";
+    });
+    t("textencoder-textdecoder", function () {
+      const enc = new TextEncoder().encode("héllo");
+      return new TextDecoder().decode(enc) === "héllo" && enc.length > 5 ? true : "len " + enc.length;
+    });
+    t("structuredClone", function () { return typeof structuredClone === "function"; });
+    t("dom-query-and-mutation", function () {
+      const el = document.createElement("div");
+      el.id = "dom-target-child";
+      el.setAttribute("data-check", "1");
+      document.getElementById("dom-target").appendChild(el);
+      const found = document.querySelector("#dom-target [data-check='1']");
+      const ok = !!found && document.getElementById("dom-target-child") === found;
+      el.remove();
+      return ok;
+    });
+    t("events-and-customevent", function () {
+      let seen = 0;
+      const target = document.createElement("div");
+      target.addEventListener("fixture", function (e) { seen = e.detail; });
+      target.dispatchEvent(new CustomEvent("fixture", { detail: 7 }));
+      return seen === 7;
+    });
+    t("canvas2d-pixels", function () {
+      const c = document.getElementById("canvas");
+      const ctx = c.getContext("2d");
+      if (!ctx) return "no 2d context";
+      ctx.fillStyle = "#ff0000";
+      ctx.fillRect(0, 0, 60, 30);
+      const d = ctx.getImageData(10, 10, 1, 1).data;
+      return d[0] === 255 && d[1] === 0 && d[2] === 0 ? true : "pixel " + Array.from(d).join(",");
+    });
+    t("fetch-local-json", async function () {
+      const r = await fetch("/echo", { headers: { "X-Fixture": "fetch" } });
+      if (!r.ok) return "status " + r.status;
+      const body = await r.json();
+      return body.headers && body.headers["X-Fixture"] === "fetch" ? true : "header lost";
+    });
+    t("localstorage-roundtrip", function () {
+      localStorage.setItem("fixture-key", "fixture-value");
+      return localStorage.getItem("fixture-key") === "fixture-value";
+    });
+    t("sessionstorage-roundtrip", function () {
+      sessionStorage.setItem("s-key", "s-val");
+      return sessionStorage.getItem("s-key") === "s-val";
+    });
+    t("indexeddb-available", function () { return typeof indexedDB === "object" && indexedDB !== null; });
+    t("crypto-subtle-sha256", async function () {
+      if (!(window.crypto && crypto.subtle)) return "no crypto.subtle";
+      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("abc"));
+      const hex = Array.from(new Uint8Array(buf)).map(function (b) { return b.toString(16).padStart(2, "0"); }).join("");
+      return hex === "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" ? true : "got " + hex;
+    });
+    t("json-parse-stringify", function () {
+      return JSON.parse(JSON.stringify({ a: [1, 2] })).a[1] === 2;
+    });
+    t("worker-constructable", function () { return typeof Worker === "function"; });
+    t("websocket-constructable", function () { return typeof WebSocket === "function"; });
+    t("custom-elements-defined", function () { return typeof customElements === "object"; });
+    t("user-script-bridge-absent", function () {
+      // Firefox for iOS injects window.__firefox__ through its user scripts. If the
+      // webpack bundles are missing from the app, this global is never defined.
+      return window.__firefox__ === undefined
+        ? "window.__firefox__ absent (user scripts not injected)"
+        : "window.__firefox__ present";
+    });
+
+    window.addEventListener("load", function () {
+      setTimeout(function () { __fixture.finish(); }, 600);
+    });
+  </script>
+</body>
+</html>

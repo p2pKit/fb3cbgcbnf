@@ -1,0 +1,136 @@
+{
+  "schema": 1,
+  "campaign": "independent-14-app-compatibility-qualification",
+  "agent": "08",
+  "slug": "08-firefox-ios",
+  "application": {
+    "name": "Firefox for iOS",
+    "repository": "https://github.com/mozilla-mobile/firefox-ios",
+    "default_branch": "main",
+    "pinned_revision": "8b3f186d830e52ffa9f2582f00f427d9dff06450",
+    "pinned_at": "2026-12-07",
+    "license": "MPL-2.0",
+    "visibility": "public",
+    "language": "Swift 6.0 (SWIFT_VERSION = 6.0)",
+    "deployment_target": "iOS 15.0",
+    "product_channel_under_test": "Fennec (developer channel)",
+    "bundle_id_under_test": "org.mozilla.ios.Fennec",
+    "version": "163.0",
+    "schemes": ["Fennec", "Firefox", "FirefoxBeta", "FirefoxStaging", "Fennec_Enterprise"]
+  },
+  "platform_baseline": {
+    "xtool": {
+      "revision": "4af76c8807293861beb9fe948b781477ec3d35bf",
+      "image": "ghcr.io/ios-linux/qualification-xtool-ci@sha256:e9eaeab04f49fa45c46b7910070188e0c0c53434b5cf6ceed425fdd1ceef4986"
+    },
+    "x86sim": {
+      "revision": "0b82626e615b3f3547b6d52e8d2c9a41e78e8391",
+      "image": "ghcr.io/ios-linux/qualification-x86sim-ci@sha256:2cd682e3532d7c21f5faffdb31a145eac6675aa6723c2478936f03e57c27cd0f"
+    },
+    "metal2vulkan": "e6a538c6b",
+    "ui_test_actions": "eb4aa1116513de6228b23a599782a7a2c2e16f41",
+    "xcode": "27.2 / 27B52",
+    "ios_simulator_runtime": "24B8117",
+    "runner": "ubuntu-24.04 (GitHub-hosted, free tier only)"
+  },
+  "build_system": {
+    "kind": "xcode-project",
+    "primary_project": "firefox-ios/Client.xcodeproj",
+    "workspace": "firefox-ios/Client.xcodeproj/project.xcworkspace",
+    "xcode_object_version": "70",
+    "native_targets": 22,
+    "target_breakdown": {
+      "application": ["Client"],
+      "app_extensions": ["ShareTo", "ActionExtension", "CredentialProvider", "NotificationService", "WidgetKitExtension", "Sticker"],
+      "frameworks": ["Sync", "RustMozillaAppServices", "Localizations"],
+      "static_libraries": ["Account", "Storage"],
+      "unit_test_bundles": ["ClientTests", "AccountTests", "SharedTests", "StorageTests", "StoragePerfTests", "SyncTests", "SyncTelemetryTests", "UITests"],
+      "ui_test_bundles": ["XCUITests", "L10nSnapshotTests"]
+    },
+    "shell_script_build_phases": 17,
+    "generated_code_build_phases": [
+      "Glean SDK Generator Script (Client, Storage, Sync)",
+      "Nimbus Feature Manifest Generator Script",
+      "Add Browser Data Transfer Activities"
+    ],
+    "swiftpm_dependencies_in_project": [
+      "glean-swift",
+      "Kingfisher 8.17.0",
+      "GCDWebServer (nbhasin2 fork, branch master)",
+      "KIF",
+      "Fuzi (nbhasin2 fork, branch master)",
+      "MappaMundi",
+      "sentry-cocoa 9.32.0",
+      "swift-certificates",
+      "ModifiedCopyMacro (Swift macro)"
+    ],
+    "binary_dependencies": [
+      "MozillaRustComponents.xcframework (SwiftPM binaryTarget, firefox-ci-tc.services.mozilla.com)",
+      "FocusRustComponents.xcframework (SwiftPM binaryTarget)"
+    ],
+    "asset_catalogs": 19,
+    "localization_dirs": 865,
+    "swift_files": 3459,
+    "swift_bytes": 21774759,
+    "javascript_sources": 111,
+    "node_bundler": "webpack 5 (package.json build script, outputs gitignored JS bundles into Client/Assets)"
+  },
+  "qualification_strategy": {
+    "phase_b_attempts": [
+      {
+        "id": "A-existing-config",
+        "command": "xtool build -c debug (in firefox-ios/)",
+        "expectation": "fails: no Package.swift, .xcodeproj is not an xtool build input"
+      },
+      {
+        "id": "B-external-manifest",
+        "command": "xtool build -c debug (with apps/08-firefox-ios/xtool.yml copied to a scratch dir)",
+        "expectation": "fails at the first generated-source / missing-module boundary; log retained"
+      },
+      {
+        "id": "C-swiftpm-engine",
+        "command": "swift build --swift-sdk arm64-apple-ios-simulator --target WebEngine (BrowserKit)",
+        "expectation": "isolates whether the browser engine package itself cross-compiles, independent of the app project"
+      },
+      {
+        "id": "D-device-ipa",
+        "command": "xtool build -c release --triple arm64-apple-ios",
+        "expectation": "only attempted when A/B produce a simulator .app; otherwise recorded as blocked upstream"
+      },
+      {
+        "id": "E-unit-tests",
+        "command": "xcodebuild test (ClientTests/XCUITests)",
+        "expectation": "not expressible without xcodebuild; SwiftPM-only tests (BrowserKit) attempted instead"
+      }
+    ],
+    "runtime_plan": {
+      "install_launch": "x86sim install/launch with the pinned 24B8117 runtime",
+      "fidelity_modes": ["fast (1x)", "high (2x)"],
+      "ui_driver": "ui-test-actions ios-backend=x86sim",
+      "fixtures": "apps/08-firefox-ios/fixtures (controlled local HTTP server, loopback)"
+    }
+  },
+  "feature_areas": [
+    "webview-engine",
+    "javascript-execution",
+    "tabs",
+    "navigation-history",
+    "cookies-web-storage",
+    "downloads",
+    "private-browsing",
+    "permissions",
+    "accessibility",
+    "app-extensions",
+    "sync-accounts-rust",
+    "telemetry-nimbus"
+  ],
+  "artifacts": {
+    "workflow": ".github/workflows/qualify-08-firefox-ios.yml",
+    "fixtures": "apps/08-firefox-ios/fixtures/",
+    "tests": "apps/08-firefox-ios/tests/",
+    "audit": "apps/08-firefox-ios/build-system-audit.md",
+    "inventory": "apps/08-firefox-ios/feature-inventory.md",
+    "checkpoint": "apps/08-firefox-ios/CHECKPOINT.md",
+    "report": "apps/08-firefox-ios/REPORT.md"
+  }
+}
