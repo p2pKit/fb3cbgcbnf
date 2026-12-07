@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
-# Agent 02 — Mobile Release Kit: macOS *Release* build on Ubuntu 24.04 (round 6).
+# Agent 02 — Mobile Release Kit: verification of campaign-14app-runner@7599c33
+# (darwin-tools LLD 21 placed ahead of /usr/bin/ld64.lld on PATH, DARWIN_LLD_BIN).
 #
-# Rounds 1–5 qualified the Debug profile: compile PASS, link PASS with the
-# xtool-bundled LLD 21, packaging FAIL. The assignment also asks for a Release
-# attempt, which differs materially here (581 crates at opt-level 3, no
-# incremental, plus the signed-CLI product graph).
+# Rounds 1–6 had to pass an explicit `--ld-path=$SWIFT_SDK_BUNDLE/toolset/bin/ld64.lld`
+# because the host ld64.lld 20 cannot parse Xcode 27.2 stubs (ios-linux/xtool#32).
+# This round checks that the runner-level fix is sufficient without that flag:
+#   P42  what the runner now exposes (PATH, DARWIN_LLD_BIN, versions)
+#   P43  bare `ld64.lld` on PATH links against MacOSX.sdk
+#   P44  Cargo/Rust links with the plain clang driver (no wrapper, no --ld-path)
 
 set -uo pipefail
 
@@ -27,7 +30,7 @@ probe_sh() {
     local id=$1 desc=$2 tmo=$3 script=$4
     local log="$EVIDENCE_DIR/$id.log" start end rc
     start=$(date +%s)
-    timeout --signal=TERM --kill-after=60 "$tmo" bash -c "$script" >"$log" 2>&1
+    timeout --signal=TERM --kill-after=30 "$tmo" bash -c "$script" >"$log" 2>&1
     rc=$?; end=$(date +%s)
     printf '%s\t%s\t%s\t%s\n' "$id" "$rc" "$(( end - start ))" "$desc" >> "$PROBES"
     printf '| `%s` | %s | %ss | %s |\n' "$id" "$rc" "$(( end - start ))" "$desc" >> "$SUMMARY.probes"
@@ -38,17 +41,27 @@ rc_of() { awk -F'\t' -v k="$1" '$1==k{print $2}' "$PROBES" | tail -1; }
 
 platforms="$XCODE_APP_DIR/Contents/Developer/Platforms"
 macos_sdk=$(find "$platforms" -maxdepth 5 -type d -name 'MacOSX*.sdk' 2>/dev/null | sort | head -1)
-bundle_ld64="$SWIFT_SDK_BUNDLE/toolset/bin/ld64.lld"
 
-cat > "$WORK_DIR/clang-darwin-lld21" <<EOF
-#!/usr/bin/env bash
-exec $LLVM_HOME/bin/clang --target=arm64-apple-macosx26.0 -isysroot "$macos_sdk" \\
-     -fuse-ld=lld --ld-path="$bundle_ld64" "\$@"
-EOF
-chmod +x "$WORK_DIR/clang-darwin-lld21"
-
-say "# Agent 02 — Mobile Release Kit: macOS Release build (round 6)"
+say "# Agent 02 — Mobile Release Kit: LLD 21 PATH fix verification (round 7)"
 say ""
+
+probe_sh P42_RUNNER_LINKER "what the runner exposes for Darwin linking" 120 '
+    echo "DARWIN_LLD_BIN=${DARWIN_LLD_BIN:-unset}"
+    echo "path_ld64=$(command -v ld64.lld)"
+    ld64.lld --version 2>&1 | head -2
+    echo "path_cc=$(command -v cc)"
+    cc --version 2>&1 | head -1
+    echo "clang=$(command -v clang)"
+'
+
+probe_sh P43_BARE_LD64 "bare ld64.lld from PATH links against MacOSX.sdk (no --ld-path)" 180 '
+    printf "int main(void){return 0;}\n" > "$WORK_DIR/c.c"
+    clang -target arm64-apple-macosx26.0 -isysroot "'"$macos_sdk"'" -c "$WORK_DIR/c.c" -o "$WORK_DIR/c.o"
+    ld64.lld -arch arm64 -platform_version macos 26.0 26.0 \
+        -syslibroot "'"$macos_sdk"'" -o "$WORK_DIR/c" "$WORK_DIR/c.o" -lSystem -framework Foundation
+    echo "linked=$(stat -c %s "$WORK_DIR/c")"
+    file "$WORK_DIR/c"
+'
 
 probe_sh APP_CLONE "clone app at pinned SHA" 600 '
     set -eu
@@ -63,7 +76,6 @@ APP="$WORK_DIR/app"
 probe_sh P13_RUSTUP "rustc 1.98.1 + aarch64-apple-darwin" 600 '
     rustup toolchain install 1.98.1 --profile minimal --no-self-update
     rustup target add --toolchain 1.98.1 aarch64-apple-darwin
-    RUSTUP_TOOLCHAIN=1.98.1 rustc -V
 '
 probe_sh P15A_FRONTEND "build the React/Vite frontend" 900 '
     set -eu
@@ -73,46 +85,32 @@ probe_sh P15A_FRONTEND "build the React/Vite frontend" 900 '
     test -f dist/index.html && echo dist-ok
 '
 
-export_env='export SDKROOT="'"$macos_sdk"'"; export CC='"$LLVM_HOME"'/bin/clang CXX='"$LLVM_HOME"'/bin/clang++; export CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER="'"$WORK_DIR"'/clang-darwin-lld21";'
-
-probe_sh P39_RELEASE_APP "cargo build --release --bin mobile-release-kit-desktop --target aarch64-apple-darwin" 4200 '
+probe_sh P44_APP_LINK_DEFAULT "cargo build (debug) with the plain clang driver and PATH ld64.lld" 2400 '
     set -eu
     cd "'"$APP"'/desktop/src-tauri"
-    '"$export_env"'
-    RUSTUP_TOOLCHAIN=1.98.1 cargo build --locked --release \
+    export SDKROOT="'"$macos_sdk"'"
+    export CC=$LLVM_HOME/bin/clang CXX=$LLVM_HOME/bin/clang++
+    # No --ld-path, no wrapper: rustc -> clang -> ld64.lld (from PATH).
+    export CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER=$LLVM_HOME/bin/clang
+    RUSTUP_TOOLCHAIN=1.98.1 cargo build --locked \
         --bin mobile-release-kit-desktop --no-default-features \
         --features desktop-shell,custom-protocol \
         --target aarch64-apple-darwin
-    bin=target/aarch64-apple-darwin/release/mobile-release-kit-desktop
+    bin=target/aarch64-apple-darwin/debug/mobile-release-kit-desktop
     ls -l "$bin"
     file "$bin"
 '
 
-probe_sh P40_RELEASE_CLI "cargo build --release --bin mrk (installed CLI product) --target aarch64-apple-darwin" 2400 '
-    set -eu
-    cd "'"$APP"'/desktop/src-tauri"
-    '"$export_env"'
-    RUSTUP_TOOLCHAIN=1.98.1 cargo build --locked --release \
-        --bin mrk --no-default-features --features installed-cli \
-        --target aarch64-apple-darwin
-    bin=target/aarch64-apple-darwin/release/mrk
-    ls -l "$bin"
-    file "$bin"
-'
+say "## 1. Runner linker exposure"
+say '```'; cat "$EVIDENCE_DIR/P42_RUNNER_LINKER.log" 2>/dev/null; say '```'; say ""
 
-probe_sh P41_RELEASE_FACTS "inspect the release artifacts" 300 '
-    d="'"$APP"'/desktop/src-tauri/target/aarch64-apple-darwin/release"
-    for f in mobile-release-kit-desktop mrk; do
-        [ -f "$d/$f" ] || { echo "$f=absent"; continue; }
-        echo "$f bytes=$(stat -c %s "$d/$f")"
-        "'"$LLVM_HOME"'/bin/llvm-objdump" --macho --private-headers "$d/$f" | grep -E "MH_MAGIC|platform|minos|sdk " | head -4
-    done
-'
+say "## 2. Bare ld64.lld from PATH"
+say "**P43** (exit $(rc_of P43_BARE_LD64)):"
+say '```'; last_lines P43_BARE_LD64 8; say '```'; say ""
 
-say "## Release build"
-for id in P39_RELEASE_APP P40_RELEASE_CLI P41_RELEASE_FACTS; do
-    say "**$id** (exit $(rc_of "$id")):"; say '```'; last_lines "$id" 14; say '```'; say ""
-done
+say "## 3. Application link with no --ld-path override"
+say "**P44** (exit $(rc_of P44_APP_LINK_DEFAULT)):"
+say '```'; last_lines P44_APP_LINK_DEFAULT 12; say '```'; say ""
 
 {
     echo ""
@@ -124,5 +122,5 @@ done
     echo "Total wall clock: $(( $(date +%s) - START_EPOCH ))s."
 } >> "$SUMMARY"
 
-echo "round 6 complete: $(wc -l < "$PROBES") probes"
+echo "round 7 complete: $(wc -l < "$PROBES") probes"
 exit 0
