@@ -97,6 +97,19 @@ def split_resources(target) -> dict[str, list[str]]:
     return {name: sorted(values) for name, values in buckets.items()}
 
 
+def openssl_framework_dirs(xcframework: str | None) -> list[str]:
+    if not xcframework:
+        return []
+    root = Path(xcframework)
+    if not root.is_dir():
+        return []
+    result = []
+    for slice_dir in sorted(root.iterdir()):
+        if slice_dir.is_dir() and (slice_dir / "OpenSSL.framework").is_dir():
+            result.append(str(slice_dir))
+    return result
+
+
 def build_manifest(source: Path, source_arg: str, configuration: str, openssl_xcframework: str | None = None) -> dict:
     project = load_project(source)
     target = project.target(APP_TARGET)
@@ -147,6 +160,11 @@ def build_manifest(source: Path, source_arg: str, configuration: str, openssl_xc
     ):
         add("    - \"-Xcc\"")
         add(f"    - \"-I{relative(directory, source_arg)}\"")
+    # The Clang importer that builds the bridging PCH needs the framework
+    # search path itself (swiftc's -F is not forwarded to the importer).
+    for directory in openssl_framework_dirs(openssl_xcframework):
+        add("    - \"-Xcc\"")
+        add(f"    - \"-F{directory}\"")
     if openssl_xcframework:
         add("  frameworks:")
         add("    - producer: prebuilt")
