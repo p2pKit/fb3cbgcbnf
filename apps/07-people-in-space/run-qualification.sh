@@ -159,7 +159,8 @@ stage_export() { # <debug|release> <ios-simulator|ios-device> <sdkroot> <konan-t
     XTOOL_CASE_INSENSITIVE_SOURCESETS=1 \
     XTOOL_NATIVE_TOOL="$KOTLIN_LINUX_APPLE/scripts/native-tool" \
     RUNNER_TEMP="$WORK_DIR/export-$configuration-$destination" \
-    bash "$APP_DIR/scripts/prepare-swift-export.sh" "$configuration" "$destination"
+    bash "$APP_DIR/scripts/prepare-swift-export.sh" "$configuration" "$destination" \
+      -Pkotlin.disableSwiftPMImport=true -Pkotlin.apple.xcodeCompatibility.nowarn=true
   ) > "$log" 2>&1
 }
 
@@ -223,7 +224,8 @@ if [[ ${QUAL_DEVICE_IPA:-1} == 1 ]]; then
       XTOOL_CASE_INSENSITIVE_SOURCESETS=1 \
       XTOOL_NATIVE_TOOL="$KOTLIN_LINUX_APPLE/scripts/native-tool" \
       RUNNER_TEMP="$WORK_DIR/export-release-device" \
-      bash "$APP_DIR/scripts/prepare-swift-export.sh" release ios-device &&
+      bash "$APP_DIR/scripts/prepare-swift-export.sh" release ios-device \
+        -Pkotlin.disableSwiftPMImport=true -Pkotlin.apple.xcodeCompatibility.nowarn=true &&
     SDKROOT="$SDKROOT_IOS" xtool dev build --configuration release --triple arm64-apple-ios --ipa \
       --receipt "$b/receipt-device.json"
   ) > "$b/device-ipa.log" 2>&1
