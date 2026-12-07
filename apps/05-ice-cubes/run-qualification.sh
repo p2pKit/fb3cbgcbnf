@@ -166,7 +166,6 @@ fi
 
 if (( SWIFTBUILD )); then
   run_step "routeA:list" 120 xcodebuild -list -project "$SRC/IceCubesApp.xcodeproj"
-  run_step "routeA:resolve" 900 xcodebuild -resolvePackageDependencies "${XCB[@]}"
   run_step "routeA:debug-sim" 1800 xcodebuild "${XCB[@]}" -configuration Debug \
     -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
     -derivedDataPath "$WORK_DIR/dd-debug" build
@@ -301,7 +300,12 @@ else
         export UI_TEST_APP_INSTALLS="{\"$BUNDLE_ID\":\"$SIM_APP\"}"
         export UI_TEST_TOKEN_SHA256="$token_sha" UI_TEST_DURATION=25 UI_TEST_STARTUP_TIMEOUT=240
         export UI_TEST_LAUNCH="'$X86SIM_BIN' --phone '$device' install '$SIM_APP'; '$X86SIM_BIN' --phone '$device' app '$BUNDLE_ID'"
-        export UI_TEST_READY="'$X86SIM_BIN' --phone '$device' app-state '$BUNDLE_ID' --json | grep -q '\"running\": *true'"
+        cat > "$WORK_DIR/ready-$fid.sh" <<READY
+#!/usr/bin/env bash
+exec '$X86SIM_BIN' --phone '$device' app-state '$BUNDLE_ID' --json | python3 -c 'import json,sys; a=json.load(sys.stdin)["apps"][0]; sys.exit(0 if a["installed"] and a["running"] else 1)'
+READY
+        chmod +x "$WORK_DIR/ready-$fid.sh"
+        export UI_TEST_READY="bash '$WORK_DIR/ready-$fid.sh'"
         export PYTHONUNBUFFERED=1
         python3 "$UITA_DIR/lifecycle.py" start
       ) 2>&1 | tee "$LOGS/uita-start-$fid.log"
