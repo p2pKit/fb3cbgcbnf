@@ -75,7 +75,10 @@
       "CPython 3.13 static/shared build with macOS sysroot",
       "Ruby 3.3.12 store runtime built with darwin64-*-cc and xcrun --sdk macosx"
     ],
-    "rust_targets": ["aarch64-apple-darwin", "x86_64-apple-darwin"],
+    "rust_targets": [
+      "aarch64-apple-darwin",
+      "x86_64-apple-darwin"
+    ],
     "python_version_policy": ">=3.11 (project tests 3.11/3.12/3.13/3.14)",
     "node_engine": ">=22.12.0",
     "macos_only_tooling_hardcoded_in_app": {
@@ -93,22 +96,78 @@
     "python_desktop_test_files": 280,
     "python_test_methods": 7299,
     "node_test_files": 156,
-    "rust_test_targets": ["lib unit tests", "session-gtk-qualification", "installed_shell_observation"],
-    "swift_xcuitest_files": ["desktop/native/macos-normal-ui/MRKNormalAppUIUITests/NormalAppUITests.swift"],
+    "rust_test_targets": [
+      "lib unit tests",
+      "session-gtk-qualification",
+      "installed_shell_observation"
+    ],
+    "swift_xcuitest_files": [
+      "desktop/native/macos-normal-ui/MRKNormalAppUIUITests/NormalAppUITests.swift"
+    ],
     "github_workflows": 50,
     "ubuntu_native_lane_exists": "ci.yml job test-linux (ubuntu-24.04) and desktop-ci.yml job native (ubuntu-24.04)"
   },
   "probes": [
-    {"id": "P01", "name": "host tool availability matrix", "target": "ubuntu-24.04", "needs_secrets": false},
-    {"id": "P02", "name": "clang Objective-C compile for arm64-apple-macosx without an SDK", "target": "ubuntu-24.04", "needs_secrets": false},
-    {"id": "P03", "name": "Mach-O link of a trivial object with ld64.lld without libSystem.tbd", "target": "ubuntu-24.04", "needs_secrets": false},
-    {"id": "P04", "name": "swiftc -target arm64-apple-macosx typecheck on stock Linux Swift 6.4.3", "target": "ubuntu-24.04", "needs_secrets": false},
-    {"id": "P05", "name": "cargo check --target aarch64-apple-darwin --lib on the app", "target": "ubuntu-24.04", "needs_secrets": false},
-    {"id": "P06", "name": "macOS packaging tool availability (pkgbuild/productsign/hdiutil/codesign/stapler) and app-owned Darwin guards", "target": "ubuntu-24.04", "needs_secrets": false},
-    {"id": "P07", "name": "python unit suite + node desktop suite on ubuntu-24.04", "target": "ubuntu-24.04", "needs_secrets": false},
-    {"id": "P08", "name": "encrypted Xcode 27.2 store inventory for MacOSX.platform / MacOSX*.sdk (names and sizes only)", "target": "ubuntu-24.04", "needs_secrets": true},
-    {"id": "P09", "name": "xtool provision + sdk install --slim + swift-sdk.json target triple inventory", "target": "ubuntu-24.04", "needs_secrets": true},
-    {"id": "P10", "name": "xtool dev build --triple arm64-apple-macosx26.0 on a minimal SwiftPM probe", "target": "ubuntu-24.04", "needs_secrets": true}
+    {
+      "id": "P01",
+      "name": "host tool availability matrix",
+      "target": "ubuntu-24.04",
+      "needs_secrets": false
+    },
+    {
+      "id": "P02",
+      "name": "clang Objective-C compile for arm64-apple-macosx without an SDK",
+      "target": "ubuntu-24.04",
+      "needs_secrets": false
+    },
+    {
+      "id": "P03",
+      "name": "Mach-O link of a trivial object with ld64.lld without libSystem.tbd",
+      "target": "ubuntu-24.04",
+      "needs_secrets": false
+    },
+    {
+      "id": "P04",
+      "name": "swiftc -target arm64-apple-macosx typecheck on stock Linux Swift 6.4.3",
+      "target": "ubuntu-24.04",
+      "needs_secrets": false
+    },
+    {
+      "id": "P05",
+      "name": "cargo check --target aarch64-apple-darwin --lib on the app",
+      "target": "ubuntu-24.04",
+      "needs_secrets": false
+    },
+    {
+      "id": "P06",
+      "name": "macOS packaging tool availability (pkgbuild/productsign/hdiutil/codesign/stapler) and app-owned Darwin guards",
+      "target": "ubuntu-24.04",
+      "needs_secrets": false
+    },
+    {
+      "id": "P07",
+      "name": "python unit suite + node desktop suite on ubuntu-24.04",
+      "target": "ubuntu-24.04",
+      "needs_secrets": false
+    },
+    {
+      "id": "P08",
+      "name": "encrypted Xcode 27.2 store inventory for MacOSX.platform / MacOSX*.sdk (names and sizes only)",
+      "target": "ubuntu-24.04",
+      "needs_secrets": true
+    },
+    {
+      "id": "P09",
+      "name": "xtool provision + sdk install --slim + swift-sdk.json target triple inventory",
+      "target": "ubuntu-24.04",
+      "needs_secrets": true
+    },
+    {
+      "id": "P10",
+      "name": "xtool dev build --triple arm64-apple-macosx26.0 on a minimal SwiftPM probe",
+      "target": "ubuntu-24.04",
+      "needs_secrets": true
+    }
   ],
   "verdicts": {
     "build": "PENDING",
@@ -116,5 +175,93 @@
     "automated_tests": "PENDING",
     "overall": "PENDING",
     "reported_at": null
+  },
+  "execution": {
+    "central_runner": {
+      "workflow": "campaign-14app-runner.yml",
+      "repository": "ios-linux/ios-linux-qualification",
+      "ref": "main",
+      "dispatch": {
+        "agent_branch": "agent-02-mobile-release-kit",
+        "app_slug": "02-mobile-release-kit",
+        "script_relpath": "apps/02-mobile-release-kit/run-qualification.sh",
+        "phase": "build",
+        "mode": "1x",
+        "provision_x86sim": "false",
+        "fetch_ios_runtime": "false",
+        "extract_macos_sdk": "true"
+      },
+      "why": "Platform secrets are intentionally not duplicated into p2pKit/fb3cbgcbnf (BASELINE.md 3). The central runner holds them, unset them before invoking the agent script, and wipes decrypted SDK material afterwards."
+    },
+    "runs": [
+      {
+        "round": 1,
+        "run_id": 47727461572,
+        "result": "success"
+      },
+      {
+        "round": 2,
+        "run_id": 47731455364,
+        "result": "PENDING"
+      }
+    ]
+  },
+  "empirical_findings": {
+    "store_contents": {
+      "platforms_present": [
+        "MacOSX.platform",
+        "iPhoneOS.platform",
+        "iPhoneSimulator.platform"
+      ],
+      "macosx_sdk_count": 1,
+      "macosx_sdk_dirname": "MacOSX.sdk",
+      "iphoneos_sdk_count": 1,
+      "iphonesimulator_sdk_count": 1,
+      "answer": "The pinned encrypted Xcode 27.2 (27B52) store DOES contain MacOSX.platform and a macOS SDK; it is not iOS-only."
+    },
+    "xtool_macos_support": {
+      "sdk_import": "xtool sdk install --slim exported macOS triples (macos_triples_present=yes) into darwin.artifactbundle/swift-sdk.json",
+      "v2_target_model": "AppleBuildDestination supports iPhoneOS/iPhoneSimulator only and throws 'Unsupported Apple destination triple' for macOS",
+      "bundle_assembly": "iOS-shaped bundle (payload at .app root, LSRequiresIPhoneOS=true); no Contents/MacOS layout"
+    },
+    "native_compile": {
+      "objc_with_sdk": "clang 20 compiles the app's real Objective-C against MacOSX.sdk; failures are app-owned -D requirements only",
+      "objc_without_sdk": "fatal error: 'CoreFoundation/CoreFoundation.h' file not found"
+    },
+    "linking": {
+      "ld64_lld_vs_xcode27_tbd": "ld64.lld 20 rejects the SDK stubs: 'unknown architecture arm64e.x1-macos' (TAPI parse failure on libSystem.tbd, Foundation.tbd)",
+      "rust_link_without_linker_override": "rustc used host gcc as linker: '-framework'/'-arch' unrecognised"
+    },
+    "swift_cross_compile": {
+      "macos_target": "swiftc 6.4.3 typechecks arm64-apple-macosx26.0 with the xtool bundle's macOS Swift resources",
+      "without_bundle": "unable to load standard library for target 'arm64-apple-macosx26.0'"
+    },
+    "rust": {
+      "cargo_check_macos_lib": "PASS: cargo check --lib --target aarch64-apple-darwin finished in 3m00s with 0 errors when SDKROOT points at MacOSX.sdk",
+      "cargo_build_app_bin": "blocked at tauri::generate_context! because desktop/dist was absent (frontend built in a separate CI job); re-attempted in round 2",
+      "cargo_test_no_run": "blocked by linker selection, not by the SDK"
+    },
+    "packaging": {
+      "tools_absent": [
+        "xcodebuild",
+        "xcrun",
+        "codesign",
+        "hdiutil",
+        "pkgbuild",
+        "productbuild",
+        "productsign",
+        "notarytool",
+        "stapler",
+        "spctl",
+        "security"
+      ],
+      "app_owned_guard": "desktop/tools/build_macos_store_runtime.sh exits 69 off Darwin",
+      "verdict": "No .app/.dmg/.pkg can be produced or signed by the application's own pipeline on Ubuntu."
+    },
+    "tests": {
+      "node_desktop_suite_ubuntu": "PASS: 2,633 tests pass, 0 fail, 1 skip (node 24.20.0, ubuntu-24.04)",
+      "python_unit_bare_discovery_ubuntu": "1,827 tests executed; failures are macOS-native fixtures the project's own Linux admission skip-lists (LINUX_MACOS_SKIPS) plus harness path setup, not product failures",
+      "macos_native_suites": "XCUITest, installed-app, pkg/notarization, Vault/Keychain journeys require macOS"
+    }
   }
 }
