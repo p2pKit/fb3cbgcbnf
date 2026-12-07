@@ -64,7 +64,7 @@ step "pinned tool identities"
 step "job-local application clone ($app_ref)"
 app="$work/kira-app"
 rm -rf "$app"
-git clone --quiet --depth 1 --branch "$app_ref" https://github.com/kira-manga/kira-app.git "$app" \
+git clone --quiet --branch "$app_ref" https://github.com/kira-manga/kira-app.git "$app" \
   || die "cannot clone kira-manga/kira-app@$app_ref"
 app_sha=$(git -C "$app" rev-parse HEAD)
 printf 'app_repo=%s\napp_ref=%s\napp_commit=%s\n' kira-manga/kira-app "$app_ref" "$app_sha" \
