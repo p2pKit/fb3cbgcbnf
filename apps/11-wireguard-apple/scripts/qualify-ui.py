@@ -73,6 +73,8 @@ class BaseDriver:
     def launch(self, bundle: str) -> None: ...
     def terminate(self, bundle: str) -> None: ...
     def app_state(self, bundle: str) -> dict: ...
+    def front_app(self):
+        return None
     def home(self) -> None: ...
 
 
@@ -164,6 +166,14 @@ class X86SimDriver(BaseDriver):
 
     def terminate(self, bundle: str) -> None:
         self._run("terminate", bundle, check=False)
+
+    def front_app(self):
+        try:
+            data = self.snapshot()
+            front = data.get("front") or []
+            return front[0] if front else None
+        except Exception:
+            return None
 
     def app_state(self, bundle: str) -> dict:
         proc = self._run("app-state", bundle, "--json", check=False)
@@ -359,6 +369,15 @@ def run_suite(r: Runner, bundle: str) -> None:
     r.check("launch: under 20 s (1x/2x budget)", t_launch < 20.0, f"{t_launch:.2f}s")
     st = d.app_state(bundle)
     r.note("launch: app-state", json.dumps(st)[:400])
+    front = d.front_app()
+    r.check("launch: app is the frontmost app (not SpringBoard)", front == bundle, f"front={front!r}")
+    running = None
+    for app in (st.get("apps") or []):
+        if app.get("bundle_id") == bundle:
+            running = app.get("running")
+            if app.get("last_exit"):
+                r.note("launch: last exit", json.dumps(app["last_exit"])[:400])
+    r.check("launch: app process still running", running is not False, f"running={running}")
 
     # 2 — mock tunnel list (simulator branch of TunnelsManager.create) ---------------
     labels = r.labels()

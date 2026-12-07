@@ -530,7 +530,17 @@ runtime_phase() {
   "$X86SIM_BIN" --phone "$device" install "$app" > "$LOGS/install.log" 2>&1
   if [[ $? -eq 0 ]]; then record PASS "runtime: install .app" "$app"; else record FAIL "runtime: install .app" "see logs/install.log"; return 0; fi
 
-  # C — launch + lifecycle evidence
+  # C — launch + lifecycle evidence, with console capture (a Swift trap prints its reason to the
+  # app's stderr, which `launch --console` streams)
+  timeout 40 "$X86SIM_BIN" --phone "$device" launch --console "$BUNDLE_ID" \
+    > "$RT/console-launch.txt" 2>&1 || true
+  sleep 3
+  "$X86SIM_BIN" --phone "$device" app-state "$BUNDLE_ID" --json > "$RT/app-state-after-console.json" 2>&1 || true
+  if grep -qiE "fatal error|precondition|unexpectedly found nil|SIGTRAP|Swift runtime failure|UIApplicationSceneManifest" \
+      "$RT/console-launch.txt" 2>/dev/null; then
+    record FINDING "runtime: launch console reports a trap" \
+      "$(grep -m1 -iE "fatal error|precondition|unexpectedly found nil|Swift runtime failure|UIApplicationSceneManifest" "$RT/console-launch.txt" | cut -c1-180)"
+  fi
   "$X86SIM_BIN" --phone "$device" launch "$BUNDLE_ID" > "$LOGS/launch.log" 2>&1
   if [[ $? -eq 0 ]]; then record PASS "runtime: launch" "$BUNDLE_ID"; else record FAIL "runtime: launch" "see logs/launch.log"; fi
   sleep 5
