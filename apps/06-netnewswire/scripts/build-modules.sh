@@ -115,10 +115,32 @@ EOF
 
 copy_swiftmodule() {
 	local fw=$1 name=$2
-	local mod="$product_modules/$name.swiftmodule"
-	[[ -e "$mod" ]] || mod=$(find -L "$probe/.build" -name "$name.swiftmodule" 2>/dev/null | head -n1 || true)
-	[[ -n "$mod" && -e "$mod" ]] || { echo "missing .swiftmodule for $name" >&2; return 1; }
-	cp -R "$mod" "$fw/Modules/"
+	local archfile
+	if [[ "$triple" == *simulator ]]; then
+		archfile=arm64-apple-ios-simulator.swiftmodule
+	else
+		archfile=arm64-apple-ios.swiftmodule
+	fi
+	local candidate="$product_modules/$name.swiftmodule"
+	if [[ -d "$candidate" && -e "$candidate/$archfile" ]]; then
+		cp -R "$candidate" "$fw/Modules/"
+		return 0
+	fi
+	local found=
+	while IFS= read -r candidate; do
+		if [[ -d "$candidate" && -e "$candidate/$archfile" ]]; then
+			found=$candidate
+			break
+		fi
+	done < <(find -L "$probe/.build" -type d -name "$name.swiftmodule" 2>/dev/null)
+	if [[ -n "$found" ]]; then
+		cp -R "$found" "$fw/Modules/"
+		return 0
+	fi
+	local file
+	file=$(find -L "$probe/.build" -type f -name "$name.swiftmodule" 2>/dev/null | head -n1 || true)
+	[[ -n "$file" ]] || { echo "missing .swiftmodule for $name ($archfile)" >&2; return 1; }
+	cp "$file" "$fw/Modules/"
 }
 
 stage_swift_framework() {
@@ -163,8 +185,17 @@ stage_objc_module RSDatabaseObjC "$source_dir/Modules/RSDatabase/Sources/RSDatab
 # External module interfaces that are not staged as a framework.
 mkdir -p "$stage/modules"
 tidemark="$product_modules/Tidemark.swiftmodule"
-[[ -e "$tidemark" ]] || tidemark=$(find -L "$probe/.build" -name 'Tidemark.swiftmodule' 2>/dev/null | head -n1 || true)
-[[ -n "$tidemark" && -e "$tidemark" ]] || { echo "missing Tidemark.swiftmodule" >&2; exit 8; }
+if [[ "$triple" == *simulator ]]; then
+	tidemark_arch=arm64-apple-ios-simulator.swiftmodule
+else
+	tidemark_arch=arm64-apple-ios.swiftmodule
+fi
+if [[ ! -e "$tidemark/$tidemark_arch" ]]; then
+	while IFS= read -r candidate; do
+		[[ -e "$candidate/$tidemark_arch" ]] && { tidemark=$candidate; break; }
+	done < <(find -L "$probe/.build" -type d -name 'Tidemark.swiftmodule' 2>/dev/null)
+fi
+[[ -e "$tidemark/$tidemark_arch" ]] || { echo "missing Tidemark.swiftmodule for $tidemark_arch" >&2; exit 8; }
 cp -R "$tidemark" "$stage/modules/"
 
 # ---------------------------------------------------------------------------
