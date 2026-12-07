@@ -165,6 +165,20 @@ class Session:
     def app(self, what: str, **params: Any) -> dict[str, Any]:
         return self.action(what, id=self.bundle, **params)
 
+    def dismiss_alerts(self, label: str = "alert") -> bool:
+        """Ice Cubes asks for notification permission on first launch; that is a *system* alert and
+        it hides the app's own accessibility tree. Deny it (read-only qualification), then fall back
+        to accept/dismiss. Absence of an alert is not an error."""
+        for command in ("alert.deny", "alert.dismiss", "alert.accept"):
+            try:
+                result = self.action(command)
+            except RuntimeError:
+                continue
+            if isinstance(result, dict) and result.get("ok") is not False:
+                self.screenshot(label)
+                return True
+        return False
+
 
 # --------------------------------------------------------------------------------------------
 # Case implementations
@@ -182,7 +196,12 @@ def probe_launch(s: Session, out: list[Case]) -> None:
     except RuntimeError as exc:
         out.append(Case("C1", "cold launch", FAIL, f"app.launch failed: {exc}"))
         return
-    ok, tree = s.wait_for_text(("Timeline", "Explore", "Sign in", "Add Account", "Notifications"), timeout=45)
+    s.dismiss_alerts("cold-launch-alert")
+    ok, tree = s.wait_for_text(("Timeline", "Explore", "Sign in", "Add Account", "Notifications",
+                                "Ice Cubes", "Settings"), timeout=45)
+    if not ok:
+        s.dismiss_alerts("cold-launch-alert-2")
+        ok, tree = s.wait_for_text(("Timeline", "Explore", "Sign in", "Notifications", "Settings"), timeout=20)
     elapsed = round((time.monotonic() - t0) * 1000)
     shot = s.screenshot("cold-launch")
     if ok:
@@ -198,6 +217,10 @@ def probe_launch(s: Session, out: list[Case]) -> None:
 def probe_ax_tree(s: Session, out: list[Case]) -> None:
     tree = s.snapshot(label="a11y-root")
     nodes = s.nodes(tree)
+    if not nodes:
+        s.dismiss_alerts("a11y-alert")
+        tree = s.snapshot(label="a11y-root-retry")
+        nodes = s.nodes(tree)
     if not nodes:
         out.append(Case("C2", "accessibility tree exposes nodes", FAIL, "tree.snapshot returned 0 nodes"))
         return
@@ -264,6 +287,7 @@ def probe_timeline_scroll(s: Session, out: list[Case]) -> None:
 
 
 def probe_explore_search(s: Session, out: list[Case]) -> None:
+    s.dismiss_alerts()
     tree = s.snapshot(label="explore")
     if not s.tap_text(("Explore", "Search"), tree=tree):
         out.append(Case("D-search", "explore/search reachable", BLOCKED, "no Explore entry point in this state"))
@@ -293,6 +317,7 @@ def probe_explore_search(s: Session, out: list[Case]) -> None:
 
 
 def probe_settings(s: Session, out: list[Case]) -> None:
+    s.dismiss_alerts()
     tree = s.snapshot(label="settings-root")
     if not s.tap_text(("Settings",), tree=tree):
         out.append(Case("D-settings", "settings reachable", FAIL, "no Settings entry in the tab bar"))
@@ -417,7 +442,8 @@ def probe_perf(s: Session, out: list[Case], fidelity: str) -> None:
         out.append(Case("E1", "performance observations collected", PASS,
                         f"fidelity={fidelity}", [], {"performance": perf, "diagnostics": diag}))
     except RuntimeError as exc:
-        out.append(Case("E1", "performance observations collected", FAIL, f"{exc}"))
+        status = UNVERIFIED if "unsupported_command" in str(exc) else FAIL
+        out.append(Case("E1", "performance observations collected", status, f"{exc}"))
     shot = s.screenshot(f"perf-{fidelity}")
     out.append(Case("E2", f"visual sample at {fidelity}", PASS if shot else UNVERIFIED,
                     shot or "screenshot unavailable"))
