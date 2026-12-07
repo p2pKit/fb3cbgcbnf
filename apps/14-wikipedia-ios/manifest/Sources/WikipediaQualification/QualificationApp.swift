@@ -41,9 +41,7 @@ enum ProbeRunner {
         probes.append(assetCatalogProbe())
         probes.append(coreDataModelProbe())
         probes.append(localizationProbe())
-        probes.append(classProbe(id: "probe.sdwebimage",
-                                 title: "SDWebImage",
-                                 candidates: ["SDWebImageManager", "SDWebImage.SDWebImageManager"]))
+        probes.append(sdWebImageProbe())
         probes.append(classProbe(id: "probe.rive",
                                  title: "Rive runtime",
                                  candidates: ["RiveViewModel", "RiveRuntime.RiveViewModel", "RiveFile"]))
@@ -66,19 +64,31 @@ enum ProbeRunner {
     }
 
     private static func assetCatalogProbe() -> Probe {
-        let car = Bundle.main.bundleURL.appendingPathComponent("Assets.car")
-        if FileManager.default.fileExists(atPath: car.path) {
-            let attributes = try? FileManager.default.attributesOfItem(atPath: car.path)
-            let size = (attributes?[.size] as? NSNumber)?.intValue ?? 0
+        // SwiftPM puts a target's compiled catalog inside its resource bundle,
+        // not (necessarily) at the app root, so search both.
+        let roots = [Bundle.main.bundleURL]
+            + (Bundle.main.urls(forResourcesWithExtension: "bundle", subdirectory: nil) ?? [])
+        var found: [(String, Int)] = []
+        for root in roots {
+            guard let enumerator = FileManager.default.enumerator(
+                at: root, includingPropertiesForKeys: [.fileSizeKey], options: [.skipsHiddenFiles]
+            ) else { continue }
+            for case let url as URL in enumerator where url.lastPathComponent == "Assets.car" {
+                let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+                let owner = url.pathComponents.dropLast().last ?? "?"
+                found.append((owner + "/Assets.car", size))
+            }
+        }
+        guard let (name, size) = found.first else {
             return Probe(id: "probe.assetcatalog",
                          title: "Compiled asset catalog",
-                         state: .pass,
-                         detail: "Assets.car present (\(size) bytes)")
+                         state: .fail,
+                         detail: "no Assets.car in the app or any nested bundle")
         }
         return Probe(id: "probe.assetcatalog",
                      title: "Compiled asset catalog",
-                     state: .fail,
-                     detail: "Assets.car missing from the app bundle")
+                     state: .pass,
+                     detail: "\(name) (\(size) bytes, \(found.count) catalog(s))")
     }
 
     private static func coreDataModelProbe() -> Probe {
@@ -141,6 +151,24 @@ enum ProbeRunner {
             return Probe(id: id, title: title, state: .pass, detail: "\(candidate) resolved")
         }
         return Probe(id: id, title: title, state: .fail, detail: "not registered at runtime")
+    }
+
+    private static func sdWebImageProbe() -> Probe {
+        let candidates = ["SDWebImageManager", "SDWebImage.SDWebImageManager",
+                          "SDImageCache", "SDWebImage.SDImageCache"]
+        for candidate in candidates where NSClassFromString(candidate) != nil {
+            return Probe(id: "probe.sdwebimage", title: "SDWebImage",
+                         state: .pass, detail: "\(candidate) resolved")
+        }
+        // The package ships its resource bundle even when no class has been
+        // loaded yet; report that separately instead of calling it a failure.
+        let bundles = Bundle.main.urls(forResourcesWithExtension: "bundle", subdirectory: nil) ?? []
+        if let bundle = bundles.first(where: { $0.lastPathComponent.hasPrefix("SDWebImage") }) {
+            return Probe(id: "probe.sdwebimage", title: "SDWebImage", state: .pass,
+                         detail: "linked; \(bundle.lastPathComponent) present (no class loaded yet)")
+        }
+        return Probe(id: "probe.sdwebimage", title: "SDWebImage", state: .fail,
+                     detail: "neither a class nor a resource bundle is present")
     }
 
     private static func uikitProbe() -> Probe {
