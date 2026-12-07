@@ -9,6 +9,7 @@
 | **Runners** | `ubuntu-24.04` GitHub-hosted only; central `ios-linux/ios-linux-qualification` runner for credentialled phases |
 | **Mode** | strict read-only: no application source, dependency, SDK or tool modification |
 | **Branch** | `agent-14-wikipedia-ios` in `p2pKit/fb3cbgcbnf` |
+| **Pin drift note** | runs R1–R9 used the pinned `xtool 4af76c88` / `x86sim 0b82626e6`; the central runner later re-provisioned `xtool 4912891f` / `x86sim c9f3034c3`. The findings below are stated against the revision that produced each run, and #22/#27 may already be fixed by that rebuild. |
 
 ---
 
