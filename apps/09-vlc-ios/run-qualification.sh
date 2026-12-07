@@ -694,6 +694,7 @@ elif [[ ! -x "${X86SIM_BIN:-}" ]]; then
   echo "x86sim unavailable" | tee "$EV/logs/13-runtime-skipped.log"
 else
   X=("$X86SIM_BIN")
+  mkdir -p "$EV/devices"
   # Media fixtures for the local-file test (generated here; the runner image has no ffmpeg).
   if ! command -v ffmpeg >/dev/null 2>&1; then
     sudo apt-get update -qq >/dev/null 2>&1 || true
@@ -743,10 +744,15 @@ else
     record fixtures_copied "$(ls "$CONT/Documents" 2>/dev/null | wc -l)"
   fi
 
-  measure 13d-launch "$WK" -- timeout 120 "${X[@]}" --phone "$DEV" launch "$BUNDLE" \
+  # `--console` keeps stdout/stderr (NSLog, abort reason) for the lifetime of the app.
+  measure 13d-launch "$WK" -- timeout "${LAUNCH_SECS:-90}" "${X[@]}" --phone "$DEV" launch --console "$BUNDLE" \
     2>&1 | tee "$EV/logs/13d-launch.console.log"
   record launch_rc "$(rc_of 13d-launch)"
-  sleep 20
+  sleep 10
+  for i in 1 2 3; do
+    "${X[@]}" --phone "$DEV" app-state "$BUNDLE" 2>&1 | head -4 | tee -a "$EV/logs/13e-state-ticks.log"
+    sleep 6
+  done
 
   {
     echo "== app-state =="; "${X[@]}" --phone "$DEV" app-state "$BUNDLE" 2>&1 | head -20
@@ -758,6 +764,8 @@ else
     timeout 90 "${X[@]}" --phone "$DEV" snapshot 2>&1 | head -80
   } 2>&1 | tee "$EV/logs/13f-snapshot-launch.log"
   timeout 60 "${X[@]}" --phone "$DEV" screenshot "$EV/devices/01-launch.png" 2>&1 | tail -2 || true
+  timeout 60 "${X[@]}" --phone "$DEV" screenshot "$EV/devices/02-launch-2x.png" 3 2>&1 | tail -1 || true
+  record launch_screenshot "$(ls "$EV/devices" 2>/dev/null | tr '\n' ' ')"
 
   # --- Phase D: navigate the real UI ------------------------------------------------
   tap_ui() { # tap_ui <label-or-id> <step-name>
@@ -784,8 +792,12 @@ else
   } 2>&1 | tee "$EV/logs/13j-playback.log"
 
   # 10 s recording of the running app: evidence that a video output other than black exists.
-  timeout 90 "${X[@]}" --phone "$DEV" io recordVideo --secs 10 "$EV/devices/13k-playback.mp4" \
-    2>&1 | tail -3 || true
+  if "${X[@]}" --phone "$DEV" app-state "$BUNDLE" 2>&1 | grep -q "running"; then
+    timeout 90 "${X[@]}" --phone "$DEV" io recordVideo --secs 10 "$EV/devices/13k-playback.mp4" \
+      2>&1 | tail -3 || true
+  else
+    echo "app not running at recording time; 10 s clip skipped" | tee "$EV/logs/13k-record-skipped.log"
+  fi
 
   # --- Phase C lifecycle: home, relaunch, state -------------------------------------
   {
