@@ -296,6 +296,82 @@ YAML
 fi
 
 # =============================================================================
+say "6b. root-cause experiment: same ObjC probe with the Darwin Clang resource dir forced
+#     (CCC_OVERRIDE_OPTIONS is a clang driver diagnostic hook; no source or toolchain change)"
+# =============================================================================
+DARWIN_CLANG_RD="${SWIFT_SDK_BUNDLE:-}/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/clang"
+record darwin_clang_resource_dir "$DARWIN_CLANG_RD"
+{
+  echo "candidate=$DARWIN_CLANG_RD"
+  ls -d "$DARWIN_CLANG_RD" 2>&1 | head -2
+  ls "$DARWIN_CLANG_RD/include" 2>/dev/null | head -5
+} 2>&1 | tee "$EV/logs/06b-darwin-clang-rd.log"
+
+PROBE6B="$WK/probe-a-rd"
+rm -rf "$PROBE6B"; cp -a "$PROBE" "$PROBE6B" 2>/dev/null
+if [[ -d "$DARWIN_CLANG_RD" ]]; then
+  measure 06b-probe-rd "$PROBE6B" -- env \
+    CCC_OVERRIDE_OPTIONS="+=-resource-dir=$DARWIN_CLANG_RD" \
+    "$XTOOL" dev build --triple arm64-apple-ios-simulator -c debug \
+    2>&1 | tee "$EV/logs/06b-probe-rd.console.log"
+  RD_RC=$(rc_of 06b-probe-rd)
+else
+  echo "darwin clang resource dir absent; experiment skipped" | tee "$EV/logs/06b-probe-rd.log"
+  RD_RC="skipped"
+fi
+record probe_rd_rc "$RD_RC"
+APP6B=$(find "$PROBE6B/xtool" -maxdepth 3 -name "*.app" -type d 2>/dev/null | head -1)
+record probe_rd_app "${APP6B:-absent}"
+{
+  echo "probe_with_resource_dir_rc=$RD_RC app=${APP6B:-absent}"
+  echo "module feature error still present: $(grep -c 'found_incompatible_headers__check_search_paths' "$EV/logs/06b-probe-rd.log" 2>/dev/null || echo 0)"
+  if [[ -n "${APP6B:-}" ]]; then
+    ls "$APP6B"; du -sh "$APP6B"
+    "${LLVM_HOME:-/usr/lib/llvm-20}/bin/llvm-objdump" --macho --dylibs-used "$APP6B/VLCKitProbe" 2>/dev/null | head -20
+    echo "embedded frameworks:"; ls "$APP6B/Frameworks" 2>/dev/null || echo none
+  fi
+} 2>&1 | tee "$EV/logs/06b-probe-rd-summary.log"
+
+# =============================================================================
+say "6d. control probe: Swift-only SwiftUI app through the same v2 path"
+# =============================================================================
+PROBEE="$WK/probe-swift"
+rm -rf "$PROBEE"
+cp -a "$APP/probe-swift/." "$PROBEE/" 2>/dev/null
+cat > "$PROBEE/xtool.yml" <<YAML
+# Swift-only control probe for the v2 original-host path.
+version: 2
+orgID: com.example
+bundleID: com.example.swiftprobe
+product: SwiftProbe
+infoPath: Probe/Info.plist
+host:
+  moduleName: SwiftProbe
+  executableName: SwiftProbe
+  sources:
+    - Probe/App.swift
+  deploymentTarget: "15.0"
+  marketingVersion: "0.1"
+  buildVersion: "1"
+  swiftLanguageMode: "5"
+  linkedFrameworks:
+    - SwiftUI
+    - UIKit
+    - Foundation
+YAML
+cp "$PROBEE/xtool.yml" "$EV/probe/probe-e-xtool.yml"
+measure 06d-probe-swift "$PROBEE" -- "$XTOOL" dev build --triple arm64-apple-ios-simulator \
+  -c debug 2>&1 | tee "$EV/logs/06d-probe-swift.console.log"
+SWIFT_RC=$(rc_of 06d-probe-swift)
+record probe_swift_rc "$SWIFT_RC"
+APPE=$(find "$PROBEE/xtool" -maxdepth 3 -name "*.app" -type d 2>/dev/null | head -1)
+record probe_swift_app "${APPE:-absent}"
+{
+  echo "swift_only_probe_rc=$SWIFT_RC app=${APPE:-absent}"
+  grep -m3 -E "error:|fatal error:" "$EV/logs/06d-probe-swift.log" 2>/dev/null
+} 2>&1 | tee "$EV/logs/06d-probe-swift-summary.log"
+
+# =============================================================================
 say "7. probe B: schema semantics for prefix header, script phase and extension"
 # =============================================================================
 # A dependency-free probe that FAILS to compile unless a prefix header is applied, writes a
@@ -518,6 +594,8 @@ lines += [
     f"* probe B (prefix header / script phase / extension): rc={app('probe_b_rc')} app={app('probe_b_app')}",
     f"* probe C (SwiftPM binaryTarget): noresolve rc={app('probe_spm_noresolve_rc')} resolve rc={app('probe_spm_resolve_rc')} build rc={app('probe_spm_build_rc')} app={app('probe_spm_app')}",
     f"* probe D (.xib): rc={app('probe_xib_rc')}",
+    f"* probe A + forced Darwin clang resource dir (root-cause experiment): rc={app('probe_rd_rc')} app={app('probe_rd_app')}",
+    f"* probe E (Swift-only v2 app control): rc={app('probe_swift_rc')} app={app('probe_swift_app')}",
     "", "## measured steps", "",
     "| step | rc | wall_s | cpu_s | peak_rss_mb |", "|---|---|---|---|---|",
 ]
