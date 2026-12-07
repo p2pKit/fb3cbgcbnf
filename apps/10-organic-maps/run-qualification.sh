@@ -290,6 +290,11 @@ for tool in metal metallib; do
   chmod 755 "$METAL_BIN/$tool"
 done
 export PATH="$METAL_BIN:$HOME/.local/share/x86sim-dev/bin:$PATH"
+# xtool's platform shims prefer XTOOL_METAL/XTOOL_METALLIB; point them at the
+# working wrappers so the restricted Swift Build environment need not find Darling.
+export XTOOL_METAL="$METAL_BIN/metal"
+export XTOOL_METALLIB="$METAL_BIN/metallib"
+if command -v darling >/dev/null 2>&1; then export X86SIM_DARLING="$(command -v darling)"; fi
 {
   echo "metal=$(command -v metal || echo missing)"
   echo "metallib=$(command -v metallib || echo missing)"
@@ -450,27 +455,13 @@ if [ -z "${APP_PATH:-}" ]; then
 fi
 echo "candidate_app=${APP_PATH:-none}" | tee "$EVIDENCE_DIR/runtime.txt" >> "$LOG"
 if [ -n "${APP_PATH:-}" ] && [ -n "${X86SIM_BIN:-}" ]; then
-  CI_SCRIPT="${GITHUB_WORKSPACE:-}/.deps/x86sim/ci/x86sim-ci.sh"
-  DEV=""
-  if [ -f "$CI_SCRIPT" ]; then
-    # Use x86sim's CI helper: prepares Darling, the 24B8117 runtime, the
-    # pre-translated image and a base device, then boots one from the pool.
-    export X86SIM_CI_DIR="$WORK_DIR/x86sim-ci"
-    export X86SIM_CI_FIDELITY=fast
-    export X86SIM_CI_BOOT_SECS=1800
-    mkdir -p "$X86SIM_CI_DIR/bin"
-    ln -sf "$X86SIM_BIN" "$X86SIM_CI_DIR/bin/x86sim"
-    CAPTURE_TIMEOUT=3600 run_capture "x86sim prepare (runtime + base device)" "$EVIDENCE_DIR/x86sim-prepare.log" \
-      bash "$CI_SCRIPT" prepare
-    CAPTURE_TIMEOUT=2400 run_capture "x86sim boot pool device" "$EVIDENCE_DIR/x86sim-boot.log" \
-      bash "$CI_SCRIPT" boot 1
-    DEV=$("$X86SIM_BIN" pool take --pool ci 2>/dev/null | tail -1) || true
-    if [ -z "${DEV:-}" ]; then
-      DEV=$("$X86SIM_BIN" pool list 2>/dev/null | awk 'NR==1{print $1}') || true
-    fi
-  else
-    say "Phases C-E: x86sim CI helper not found at $CI_SCRIPT"
-  fi
+  # Boot directly: the CI helper's AOT "prepare" step can exit before saving a
+  # base device, while a plain create+start works with the pre-fetched runtime.
+  CAPTURE_TIMEOUT=600 run_capture "device create" "$EVIDENCE_DIR/device.txt" \
+    "${X86SIM_BIN}" device create --model "iPhone 17 Pro" om10
+  CAPTURE_TIMEOUT=1200 run_capture "device start" "$EVIDENCE_DIR/device-start.txt" \
+    "${X86SIM_BIN}" start om10 --wait 900
+  DEV="om10"
   echo "device=${DEV:-none}" | tee -a "$EVIDENCE_DIR/runtime.txt" >> "$LOG"
   if [ -n "${DEV:-}" ]; then
     "${X86SIM_BIN}" --phone "$DEV" fidelity fast > "$EVIDENCE_DIR/fidelity-1x.txt" 2>&1 || true
