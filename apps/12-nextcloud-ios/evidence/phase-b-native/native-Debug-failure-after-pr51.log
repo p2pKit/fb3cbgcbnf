@@ -1,0 +1,7 @@
+=== native xcodebuild Debug failure after x86sim PR #51 (excerpt, run 47742681260) ===
+3623:CompileXIB /home/runner/work/_temp/campaign-private/work/dd-debug/SourcePackages/checkouts/TLPhotoPicker/TLPhotoPicker/Classes/TLPhotosPickerViewController.xib (in target 'TLPhotoPicker_TLPhotoPicker' from project 'TLPhotoPicker')
+3626:warning: ibtool: <placeholder> has unsupported subelement(s) ['connections'] (TLPhotosPickerViewController.xib object #0); compiled with sweetpad's ibtool instead (loads in UIKit, not byte-identical to Apple's ibtool)
+3628:/home/runner/work/_temp/campaign-private/work/dd-debug/SourcePackages/checkouts/TLPhotoPicker/TLPhotoPicker/Classes/TLPhotosPickerViewController.xib: error: <barButtonItem> isn't a view SweetPad's ibtool compiles yet
+3630:/home/runner/work/_temp/campaign-private/tmp/x86sim-ibtool-strip-37599-1.xib: error: the connection destination sqJ-Z7-zxj isn't in this nib
+3654:** BUILD FAILED **
+3658:	CompileXIB /home/runner/work/_temp/campaign-private/work/dd-debug/SourcePackages/checkouts/TLPhotoPicker/TLPhotoPicker/Classes/TLPhotosPickerViewController.xib (in target 'TLPhotoPicker_TLPhotoPicker' from project 'TLPhotoPicker')

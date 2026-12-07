@@ -197,7 +197,10 @@ error: <barButtonItem> isn't a view SweetPad's ibtool compiles yet
 
 That is a new, independent blocker filed as
 [ios-linux/xtool#30](https://github.com/ios-linux/xtool/issues/30) (Swift Build `ibtool` content
-gap), not a defect of the application. The xtool fallback then produced this chain:
+gap), not a defect of the application. The coordinator’s first fix (x86sim PR #51, `69199475a`)
+removed the original `<barButtonItem>` error, but the strip/inject step still leaves an
+unresolved connection destination (`sqJ-Z7-zxj`), so the build still stops at the same xib; run
+47742681260 records the verification. The xtool fallback then produced this chain:
 
 | Run | Change | Observed failure |
 |---|---|---|
@@ -208,6 +211,7 @@ gap), not a defect of the application. The xtool fallback then produced this cha
 | [47730256347](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47730256347) | `-Xcc -F` importer path added | **`no such module 'NextcloudKit'`** after a 5-minute whole-module compile |
 | [47732591252](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47732591252) | status-reporting fix; same build | same `NextcloudKit` failure (canonical xtool artifact) |
 | [47735960273](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47735960273) | native Swift Build `xcodebuild` | `CompileXIB` refuses `<barButtonItem>` in `TLPhotosPickerViewController.xib` (ios-linux/xtool#30) |
+| [47742681260](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47742681260) | native, x86sim PR #51 | original error gone; `connection destination sqJ-Z7-zxj isn't in this nib` (same #30) |
 
 The last run is the decisive empirical result: with the bridging header and OpenSSL resolved, the
 Swift host cannot see the source-built SwiftPM modules. That is B5, exactly as predicted. The
