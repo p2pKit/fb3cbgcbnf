@@ -444,7 +444,6 @@ PYALERT2
     run_step "runtime:$fid:relaunch" 180 "$X86SIM_BIN" --phone "$device" app "$APP_ID"
     t1=$(date +%s%3N)
     echo "- warm relaunch: $((t1 - t0)) ms" >> "$EVIDENCE_DIR/phase-cde/summary.md"
-    run_step "runtime:$fid:terminate" 120 "$X86SIM_BIN" --phone "$device" terminate "$APP_ID"
 
     # Phase D/E through ui-test-actions (ios / x86sim backend) driven by our probe script.
     if [[ -d "${UITA_DIR:-}" && -f "$UITA_DIR/lifecycle.py" ]]; then
@@ -463,7 +462,9 @@ PYALERT2
         export UI_TEST_DEVICE="$device" UI_TEST_APP_IDS="$APP_ID"
         export UI_TEST_APP_INSTALLS="{\"$APP_ID\":\"$SIM_APP\"}"
         export UI_TEST_TOKEN_SHA256="$token_sha" UI_TEST_DURATION=25 UI_TEST_STARTUP_TIMEOUT=240
-        export UI_TEST_LAUNCH="true"   # Phase C already installed+launched; do not re-cold-start
+        # Activate the already-installed, already-warm app; reinstalling/relaunching re-enters the
+        # slow first-frame window where x86sim reports the main thread busy and returns no nodes.
+        export UI_TEST_LAUNCH="'$X86SIM_BIN' --phone '$device' app '$APP_ID'"
         cat > "$WORK_DIR/ready-$fid.sh" <<READY
 #!/usr/bin/env bash
 exec '$X86SIM_BIN' --phone '$device' app-state '$APP_ID' --json | python3 -c 'import json,sys; a=json.load(sys.stdin)["apps"][0]; sys.exit(0 if a["installed"] and a["running"] else 1)'
@@ -490,6 +491,11 @@ READY
     else
       journal "phaseDE:$fid" "blocked" 0 "" "UITA_DIR not present"
     fi
+
+    # terminate/relaunch lifecycle check now runs *after* the session, so the app is alive when the
+    # session attaches (otherwise the readiness check times out).
+    run_step "runtime:$fid:terminate" 120 "$X86SIM_BIN" --phone "$device" terminate "$APP_ID"
+    run_step "runtime:$fid:relaunch-after-terminate" 180 "$X86SIM_BIN" --phone "$device" app "$APP_ID"
 
     # SwiftPM unit tests need a live phone: run them in the 1x pass, before the device goes away.
     if [[ "$fid" == "1x" ]] && (( $(remaining) > 1500 )); then
