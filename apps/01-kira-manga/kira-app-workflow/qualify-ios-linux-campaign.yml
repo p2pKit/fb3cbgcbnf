@@ -23,11 +23,9 @@ on:
   # GitHub only indexes workflow_dispatch for the default branch, so this lane is also
   # push-triggered on its own branch: every push to it starts a qualification run.
   push:
+    # Any push to the qualification branch (including a re-run commit) starts a run; the
+    # branch only ever receives campaign commits.
     branches: [qualify/ios-linux-campaign]
-    paths:
-      - '.github/workflows/qualify-ios-linux-campaign.yml'
-      - 'gradle/libs.versions.toml'
-      - 'iosApp/**'
   workflow_dispatch:
     inputs:
       activation_link:
