@@ -109,6 +109,18 @@ if [[ -z "$APP_PATH" ]]; then
 fi
 [[ -n "$APP_PATH" ]] || exit 0
 
+if [[ "$QUAL_PHASE" == "build" ]]; then
+  log "phase=build: skipping device/runtime"
+  record "verify=build_only"
+  {
+    echo '## Wikipedia 14 — #22 verification (build only)'
+    echo '```'; cat "$EVIDENCE_DIR/status.txt"; echo '```'
+    echo; echo '### 5-package matrix'; echo '```'
+    cat "$EVIDENCE_DIR/swb-resource-probe.txt" 2>/dev/null; echo '```'
+  } > "$EVIDENCE_DIR/summary.md"
+  exit 0
+fi
+
 # ---------------------------------------------------------------------------
 # 4. Runtime: device, install, launch, UITA assertions
 # ---------------------------------------------------------------------------
