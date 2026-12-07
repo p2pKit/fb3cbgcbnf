@@ -286,6 +286,13 @@ error is gone and the same XIB advances to a single standard attribute,
 `<button enabled>` (see <https://github.com/ios-linux/xtool/issues/42#issuecomment-7475342145>).
 The 5-package matrix remains green (78/69/69/70/73 s).
 
+**x86sim `1fd47bcf52` (PR #66)** accepts `<real>`/`<double>`/`<float>` under
+`type="number"` UDRAs; the same XIB then fails with an internal tool error,
+`ibtool: 'list' object has no attribute 'idx'`, i.e. a Python `AttributeError`
+surfaced as the compile diagnostic
+(<https://github.com/ios-linux/xtool/issues/42#issuecomment-7482619259>). Matrix
+green.
+
 **x86sim `36751f4945` (PR #64)** adds `<textField>` `connections`/control events
 and constraint margin attributes; the same XIB now stops on
 `<userDefinedRuntimeAttribute type="number">` containing `<real>` (valid IB input)
