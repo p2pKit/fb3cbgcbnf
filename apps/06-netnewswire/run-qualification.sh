@@ -22,6 +22,17 @@ export PATH="${LLVM_HOME:-/usr/lib/llvm-20}/bin:$PATH"
 # LD_LIBRARY_PATH. That shadows the system libcurl and breaks git-remote-https
 # (used by SwiftPM to fetch Zip). The xtool wrapper sets its own library path.
 unset LD_LIBRARY_PATH PKG_CONFIG_PATH
+# SwiftPM shells out to git; xtool's wrapper exports its bundled libraries to
+# every child, which shadows the system libcurl/nghttp2 pair and aborts
+# git-remote-https. Keep a sanitized git early in PATH for fetch/clone only.
+mkdir -p "$WORK_DIR/bin"
+cat > "$WORK_DIR/bin/git" <<'GIT'
+#!/bin/sh
+unset LD_LIBRARY_PATH
+exec /usr/bin/git "$@"
+GIT
+chmod 755 "$WORK_DIR/bin/git"
+export PATH="$WORK_DIR/bin:$PATH"
 export PYTHONDONTWRITEBYTECODE=1
 export X86SIM_DATA=${X86SIM_DATA:-/mnt/x86sim/data}
 export X86SIM_CACHE=${X86SIM_CACHE:-/mnt/x86sim/cache}
