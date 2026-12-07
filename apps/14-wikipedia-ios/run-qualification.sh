@@ -40,6 +40,24 @@ run_capped() {
 }
 
 # ---------------------------------------------------------------------------
+# 0. Record the provisioned platform identity (versions only, no SDK bytes)
+# ---------------------------------------------------------------------------
+log "platform identity"
+{
+  echo "swift=$(swift --version 2>&1 | head -1)"
+  echo "xtool=$(xtool --version 2>&1 | head -1)"
+  echo "x86sim=$(x86sim --version 2>&1 | head -1 || true)"
+  echo "clang=$(clang --version 2>&1 | head -1)"
+  echo "sdkroot_sim=${SDKROOT_SIM:-unset}"
+  echo "sdkroot_ios=${SDKROOT_IOS:-unset}"
+  echo "swift_sdk_bundle=${SWIFT_SDK_BUNDLE:-unset}"
+  if [[ -n "${SWIFT_SDK_BUNDLE:-}" && -f "$SWIFT_SDK_BUNDLE/swift-sdk.json" ]]; then
+    jq -r '.targetTriples | keys[] | "triple=" + .' "$SWIFT_SDK_BUNDLE/swift-sdk.json"
+  fi
+} > "$EVIDENCE_DIR/platform-identity.txt" 2>&1
+cat "$EVIDENCE_DIR/platform-identity.txt"
+
+# ---------------------------------------------------------------------------
 # 1. Pinned application checkout (read-only)
 # ---------------------------------------------------------------------------
 log "pinned checkout $APP_SHA"
