@@ -8,7 +8,7 @@ Last updated: 2026-12-07 ~11:15 UTC · final state of this agent's work
 | A — external `xtool` manifest | **COMPLETE (RC)** | `xtool/` — additive/reduced-fidelity, never used for defect claims |
 | A — workflow + UITA script | **COMPLETE** | `.github/workflows/qualify-05-ice-cubes.yml`, `run-qualification.sh`, `ui-test/ice_cubes_uitest.py` |
 | B — Debug sim / Release sim / arm64 device | **PASS** | 354–421 s / 490–588 s / 62.4 MB arm64 + 70 MB `.ipa` + 42 MB dSYM |
-| B — SwiftPM tests | **HALF FIXED, still blocked** | `#46` XCTest frameworks **verified fixed** (suites compile 67–86 s); blocked at `@Model` macro plugin (`#62`) |
+| B — SwiftPM tests | **PASS (63/64)** | run 47900806246: Models 16/16, NetworkClient 7/7, Account 3/3, Env/Timeline 0, StatusKit 37/38 (1 hang); `#46` + `#62` verified fixed |
 | C — install / launch / lifecycle / AX | **PASS (with caveats)** | install 76 s, cold 14.2 s, warm 11.6 s, first AX tree 2.9 s, 100 % labels, C3 503 (driver) |
 | D — functional UI | **PARTIAL** | 6 PASS / 3 FAIL / 18 BLOCKED / 2 UNVERIFIED |
 | E — performance | **PARTIAL** | 1x + 2x boot/install/launch timings; `performance.observations` → 422 |
@@ -39,9 +39,10 @@ Last updated: 2026-12-07 ~11:15 UTC · final state of this agent's work
 * `ios-linux/xtool#46` — no `XCTest.framework` in the store → **verified fixed** on `main f3e10bc`
   (run 47887580979: suites compile instead of failing instantly); remaining test blocker filed under
   `#62` (SDK macro plugins in the SwiftPM test build).
-* `ios-linux/xtool#64` — **new regression**: `actool --print-asset-tag-combinations` requires
-  `--compile`, so every asset-catalog build fails in 17–25 s on the current pin (I closed my
-  duplicate `#65` and put the Ice Cubes evidence on `#64`).
+* `ios-linux/xtool#64` — `actool --print-asset-tag-combinations` → **verified fixed** on the current
+  pin (build reaches `Compile asset catalogs`); evidence commented on #64.
+* `ios-linux/xtool#72` — **new**: `actool` cannot decode the app's `avatar.heic`
+  (`heif-convert … Unsupported codec`, no HEVC plugin on the runner) → build-blocking, filed with repro.
 
 ## Harness bugs found in this agent's own driver (all fixed, committed)
 

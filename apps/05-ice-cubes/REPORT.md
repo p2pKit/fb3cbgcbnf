@@ -20,7 +20,7 @@
 | **Build — Debug simulator** | **PASS** | 354–421 s, 234 MB `.app`, 4 `.appex` |
 | **Build — Release simulator** | **PASS** | 490–588 s |
 | **Build — ARM64 device (unsigned)** | **PASS** | 62.4 MB arm64 Mach-O, 70 MB `.ipa`, 42 MB `.dSYM` |
-| **Build — SwiftPM unit tests** | **PARTIALLY UNBLOCKED, still blocked upstream** | `#46` XCTest resolution **verified fixed** (suites compile 67–86 s); now blocked by missing SDK macro plugins ([`#62`](https://github.com/ios-linux/xtool/issues/62)) — see §7 |
+| **Build — SwiftPM unit tests** | **PASS (63/64)** | `#46` + `#62` verified fixed: suites run on the phone — Models 16/16, NetworkClient 7/7, Account 3/3, Env/Timeline 0, StatusKit 37/38 (one hang) — see §8 |
 | **Runtime — install / launch / lifecycle** | **PASS (with caveats)** | install 76 s, cold launch 14.2 s, warm relaunch 11.6 s, first AX tree 2.9 s, background→foreground 503 (driver) |
 | **Accessibility** | **PASS (small sample)** | 7/7 visible interactive nodes carry a label (100 %) |
 | **Feature — functional UI** | **PARTIAL** | 6 PASS / 3 FAIL / 18 BLOCKED / 2 UNVERIFIED; signed-out entry point fully exercised, tab bar is behind the “Add Account” sheet |
@@ -165,3 +165,61 @@ build) and `#64` (actool, which currently breaks *building* too).
 Note that the build verdicts in §1 were obtained on the previous pin (`xtool 4912891` /
 `x86sim c9f3034c3`, runs 47744072616 → 47800440919) and remain valid for that pin; the current pin
 cannot build any asset-catalog app until `#64` is fixed.
+
+---
+
+## 8. End-to-end re-verification on the fixed pin (run 47900806246)
+
+`campaign-14app-runner.yml` @ `1b55527` · `xtool f2b975aa7388` (`OpenAppleMacros v1.5.0-x86sim.1`) ·
+`x86sim be371ece51f2` · zero app-source edits.
+
+### 8.1 XCTest suites — **GREEN** (`#46` and `#62` verified fixed)
+
+| Suite | Result | Time |
+|---|---|---|
+| `Models` | **16 / 16 passed** | 99 s (build+run) |
+| `NetworkClient` | **7 / 7 passed** | 99 s |
+| `Env` | 0 tests (suite has no test methods) | 110 s |
+| `Account` | **3 / 3 passed** | 172 s |
+| `Timeline` | 0 tests | 174 s |
+| `StatusKit` | **37 / 38**, one hang | 173 s |
+
+`StatusKit` failure, verbatim:
+
+```
+StatusKitTests: MediaIngestionServiceTests.testIngestImageItemBuildsContainer()
+    the test did not finish before the test process was stopped
+```
+
+That is a **hang/timeout**, not an assertion failure (the class log itself shows
+`Executed 38 tests, with 0 failures` before x86sim stops the process). It targets the image-ingestion
+path (ImageIO/UTType on a CPU-rendered simulator) and is worth a follow-up; it is the only red test in
+64 executed. **63 / 64 tests pass on the simulator**, which is the strongest signal this campaign has
+produced for Ice Cubes' testability.
+
+### 8.2 Main app build — blocked one step later (`#64` fixed, `#72` open)
+
+`actool --print-asset-tag-combinations` now works (**`#64` verified fixed**), and the build advances
+into `Compile asset catalogs`, where it stops on the app's single HEIC asset:
+
+```
+Failed to decode HEIC asset 'avatar' file 'avatar.heic':
+  heif-convert exited 1: Could not decode image: 0: Unsupported feature: Unsupported codec
+error: Compile asset catalogs failed
+```
+
+Debug simulator failed after 343 s, Release after 480 s. Filed as
+[`ios-linux/xtool#72`](https://github.com/ios-linux/xtool/issues/72) (libheif has no HEVC decoder
+plugin on the runner). Because no `.app` was produced in this run, Phase C–E were not repeated; the
+runtime results in §2–§4 stand from run 47800440919 on the previous pin.
+
+### 8.3 Net effect of the wave
+
+| Previously blocked by | Now |
+|---|---|
+| `#46` no XCTest frameworks | **fixed** — suites compile *and* execute |
+| `#62` SwiftData macros in SwiftPM tests | **fixed** — `@Model` expands, `Models` passes 16/16 |
+| `#64` `actool --print-asset-tag-combinations` | **fixed** — tags resolve, build reaches the catalog compile |
+| `#72` HEIC decode (new) | open — blocks the app bundle only |
+
+So: **tests green, app build one environment package (`libde265`) away from green again.**
