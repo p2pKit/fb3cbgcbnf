@@ -78,13 +78,35 @@ done
 cat "$EVIDENCE_DIR/tool-paths.txt"
 
 # ---------------------------------------------------------------------------
+# 2b. Build tree = a copy of the pinned checkout + the config file the project's
+#     own scripts/setup_bundle_id generates (Configurations/OpenSourceDebug.xcconfig,
+#     gitignored). The upstream checkout itself stays byte-identical.
+# ---------------------------------------------------------------------------
+BUILD_DIR="$WORK_DIR/app-build"
+if [[ ! -d "$BUILD_DIR/.git" ]]; then
+  rm -rf "$BUILD_DIR"
+  cp -a "$WORK_DIR/app-src" "$BUILD_DIR"
+fi
+mkdir -p "$BUILD_DIR/Configurations"
+cat > "$BUILD_DIR/Configurations/OpenSourceDebug.xcconfig" <<'XCCONFIG'
+// This file was automatically generated, do not edit directly.
+
+DEVELOPMENT_TEAM=AKK7J2GV64
+
+SIGNING_DISAMBIGUATOR=
+XCCONFIG
+record "generated_xcconfig=Configurations/OpenSourceDebug.xcconfig"
+git -C "$WORK_DIR/app-src" status --porcelain > "$EVIDENCE_DIR/app-clean-after-setup.txt"
+record "upstream_clean_after_setup_bytes=$(wc -c < "$EVIDENCE_DIR/app-clean-after-setup.txt")"
+
+# ---------------------------------------------------------------------------
 # 3. Build the real project
 # ---------------------------------------------------------------------------
 build_app() {
   local configuration=$1 derive=$2
   log "xcodebuild $configuration (iphonesimulator, generic)"
   run_capped "xcodebuild-$configuration" 4200 xcodebuild build \
-    -project "$WORK_DIR/app-src/Wikipedia.xcodeproj" \
+    -project "$BUILD_DIR/Wikipedia.xcodeproj" \
     -scheme Wikipedia \
     -configuration "$configuration" \
     -sdk iphonesimulator \
@@ -94,6 +116,8 @@ build_app() {
     ENABLE_DEBUG_DYLIB=NO
   find "$WORK_DIR/dd-$derive" -maxdepth 6 -name 'Wikipedia.app' -type d 2>/dev/null \
     | tee "$EVIDENCE_DIR/app-paths-$derive.txt"
+
+  grep -m3 -E "error: " "$EVIDENCE_DIR/xcodebuild-$configuration.log" > "$EVIDENCE_DIR/xcodebuild-$configuration-errors.txt" 2>/dev/null || true
 }
 
 if [[ "$QUAL_PHASE" == "build" || "$QUAL_PHASE" == "all" ]]; then
