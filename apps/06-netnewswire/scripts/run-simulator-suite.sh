@@ -78,8 +78,9 @@ cleanup() {
 		timeout 30 tail --pid="$session_pid" -f /dev/null 2>/dev/null || kill "$session_pid" 2>/dev/null || true
 	fi
 	kill "$fixture_pid" 2>/dev/null || true
-	pkill -9 -f 'x86sim-ctl' 2>/dev/null || true
+	pkill -9 -f 'x86sim' 2>/dev/null || true
 	pkill -9 -f 'session.py.*nnw-session' 2>/dev/null || true
+	pkill -9 -f 'rss-server.py' 2>/dev/null || true
 	if [[ "$booted_here" == 1 && -f "$x86sim_ci" ]]; then
 		bash "$x86sim_ci" collect "$evidence/x86sim" >/dev/null 2>&1 || true
 		bash "$x86sim_ci" down --delete >/dev/null 2>&1 || true
@@ -160,8 +161,8 @@ UITA_DIR="$uita" python3 -u "$root/apps/06-netnewswire/uitests/run_uitests.py" \
 	--stability-cycles "${NNW_STABILITY_CYCLES:-0}"
 suite_status=$?
 set -e
-"$x86sim_bin" --phone "$device" logs "$bundle" > "$evidence/app-logs.txt" 2>&1 || true
-"$x86sim_bin" --phone "$device" snapshot > "$evidence/screen.txt" 2>&1 || true
+timeout 30 "$x86sim_bin" --phone "$device" logs "$bundle" > "$evidence/app-logs.txt" 2>&1 || true
+timeout 20 "$x86sim_bin" --phone "$device" snapshot > "$evidence/screen.txt" 2>&1 || true
 if [[ -n "$video_pid" ]]; then
 	wait "$video_pid" 2>/dev/null || true
 	if [[ -s "$evidence/display-$mode.mp4" ]] && command -v ffprobe >/dev/null 2>&1; then

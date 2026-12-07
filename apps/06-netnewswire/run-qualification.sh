@@ -227,9 +227,9 @@ cleanup_runtime() {
 		x86sim shutdown "$device" >/dev/null 2>&1 || true
 		x86sim stop "$device" >/dev/null 2>&1 || true
 	fi
-	pkill -9 -f 'x86sim-ctl' 2>/dev/null || true
-	pkill -9 -f 'x86sim.*--phone' 2>/dev/null || true
+	pkill -9 -f 'x86sim' 2>/dev/null || true
 	pkill -9 -f 'session.py.*nnw' 2>/dev/null || true
+	pkill -9 -f 'rss-server.py' 2>/dev/null || true
 }
 trap cleanup_runtime EXIT
 phase_start=$(date +%s)
@@ -348,12 +348,12 @@ run_mode() {
 	NNW_APP="$app" NNW_EVIDENCE="$out" NNW_MODE="$mode" NNW_DEVICE="$device" \
 		NNW_DURATION=150 NNW_STABILITY_CYCLES=10 NNW_RECORD_VIDEO=1 NNW_VIDEO_SECS=15 \
 		X86SIM_DATA="$X86SIM_DATA" X86SIM_CACHE="$X86SIM_CACHE" \
-		bash "$APP_DIR/scripts/run-simulator-suite.sh" 2>&1 | tee "$out/suite.log"
+		timeout 900 bash "$APP_DIR/scripts/run-simulator-suite.sh" 2>&1 | tee "$out/suite.log"
 	local suite_status=${PIPESTATUS[0]}
 	set -e
 
-	x86sim stop "$device" >/dev/null 2>&1 || true
-	x86sim device delete "$device" --stop >/dev/null 2>&1 || true
+	timeout 60 x86sim stop "$device" >/dev/null 2>&1 || true
+	timeout 60 x86sim device delete "$device" --stop >/dev/null 2>&1 || true
 	printf 'mode=%s suite_status=%s\n' "$mode" "$suite_status" >> "$EVIDENCE_DIR/runtime/status.txt"
 	return "$suite_status"
 }
