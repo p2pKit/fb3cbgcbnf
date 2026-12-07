@@ -352,6 +352,77 @@ record probe_schema_build_rc "$PROBE2_RC"
 } 2>&1 | tee "$EV/logs/07-probe-schema-summary.log"
 
 # =============================================================================
+say "6c. SwiftPM path probe: remote dynamic binaryTarget (VLCKit) through a package app"
+# =============================================================================
+PROBEC="$WK/probe-spm"
+rm -rf "$PROBEC"
+cp -a "$APP/probe-swiftpm/." "$PROBEC/" 2>/dev/null || true
+
+# 6c-1: what a fresh clone does WITHOUT an explicit resolve (xtool builds with
+#       --disable-automatic-resolution, so this is the first-run developer experience).
+measure 06c-spm-noresolve "$PROBEC" -- "$XTOOL" dev build --triple arm64-apple-ios-simulator \
+  -c debug 2>&1 | tee "$EV/logs/06c-spm-noresolve.console.log"
+SPM_NORESOLVE_RC=$(rc_of 06c-spm-noresolve)
+record probe_spm_noresolve_rc "$SPM_NORESOLVE_RC"
+
+# 6c-2: resolve first (what a user must do), then build.
+measure 06c-spm-resolve "$PROBEC" -- env HOME="$BIG/home" swift package resolve \
+  2>&1 | tee "$EV/logs/06c-spm-resolve.console.log"
+SPM_RESOLVE_RC=$(rc_of 06c-spm-resolve)
+record probe_spm_resolve_rc "$SPM_RESOLVE_RC"
+
+measure 06c-spm-build "$PROBEC" -- "$XTOOL" dev build --triple arm64-apple-ios-simulator \
+  -c debug --receipt "$EV/meta/probe-spm-receipt.json" 2>&1 | tee "$EV/logs/06c-spm-build.console.log"
+SPM_RC=$(rc_of 06c-spm-build)
+record probe_spm_build_rc "$SPM_RC"
+
+SPM_APP=$(find "$PROBEC/xtool" -maxdepth 4 -name "*.app" -type d 2>/dev/null | head -1)
+record probe_spm_app "${SPM_APP:-absent}"
+{
+  echo "noresolve_rc=$SPM_NORESOLVE_RC resolve_rc=$SPM_RESOLVE_RC build_rc=$SPM_RC"
+  echo "app=${SPM_APP:-absent}"
+  if [[ -n "${SPM_APP:-}" ]]; then
+    du -sh "$SPM_APP"
+    echo "--- embedded frameworks (dynamic binaryTarget embedding) ---"
+    ls "$SPM_APP/Frameworks" 2>/dev/null || echo "  Frameworks/ ABSENT"
+    echo "--- executable linked dylibs ---"
+    exe=$(find "$SPM_APP" -maxdepth 1 -type f -perm -u+x | head -1)
+    echo "exe=$exe"
+    "${LLVM_HOME:-/usr/lib/llvm-20}/bin/llvm-objdump" --macho --dylibs-used "$exe" 2>/dev/null | head -20 || true
+    echo "--- dyld closure check for @rpath/VLCKit ---"
+    "${LLVM_HOME:-/usr/lib/llvm-20}/bin/llvm-objdump" --macho --dylibs-used "$exe" 2>/dev/null \
+      | grep -c VLCKit || echo 0
+  fi
+  echo "--- builder package xtool generated ---"
+  find "$PROBEC/xtool" -maxdepth 3 -name "Package.swift" 2>/dev/null | head -2
+  find "$PROBEC/xtool" -maxdepth 4 -path "*Sources*" -name "*.c" 2>/dev/null | head -5
+} 2>&1 | tee "$EV/logs/06c-spm-app-inspect.log"
+
+# =============================================================================
+say "7b. .xib probe: XIB resources on the only resource-compile field"
+# =============================================================================
+PROBED="$WK/probe-xib"
+rm -rf "$PROBED"
+cp -a "$APP/probe/." "$PROBED/" 2>/dev/null || true
+sed 's|Probe/Assets.xcassets|Probe/Assets.xcassets|' "$PROBE/xtool.yml" > "$PROBED/xtool.yml"
+python3 - "$PROBED/xtool.yml" <<'PY2'
+import sys
+path = sys.argv[1]
+text = open(path).read()
+text = text.replace('  assetCatalogs:\n    - Probe/Assets.xcassets',
+                    '  assetCatalogs:\n    - Probe/Assets.xcassets\n  storyboards:\n    - Probe/ProbeView.xib')
+open(path, 'w').write(text)
+PY2
+measure 07b-xib "$PROBED" -- "$XTOOL" dev build --triple arm64-apple-ios-simulator -c debug \
+  2>&1 | tee "$EV/logs/07b-xib.console.log"
+XIB_RC=$(rc_of 07b-xib)
+record probe_xib_rc "$XIB_RC"
+{
+  echo "xib_build_rc=$XIB_RC"
+  echo "xib error line: $(grep -i 'xib\|storyboard' "$EV/logs/07b-xib.log" | head -3)"
+} 2>&1 | tee "$EV/logs/07b-xib-summary.log"
+
+# =============================================================================
 say "8. Phase C-E (only if PHASE allows and a runtime is present)"
 # =============================================================================
 if [[ "$PHASE" == "build" ]]; then
@@ -397,6 +468,11 @@ verdict = {
     "probe_build_rc": facts.get("probe_build_rc"),
     "probe_app": facts.get("probe_app"),
     "probe_schema_build_rc": facts.get("probe_schema_build_rc"),
+    "probe_xib_rc": facts.get("probe_xib_rc"),
+    "probe_spm_noresolve_rc": facts.get("probe_spm_noresolve_rc"),
+    "probe_spm_resolve_rc": facts.get("probe_spm_resolve_rc"),
+    "probe_spm_build_rc": facts.get("probe_spm_build_rc"),
+    "probe_spm_app": facts.get("probe_spm_app"),
     "app_buildable": False,
     "metrics": meta,
 }
@@ -410,6 +486,10 @@ lines.append(f"* `pod install`: rc={verdict['cocoapods_rc']}")
 lines.append(f"* SwiftPM resolve of VLCKit {os.environ.get('VLCKIT_VERSION', '')}: rc={verdict['swiftpm_resolve_rc']}")
 lines.append(f"* prebuilt-xcframework probe build: rc={verdict['probe_build_rc']} app={verdict['probe_app']}")
 lines.append(f"* schema expressiveness probe: rc={verdict['probe_schema_build_rc']}")
+lines.append(f"* `.xib` probe: rc={verdict['probe_xib_rc']}")
+lines.append(f"* SwiftPM+binaryTarget probe: noresolve rc={verdict['probe_spm_noresolve_rc']}, "
+             f"resolve rc={verdict['probe_spm_resolve_rc']}, build rc={verdict['probe_spm_build_rc']}, "
+             f"app={verdict['probe_spm_app']}")
 lines.append("")
 lines.append("## measured steps")
 lines.append("")

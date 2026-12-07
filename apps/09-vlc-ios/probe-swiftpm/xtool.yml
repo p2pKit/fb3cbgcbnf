@@ -1,0 +1,8 @@
+# Capability probe (NOT VLC for iOS): SwiftPM-shaped app that links the VLCKit binary
+# package through SwiftPM itself, to establish whether xtool's SwiftPM plan/pack path
+# resolves, links and *embeds* a remote dynamic binaryTarget.
+version: 1
+orgID: com.example
+bundleID: com.example.vlckitspmprobe
+product: VLCKitProbeLib
+infoPath: Probe/Info.plist
