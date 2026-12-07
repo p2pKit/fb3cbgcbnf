@@ -1,0 +1,8 @@
+== swiftbuild: install
+== download sweetpad 0.1.29
+[ok] Swift Build  /home/runner/.local/share/omarchy-apple-dev/swiftbuild/sweetpad-0.1.29/libexec/sweetpad/swbuild starts successfully
+[ok] Swift Build patches  Swift Build 6.4.0 with sweetpad's patches (74d32fccebed)
+[ok] Swift Build service  /home/runner/.local/share/omarchy-apple-dev/swiftbuild/sweetpad-0.1.29/libexec/sweetpad/SWBBuildServiceBundle
+[fail] Darwin SDK  /home/runner/work/_temp/campaign-private/config/swiftpm/swift-sdks/darwin.artifactbundle; missing: version.plist
+[ok] arm64-apple-ios  Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.2.sdk
+swiftbuild: /home/runner/.local/share/omarchy-apple-dev/swiftbuild/sweetpad-0.1.29 (xcodebuild uses it)
