@@ -33,6 +33,7 @@ fail() { printf '::error::%s\n' "$*" >&2; return 1; }
 
 mkdir -p "$EVIDENCE_DIR/build" "$EVIDENCE_DIR/logs" "$WORK_DIR"
 BUILD_DIR="$WORK_DIR/build"
+mkdir -p "$BUILD_DIR"
 SOURCE_DIR="$WORK_DIR/app-source"
 STATUS="$EVIDENCE_DIR/build/status.json"
 
