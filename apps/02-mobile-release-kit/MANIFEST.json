@@ -170,11 +170,11 @@
     }
   ],
   "verdicts": {
-    "build": "PARTIAL (compile PASS Debug+Release, link PASS with darwin-tools LLD 21, package/sign FAIL: #39 + Darwin-only packaging tools)",
+    "build": "PARTIAL (compile PASS Debug+Release, link PASS, xtool macOS .app assembly PASS; this application's .dmg/signed .pkg remains macOS-only)",
     "runtime": "N/A (macOS-only assignment; binary not executable on Linux; no macOS runner, no simulator phase)",
     "automated_tests": "PARTIAL (Node suite PASS on Ubuntu; Rust macOS test binary builds but cannot run; macOS-native suites unavailable)",
     "overall": "PARTIAL",
-    "reported_at": "2026-12-07T05:45:00Z"
+    "reported_at": "2026-12-07T06:50:00Z"
   },
   "execution": {
     "central_runner": {
@@ -248,6 +248,11 @@
         "round": 10,
         "run_id": 47756499934,
         "purpose": "verification of #39: macOS .app produced; plist/layout/Mach-O inspected"
+      },
+      {
+        "round": 11,
+        "run_id": 47763816313,
+        "purpose": "verification of #44: Contents/MacOS bundle, rpath, plist shaping, iOS control"
       }
     ]
   },
@@ -359,21 +364,24 @@
       "verdict": "No .app/.dmg/.pkg can be produced or signed by the application's own pipeline on Ubuntu.",
       "app_pkg_dmg": "not producible on Ubuntu",
       "xtool_macos_app": {
-        "status": "assembles on Ubuntu",
-        "app_path": "xtool/ProbeKit.app",
-        "CFBundleSupportedPlatforms": [
-          "MacOSX"
+        "status": "LaunchServices-valid macOS .app produced on Ubuntu",
+        "layout": "Contents/{Info.plist, MacOS/ProbeKit, PkgInfo (APPL????), Resources/}",
+        "rpath": [
+          "/usr/lib/swift",
+          "@loader_path",
+          "<absolute build path>",
+          "@executable_path/../Frameworks"
         ],
-        "LSRequiresIPhoneOS": null,
-        "executable": "Mach-O arm64, LC_BUILD_VERSION platform macos sdk 26.0 minos 26.0",
-        "layout": "iOS-shaped: Info.plist + executable at bundle root, no Contents/MacOS (issue #44)",
-        "plist_ios_keys_retained": [
-          "MinimumOSVersion",
-          "UIDeviceFamily",
-          "UILaunchScreen",
-          "UISupportedInterfaceOrientations"
-        ],
-        "ios_control": "unchanged: LSRequiresIPhoneOS=True, CFBundleSupportedPlatforms=['iPhoneOS']"
+        "executable": "Mach-O arm64 EXECUTE, platform macos, sdk 26.0, minos 26.0, mode 0700",
+        "plist": {
+          "CFBundleSupportedPlatforms": [
+            "MacOSX"
+          ],
+          "LSMinimumSystemVersion": "26.0",
+          "ios_only_keys_present": []
+        },
+        "contents_frameworks": "not created for a probe with no dynamic frameworks (conditional)",
+        "ios_control": "unchanged: flat layout, LSRequiresIPhoneOS=True, CFBundleSupportedPlatforms=['iPhoneOS']"
       }
     },
     "tests": {
@@ -399,14 +407,14 @@
     {
       "repo": "ios-linux/xtool",
       "number": 39,
-      "title": "macOS triple: Swift Build product path uses Debug-iphoneos but macOS emits Debug",
-      "status": "fixed in xtool eeb1eba1 \u2014 verified: .app produced"
+      "title": "macOS triple: Swift Build product path uses Debug-iphoneos",
+      "status": "closed \u2014 verified fixed in xtool eeb1eba1"
     },
     {
       "repo": "ios-linux/xtool",
       "number": 44,
-      "title": "macOS .app uses the iOS bundle layout (no Contents/MacOS) and retains iOS-only Info.plist keys",
-      "status": "open"
+      "title": "macOS .app uses the iOS bundle layout and retains iOS-only Info.plist keys",
+      "status": "verified fixed in xtool d3a10c399"
     }
   ]
 }
