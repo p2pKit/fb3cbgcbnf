@@ -151,6 +151,7 @@ set -e
 # ------------------------------------------------------- 5. Swift Export + app build
 export_once() { # <tasks> <configuration> <destination> <sdkroot> <konan-target> <log>
   local tasks=$1 configuration=$2 destination=$3 sdk=$4 target=$5 log=$6
+  local rc=0
   (
     cd "$app"
     SDKROOT="$sdk" XTOOL_KONAN_TARGET="$target" XTOOL_WORK="$xwork" \
@@ -162,7 +163,18 @@ export_once() { # <tasks> <configuration> <destination> <sdkroot> <konan-target>
     RUNNER_TEMP="$WORK_DIR/export-$configuration-$destination" \
     bash "$APP_DIR/scripts/prepare-swift-export.sh" "$configuration" "$destination" \
       -Pkotlin.disableSwiftPMImport=true -Pkotlin.apple.xcodeCompatibility.nowarn=true
-  ) > "$log" 2>&1
+  ) > "$log" 2>&1 || rc=$?
+  # Preserve the export's own logs and the staged tree listing as evidence.
+  cp -a "$WORK_DIR/export-$configuration-$destination/swift-export-logs/." "$b/" 2>/dev/null || true
+  {
+    echo "--- staged tree ---"
+    find "$app/.option-a/swift-export" -maxdepth 4 2>/dev/null | head -200
+    echo "--- ios-export/build directories ---"
+    find "$app/ios-export/build" -maxdepth 4 -type d 2>/dev/null | head -80
+    echo "--- generated swift / modules anywhere in the module build ---"
+    find "$app/ios-export/build" \( -name '*.swift' -o -name '*.swiftmodule' -o -name '*.swiftinterface' -o -name 'module.modulemap' \) 2>/dev/null | head -200
+  } > "$b/staging-tree-$configuration-$destination.txt"
+  return "$rc"
 }
 
 stage_export() { # <debug|release> <ios-simulator|ios-device> <sdkroot> <konan-target> <log>
