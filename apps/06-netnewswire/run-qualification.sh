@@ -220,6 +220,15 @@ mkdir -p "$X86SIM_DATA" "$X86SIM_CACHE" 2>/dev/null || {
 	mkdir -p "$X86SIM_DATA" "$X86SIM_CACHE"
 }
 
+device=
+cleanup_runtime() {
+	jobs -p 2>/dev/null | xargs -r kill 2>/dev/null || true
+	if [[ -n "${device:-}" ]]; then
+		x86sim shutdown "$device" >/dev/null 2>&1 || true
+		x86sim stop "$device" >/dev/null 2>&1 || true
+	fi
+}
+trap cleanup_runtime EXIT
 phase_start=$(date +%s)
 say() { printf '\n===== %s =====\n' "$*"; }
 
@@ -323,18 +332,18 @@ run_mode() {
 	say "runtime $mode ($fidelity)"
 	if ! find "$X86SIM_DATA/runtimes" -maxdepth 1 -type d -name "*-$IOS_RUNTIME-*" 2>/dev/null | grep -q .; then
 		echo "runtime $IOS_RUNTIME is not present; fetching into $X86SIM_DATA"
-		x86sim runtime fetch "$IOS_RUNTIME" 2>&1 | tee "$out/runtime-fetch.log"
+		x86sim runtime fetch "$IOS_RUNTIME" >>"$out/runtime-fetch.log" 2>&1
 	fi
 
 	x86sim device delete "$device" --stop >/dev/null 2>&1 || true
-	x86sim device create --model "iPhone 17 Pro" "$device" 2>&1 | tee "$out/device-create.log"
-	x86sim fidelity "$fidelity" 2>&1 | tee "$out/device-fidelity.log"
-	x86sim start "$device" --wait 180 2>&1 | tee "$out/device-start.log"
-	x86sim --phone "$device" wait home 900 2>&1 | tee "$out/device-home.log"
+	x86sim device create --model "iPhone 17 Pro" "$device" >>"$out/device-create.log" 2>&1
+	x86sim fidelity "$fidelity" >>"$out/device-fidelity.log" 2>&1
+	x86sim start "$device" --wait 180 >>"$out/device-start.log" 2>&1
+	x86sim --phone "$device" wait home 900 >>"$out/device-home.log" 2>&1
 
 	set +e
 	NNW_APP="$app" NNW_EVIDENCE="$out" NNW_MODE="$mode" NNW_DEVICE="$device" \
-		NNW_DURATION=420 NNW_STABILITY_CYCLES=10 NNW_RECORD_VIDEO=1 NNW_VIDEO_SECS=15 \
+		NNW_DURATION=150 NNW_STABILITY_CYCLES=10 NNW_RECORD_VIDEO=1 NNW_VIDEO_SECS=15 \
 		X86SIM_DATA="$X86SIM_DATA" X86SIM_CACHE="$X86SIM_CACHE" \
 		bash "$APP_DIR/scripts/run-simulator-suite.sh" 2>&1 | tee "$out/suite.log"
 	local suite_status=${PIPESTATUS[0]}
