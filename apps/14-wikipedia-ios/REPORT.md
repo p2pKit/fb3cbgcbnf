@@ -16,7 +16,7 @@
 
 | Area | Verdict | One-line basis |
 |---|---|---|
-| **Build** | 🟡 **PARTIAL — packages build, app target blocked** | `WMFLocalizations`-based `.app` built in 91–113 s on the pinned toolchain; packages with `.xcassets`/`.xib`/`.xcdatamodeld` fail in the Swift Build resource pipeline; the full app is additionally blocked by a macOS-only build phase and its modular Obj-C framework |
+| **Build** | 🟡 **PARTIAL — real project builds up to one SDK payload** | `WMFLocalizations` harness `.app` built (91–113 s); packages with `.xcassets`/`.xib`/`.xcdatamodeld` blocked on the SwiftPM path (#22); the **real `Wikipedia.xcodeproj` parses, plans and reaches a single missing Apple stub** in the slim SDK (#27) |
 | **Runtime** | 🟡 **PARTIAL — toolchain and provisioning only** | Simulator never reached the app: `x86sim` needs Apple's simulator parts and the runner does not install them (see §3); no launch, no UI session |
 | **Feature** | ⚪ **NOT EXERCISED** | complete static inventory of all ten areas; zero behavioural observations of Wikipedia UI, WebKit article rendering, search, offline reading or accessibility |
 | **Overall** | 🟡 **PARTIALLY QUALIFIED / BLOCKED** | the platform compiles and packages application-owned Swift; it cannot build this app; no platform defect confirmed at runtime because runtime never started |
@@ -79,7 +79,33 @@ path does not execute them; `ibtool` and `momc` are absent from `PATH` entirely,
 and the Darwin SDK `toolset/bin` contains only `dsymutil`, `ld64.lld`,
 `llvm-lib`, `orig/`.
 
-### 2.3 The full app target
+### 2.3 The real `Wikipedia.xcodeproj` through x86sim's `xcodebuild`
+
+The campaign tip is correct: `x86sim dev setup swiftbuild` (2–5 s) installs a native
+Linux `xcodebuild`, `xcrun`, and access to `momc`/`ibtool`/`actool`, which is a
+different path from xtool's SwiftPM build and does not hit #22.
+
+| Step | Result |
+|---|---|
+| `xcodebuild -version` | ✅ |
+| Project parse + SwiftPM package resolution for all 12 targets | ✅ |
+| Build with a pristine checkout | ❌ `Unable to open base configuration reference file Configurations/OpenSourceDebug.xcconfig` |
+| Build with exactly that file present (the project's own `scripts/setup_bundle_id` output, gitignored) | ❌ **one remaining error**: the Messages extension stub is absent from the slim SDK |
+| Upstream checkout after generating the file in a copy | ✅ byte-identical (`git status` empty) |
+
+```
+error: Unable to create tasks to copy stub binary: can't determine architectures of binary:
+  <sdk>/Developer/Platforms/iPhoneSimulator.platform/Library/Application Support/
+  MessagesApplicationExtensionStub/MessagesApplicationExtensionStub: The file doesn't exist.
+```
+
+That is the **only** error at 38 s of a full build, and it has a one-line fix in
+`SDKBuilder` (`SDKEntry.wanted` omits `Platforms/*/Library/Application Support`) —
+filed as <https://github.com/ios-linux/xtool/issues/27>. With that payload present,
+the app target is plausibly buildable; nothing else in the project was reported
+missing.
+
+### 2.4 The full app target through xtool's SwiftPM path
 
 Blocked exactly as the static audit predicted, before any resource question:
 
@@ -102,7 +128,7 @@ Three independent reasons, all documented in `BUILD-AUDIT.md` §2:
 
 No device `.ipa`, `.dSYM`, XCTest run or app launch was produced.
 
-### 2.4 Build verdict
+### 2.5 Build verdict
 
 **PARTIAL.** Application *code* compiles and packages; the *application* does not,
 for reasons that are a mixture of platform capability gaps (resource pipeline) and
