@@ -216,6 +216,39 @@ Two independent findings, both **application-side**, not platform:
 
 Consequences for the coordinator's question: **no Mach-O binary was obtained to feed `x86sim tool darwin-exec`**, so its ability to run `nimbus-fml` is still untested. Available fallbacks: build the tool from source (`nimbus-fml` is a Rust crate in `mozilla/application-services`, so `cargo install` yields a native Linux binary — the only path that needs no Mach-O translation), or pin a published version (changes generated output vs the app's expectation).
 
+### 4.11 `#64` verified; Nimbus solved; `.icon` crash is the last gate
+
+Runs [`47900866960`](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47900866960), [`47904175596`](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47904175596), [`47909147139`](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47909147139) on `xtool f2b975aa7388` / `x86sim be371ece51f2`:
+
+| Gate | Result |
+| --- | --- |
+| `#64` `actool --print-asset-tag-combinations` | **FIXED — verified**: `probe_exit=0`, valid plist with `com.apple.actool.asset-tag-combinations` |
+| Nimbus generator | **solved**: `cargo install --git …/application-services nimbus-fml --locked` builds the genuine Linux tool (49.7 MB); the app's own phase then runs **rc=0** and emits `Client/Generated/FxNimbus.swift` (185,863 B) |
+| Bare `xcrun` / `xcodebuild` / `metal` | present on PATH (`xcrun version 71`, `Xcode 27.0`) |
+| Project planning | 114 targets, unchanged |
+| **Compile asset catalogs** | **BLOCKED — actool fatal crash** (below) |
+
+**Remaining platform gap (commented on `#55`):** compiling the catalogs now traps inside actool instead of erroring cleanly:
+
+```
+error: Compile asset catalogs failed:
+Swift/ErrorType.swift:254: Fatal error: … Code=260 "The file doesn't exist."
+  NSURL=file:///…/work/firefox-ios/firefox-ios/extension
+*** Program crashed: Illegal instruction ***   (actool, async_Main)
+```
+
+The target's catalog inputs include the three Icon Composer bundles (`LiquidGlassAppIcons/AppIcon*.icon`). `EXCLUDED_SOURCE_FILE_NAMES="*.icon"` and clearing `ASSETCATALOG_COMPILER_APPICON_NAME` do not avoid them, so the crash is unavoidable from build settings; the missing path (`<app>/firefox-ios/extension`) is derived inside the `.icon` handling.
+
+**Nimbus recipe that works** (no repo edits; both files are gitignored build/cache artefacts):
+
+```bash
+cargo install --git https://github.com/mozilla/application-services nimbus-fml --locked --root "$WORK_DIR/nimbus-linux"
+FMLDIR="firefox-ios/build/nimbus/164.0.20261206050325/bin"
+cp "$WORK_DIR/nimbus-linux/bin/nimbus-fml" "$FMLDIR/nimbus-fml"
+# seed a valid nimbus-fml.zip so upstream's 404-download branch is skipped
+printf 'export AS_VERSION=164.0.20261206050325\n' > firefox-ios/bin/nimbus-fml-configuration.local.sh
+```
+
 ---
 
 ## 5. Why no runnable `.app` (and what is *not* a platform fault)
