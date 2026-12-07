@@ -80,9 +80,11 @@ python3 "$CAMPAIGN_DIR/apps/14-wikipedia-ios/audit/inventory.py" \
 # 2. External harness package (the app's four real Swift packages)
 # ---------------------------------------------------------------------------
 log "prepare harness package"
-rm -rf "$WORK_DIR/harness"
+rm -rf "$WORK_DIR/harness" "$WORK_DIR/harness-loc"
 cp -R "$APP_DIR/manifest" "$WORK_DIR/harness"
+cp -R "$APP_DIR/manifest-localizations" "$WORK_DIR/harness-loc"
 sed -i 's#\.\./\.\./\.\./app-src/#../app-src/#g' "$WORK_DIR/harness/Package.swift"
+sed -i 's#\.\./\.\./\.\./app-src/#../app-src/#g' "$WORK_DIR/harness-loc/Package.swift"
 grep -n 'app-src' "$WORK_DIR/harness/Package.swift" | tee "$EVIDENCE_DIR/harness-package-paths.txt"
 ( cd "$WORK_DIR/harness" && swift package --disable-sandbox resolve ) \
   > "$EVIDENCE_DIR/swiftpm-resolve.log" 2>&1 || true
@@ -96,6 +98,14 @@ build_harness_debug() {
     "cd '$WORK_DIR/harness' && xtool dev build --configuration debug \
       --triple arm64-apple-ios-simulator --receipt '$EVIDENCE_DIR/receipt-debug.json'"
   find "$WORK_DIR/harness" -maxdepth 3 -name '*.app' -type d | tee "$EVIDENCE_DIR/harness-app-paths.txt"
+}
+
+build_harness_loc() {
+  log "localization-only harness Debug (arm64 simulator)"
+  run_capped harness-loc-debug 1800 bash -c \
+    "cd '$WORK_DIR/harness-loc' && xtool dev build --configuration debug \
+      --triple arm64-apple-ios-simulator --receipt '$EVIDENCE_DIR/receipt-loc-debug.json'"
+  find "$WORK_DIR/harness-loc" -maxdepth 3 -name '*.app' -type d | tee "$EVIDENCE_DIR/harness-loc-app-paths.txt"
 }
 
 build_harness_release() {
@@ -128,16 +138,30 @@ probe_app_host_manifest() {
 
 if [[ "$QUAL_PHASE" == "build" || "$QUAL_PHASE" == "all" ]]; then
   build_harness_debug
+  build_harness_loc
   build_harness_release
   build_device_ipa
   probe_app_host_manifest
+  if [[ "${RUN_SWB_PROBE:-1}" == "1" ]]; then
+    log "SwiftPM resource-pipeline probes"
+    run_capped swb-resource-probe 2700 bash \
+      "$CAMPAIGN_DIR/apps/14-wikipedia-ios/audit/swb-resource-probe.sh" \
+      "$WORK_DIR/swb-probes" "$EVIDENCE_DIR"
+  fi
 elif [[ "$QUAL_PHASE" == "runtime" ]]; then
-  # Runtime only needs the simulator slice.
+  # Runtime needs one working simulator slice.
   build_harness_debug
+  build_harness_loc
 fi
 
 HARNESS_APP=$(find "$WORK_DIR/harness" -maxdepth 3 -name '*.app' -type d | head -1 || true)
+HARNESS_BUNDLE_ID="org.wikimedia.qualification.wikipedia14"
+if [[ -z "$HARNESS_APP" ]]; then
+  HARNESS_APP=$(find "$WORK_DIR/harness-loc" -maxdepth 3 -name '*.app' -type d | head -1 || true)
+  HARNESS_BUNDLE_ID="org.wikimedia.qualification.wikipedia14.loc"
+fi
 record "harness_app=${HARNESS_APP:-none}"
+record "harness_bundle=${HARNESS_BUNDLE_ID}"
 
 if [[ -z "$HARNESS_APP" || ! -d "$HARNESS_APP" ]]; then
   log "no .app produced; runtime phases skipped"
