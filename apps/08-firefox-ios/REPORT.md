@@ -5,7 +5,8 @@
 **Channel/bundle:** Fennec (developer), `org.mozilla.ios.Fennec`, version 163.0
 **Platform baseline:** `xtool 4af76c8807293861beb9fe948b781477ec3d35bf` · `x86sim 0b82626e615b3f3547b6d52e8d2c9a41e78e8391` · `metal2vulkan e6a538c6b` · `ui-test-actions eb4aa1116513de6228b23a599782a7a2c2e16f41` · Xcode 27.2 / 27B52 · iOS runtime 24B8117 · `ubuntu-24.04` GitHub-hosted runners (4 vCPU / 16 GB)
 **Agent:** 08 · **Branch:** `agent-08-firefox-ios` in `p2pKit/fb3cbgcbnf` · **Date:** 2026-12-07
-**Execution:** 7 workflow runs in `ios-linux/ios-linux-qualification` via `campaign-14app-runner.yml` (all evidence artifacts retained 7 days)
+**Execution:** 9 workflow runs in `ios-linux/ios-linux-qualification` via `campaign-14app-runner.yml` (all evidence artifacts retained 7 days)
+**Toolchain re-verification:** `xtool 9ce1fa468` (`sha256:e9f36935…`, PR #31) + `x86sim 69199475a` (`sha256:533cb3cd…`) — see §4.5
 
 ---
 
@@ -13,7 +14,7 @@
 
 | Verdict | Result |
 | --- | --- |
-| **Build** | **BLOCKED — but now precisely localised.** Four independent platform defects and two application-owned build phases stop a shipping `.app`. The browser engine, the Rust XCFramework link, the webpack pipeline and the Glean code generator were each proven to work on Linux. |
+| **Build** | **BLOCKED — but now precisely localised, and two of four platform defects are fixed and verified.** With `xtool 9ce1fa468`: the git-transport defect (#24) and the Obj-C host build (#26) are **verified resolved**; the test-bundle defect (#25) still reproduces; the SDK-stub defect (#27) stays archive-gated. Remaining app-side gates: Nimbus FML (macOS-only) and Xcode-only build phases. |
 | **Runtime** | **NOT RUN** — no `.app` could be produced (see §5). Nothing is claimed about install/launch/rendering on `x86sim`. |
 | **Feature** | **NOT RUN** — gated on runtime. The Firefox-specific accessibility suite and the generic WKWebView probe are implemented and ready. |
 | **Overall** | **BLOCKED by platform SDK/toolchain defects + app-owned Xcode build phases.** Four non-duplicate defects filed with the coordinator; Firefox itself is not modified. |
@@ -115,6 +116,22 @@ The wrapper exports the AppImage's `usr/lib` to the whole process tree; child `g
 
 A/B in one job: ambient clone **exit 0**, with the wrapper's `LD_LIBRARY_PATH` **exit 128**; `ldd` shows the resolution switch to the 177 KB bundled copy. This is what kills Attempt A (the root `Package.swift`'s `danger/swift` dependency) and would kill any `xtool dev build` with remote packages.
 
+### 4.5 Re-verification after `xtool 9ce1fa468` (PR #31) — 2026-12-07
+
+Run [`47747596744`](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47747596744), evidence artifact `campaign-08-firefox-ios-evidence` (`verify-blockers.sh`).
+
+| Issue | State after the fix | Evidence |
+| --- | --- | --- |
+| **#24** git / `libnghttp2` | **FIXED — verified** | `Fetched https://github.com/apple/swift-argument-parser (0.51s)` through `xtool dev build`; Firefox's own root package fetches all six remote dependencies (`danger/swift 0.30s`, `Logger 0.13s`, `Version 0.14s`, `octokit.swift 0.26s`, `RequestKit 0.17s`, `danger-swift-coverage 0.14s`). Zero `nghttp2` / `remote helper` lines. |
+| **#26** v2 Obj-C host | **FIXED — verified** | One-file `main.m` build now `rc=0` in 0.79 s and packages `ReproObjC.app/ReproObjC`: `Mach-O 64-bit arm64 executable, flags:<NOUNDEFS|DYLDLINK|TWOLEVEL|PIE>`, `LC_BUILD_VERSION platform iossimulator minos 15.0`. Zero module-map errors. |
+| **#25** test bundles | **STILL REPRODUCES** | Zero-dependency `MiniTests.xctest`: `error: Passed --strip-bitcode without --strip-bitcode-tool` (identical to the original report). The `toolset/bin/bitcode_strip` shim is present and executable, but the toolset descriptors still have no `tools` map (`{"linker":…,"librarian":…,"swiftCompiler":…}`), so SwiftPM never emits `--strip-bitcode-tool`. Suggested one-line fix: `"tools": {"stripBitcodeTool": "toolset/bin/bitcode_strip"}`. |
+| **#27** SDK stubs | **Archive-gated (as coordinator stated)** | `xcodebuild -project firefox-ios/Client.xcodeproj -scheme Fennec … build` still fails at planning (exit 65, 69 s, 1.59 GB peak) on the missing Messages stub; awaits the next Xcode-store refresh. |
+
+Two further observations from the same run:
+
+* **The engine still cross-compiles on the new toolchain** — `BrowserKit/WebEngine` debug build `rc=0` in 81 s, so #24/#26 changes introduced no regression. (Note for integrators: with the new toolset schema Swift Build is selected by default and requires `XCODE_EXTRA_PLATFORM_FOLDERS=<bundle>/Developer/Platforms` plus `PATH` including `<bundle>/toolset/bin`; `--build-system native` does *not* work with this toolset — it fails with `unable to load standard library for target 'arm64-apple-ios15.0-simulator'`.)
+* **`BrowserKit --build-tests` now produces 15 `.xctest` bundles** and reports zero `strip-bitcode` errors, but stops at `CompileAssetCatalogVariant`: the SDK's own `Developer/usr/bin/actool` shim fails with `19: exec: actool: not found` (commented on `#22`). So Firefox's test bundles still have two independent gates: this actool shim and #25.
+
 ---
 
 ## 5. Why no runnable `.app` (and what is *not* a platform fault)
@@ -190,10 +207,10 @@ Artifacts: `campaign-08-firefox-ios-evidence` (attempt logs, `.time` files with 
 
 ## 10. Next steps for the coordinator
 
-1. **#27** (SDK stubs + `version.plist`) is the single change that unlocks the real `.xcodeproj` build path for Firefox — after it, the build proceeds into the app's own phases.
+1. **#27** (SDK stubs + `version.plist`) is archive-gated: it needs the next Xcode-store refresh, after which the real `.xcodeproj` path proceeds into the app's own phases.
 2. **Nimbus**: a Linux `nimbus-fml` binary (Rust crate) is required for the `FxNimbus.swift` phase; without it the shipping target cannot be assembled even with #27 fixed. This is app-owned tooling, so it needs a product decision, not a platform fix.
 3. **#24** must be fixed for any `xtool dev build` with remote packages (blocks SwiftPM apps generally).
-4. **#25** unlocks `swift build --build-tests`, i.e. the SwiftPM unit-test requirement of the baseline.
+4. **#25** still needs the `tools.stripBitcodeTool` entry in the toolset descriptors (the shim already ships) to unlock `swift build --build-tests`; the SDK `actool` shim (`#22` comment) is the next gate after it.
 5. **#26** unblocks the external-manifest route for Obj-C-bearing apps.
 
 No issue was filed against Firefox for iOS; the application is unmodified.

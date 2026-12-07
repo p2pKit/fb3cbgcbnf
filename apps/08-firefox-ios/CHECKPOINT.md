@@ -122,3 +122,25 @@ Filed (all non-duplicate, `gh issue list -R ios-linux/xtool` checked first):
 
 Not platform defects: Nimbus FML is macOS-only upstream (app-owned tooling), the Xcode-only build
 phases are app-owned, and `SampleBrowser` does not compile at this revision (app-side API drift).
+
+
+---
+
+## 8. Re-verification on `xtool 9ce1fa468` (PR #31) + `x86sim 69199475a` (PR #51), 2026-12-07
+
+Run [`47747596744`](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47747596744) with
+`apps/08-firefox-ios/verify-blockers.sh`:
+
+* **#24 — verified fixed.** `xtool dev build` now fetches remote SwiftPM dependencies over HTTPS
+  (`Fetched … (0.51s)`; Firefox's Danger graph: 6/6 dependencies fetched, 0.13–0.30 s each). No `nghttp2` error.
+* **#26 — verified fixed.** One-file Obj-C v2 host build `rc=0`, produces
+  `ReproObjC.app/ReproObjC` (`Mach-O 64-bit arm64`, `LC_BUILD_VERSION platform iossimulator minos 15.0`).
+* **#25 — still reproduces.** `MiniTests.xctest` fails with the same
+  `Passed --strip-bitcode without --strip-bitcode-tool`; the `bitcode_strip` shim exists but the toolset
+  descriptors still lack `"tools": {"stripBitcodeTool": …}`.
+* **#27 — archive-gated** as the coordinator stated (sealed Xcode store; needs next refresh).
+* Regression check: `BrowserKit/WebEngine` debug cross-compile passes (81 s) on the new toolchain.
+* New datapoint on `#22`: `BrowserKit --build-tests` now emits 15 `.xctest` bundles and fails at
+  `CompileAssetCatalogVariant` because the SDK's `Developer/usr/bin/actool` shim reports `exec: actool: not found`.
+
+Issue comments posted: `#24`, `#25`, `#26` (verification) and `#22` (actool shim datapoint).
