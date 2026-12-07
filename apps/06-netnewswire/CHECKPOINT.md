@@ -1,6 +1,6 @@
 # Agent 06 — NetNewsWire · Checkpoint
 
-**Status:** Phase A complete. **Stopped at Phase B** — pinned platform credentials are not provisioned in `p2pKit/fb3cbgcbnf`.
+**Status:** Phase A complete. **Stopped at Phase B** — confirmed `x86sim ibtool` defect ([ios-linux/xtool#48](https://github.com/ios-linux/xtool/issues/48)). Phase B was executed on the authorized central runner with full platform credentials.
 **App revision pinned:** `70d7fd2ff0be060d0dee5cc2a1caade89ada8827` (`main`, MIT, public).
 **Central branch:** `agent-06-netnewswire`.
 
@@ -13,22 +13,22 @@
 | A — Workflow | ✅ authored | `.github/workflows/qualify-06-netnewswire.yml` (preflight → static → build → simulator 1x/2x → summary) |
 | A — Fixtures / UITA script | ✅ authored | loopback RSS/Atom/HTML origin, OPML fixture, `uitests/run_uitests.py`, host sampler |
 | A — Static validation | ✅ passed locally | YAML parse, 163-source count, 21 frameworks, Python compile, `bash -n`, fixture marker |
-| B — Simulator Debug/Release `.app` | ⛔ blocked | `QUALIFICATION_COMPONENT_AGE_IDENTITY` + `IOS_LINUX_GHCR_TOKEN` absent; an unauthenticated pull of the pinned xtool image returns HTTP 401 |
-| B — ARM64 device `.ipa` / `.dSYM` | ⛔ blocked | same credential block |
-| B — Module unit tests | ⛔ blocked | same credential block; independently, xtool v2 does not emit XCTest bundles for `x86sim` |
+| B — Simulator Debug/Release `.app` | ⛔ blocked | Executed: modules compiled, host compiled and linked; `x86sim tool ibtool` rejects `Main.storyboard` (`unroutable outlet`). Issue #48 |
+| B — ARM64 device `.ipa` / `.dSYM` | ⛔ blocked | Same storyboard compiler is used for the device bundle |
+| B — Module unit tests | ⛔ blocked | xtool v2 does not emit XCTest bundles for `x86sim`; compile-only attempt documented |
 | C — Install / launch / lifecycle | ⚪ not executed | no `.app` could be produced |
 | D — Functional UI coverage | ⚪ not executed | no runnable artifact |
 | E — Performance & stability 1x/2x | ⚪ not measured | no runnable artifact |
 
-## Exact prerequisites still missing in `p2pKit/fb3cbgcbnf`
+## Exact blocker
 
-- Secret **`QUALIFICATION_COMPONENT_AGE_IDENTITY`** — absent.
-- Secret **`IOS_LINUX_GHCR_TOKEN`** — absent (needs `read:packages` on the `ios-linux` org).
-- Variable `QUALIFICATION_COMPONENT_REGISTRY_REF` — present and correct (`ghcr.io/ios-linux/qualification-xcode-27.2-27b52-arm64@sha256:af4642ca…`).
+- **Component:** `x86sim tool ibtool` (pinned `0b82626e…` and newer CI image `cb6ccf74…`).
+- **Input:** `iOS/Base.lproj/Main.storyboard`, cell outlet `kkW-Bz-xKK` → constraint `WjF-Bc-GuF` nested in `IconView`.
+- **Error:** `error: ibtool: unroutable outlet … (Main.storyboard)`.
+- **Filed:** [ios-linux/xtool#48](https://github.com/ios-linux/xtool/issues/48).
+- **Runs:** [47770186408](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47770186408), [47768863483](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47768863483), [47765769785](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47765769785).
 
-`.github/workflows/qualify-06-netnewswire.yml` checks exactly these values in its `preflight` job and records them in the `nnw-preflight` artifact. The build and simulator jobs are gated on `needs.preflight.outputs.ready == 'true'`; they did not run.
-
-Provisioning the two secrets is sufficient to make the workflow attempt Phase B. It is **not** evidence that the authored manifest will succeed — that must be measured.
+No credential prerequisite remains; the campaign credentials were used by the centralized runner and unset before the agent script.
 
 ## Artifacts produced (branch `agent-06-netnewswire`)
 
