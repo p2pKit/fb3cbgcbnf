@@ -232,6 +232,10 @@ host:
     - "sqlite3"
     - "z"
   extraSwiftFlags:
+    - "-Xcc"
+    - "-I"
+    - "-Xcc"
+    - "iOS/UIKit Extensions"
     - "-enable-upcoming-feature"
     - "NonisolatedNonsendingByDefault"
     - "-enable-upcoming-feature"
