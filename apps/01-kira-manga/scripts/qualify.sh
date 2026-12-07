@@ -132,16 +132,28 @@ if [[ ${REFRESH_LOCKS:-0} == 1 ]]; then
   mkdir -p "$RUNNER_TEMP/kira-export/deps"
   # settings.gradle.kts refuses to run unless the start parameter is STRICT; writing metadata
   # takes precedence over verification inside Gradle.
-  "$XTOOL_NATIVE_TOOL" gradle "$app_root/gradlew" \
-    --no-daemon --no-configuration-cache \
-    --dependency-verification=strict \
-    --write-locks --write-verification-metadata sha256 \
-    -PkiraUseMavenLocal=false -Pandroid.builder.sdkDownload=false \
-    -Pkotlin.disableSwiftPMImport=true -PkiraQualificationNoCrashlytics=true \
-    -Pkotlin.compiler.execution.strategy=in-process \
-    ":composeApp:compileKotlinIosSimulatorArm64" \
-    ":composeApp:iosSimulatorArm64AggregateResources" \
-    ":composeApp:linkDebugFrameworkIosSimulatorArm64" 2>&1 | tee "$root/deps-refresh.log"
+  refresh_ok=0
+  for attempt in 1 2 3; do
+    if "$XTOOL_NATIVE_TOOL" gradle "$app_root/gradlew" \
+        --no-daemon --no-configuration-cache \
+        --dependency-verification=strict \
+        --write-locks --write-verification-metadata sha256 \
+        -PkiraUseMavenLocal=false -Pandroid.builder.sdkDownload=false \
+        -Pkotlin.disableSwiftPMImport=true -PkiraQualificationNoCrashlytics=true \
+        -Pkotlin.compiler.execution.strategy=in-process \
+        ":composeApp:compileKotlinIosSimulatorArm64" \
+        ":composeApp:iosSimulatorArm64AggregateResources" \
+        ":composeApp:linkDebugFrameworkIosSimulatorArm64" 2>&1 | tee "$root/deps-refresh.log"; then
+      refresh_ok=1
+      break
+    fi
+    # Retry only repository/transport flakes; a real build error must surface immediately.
+    grep -Eq 'Could not resolve|Could not GET|Could not HEAD|status code (429|5[0-9][0-9])|Connection reset|Read timed out' \
+      "$root/deps-refresh.log" || break
+    echo "transient repository failure (attempt $attempt/3); retrying"
+    sleep $((attempt * 20))
+  done
+  [[ $refresh_ok == 1 ]] || die "dependency lock/verification refresh failed"
   changed=$(git -C "$app_root" status --porcelain --untracked-files=no | awk '{print $2}')
   [[ -n $changed ]] || die "lock refresh produced no changes; expected kotlin 2.4.21 artifacts"
   while IFS= read -r file; do
