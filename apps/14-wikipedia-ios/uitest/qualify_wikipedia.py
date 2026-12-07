@@ -221,6 +221,26 @@ class Runner:
         if metrics:
             self.record(Step("harness.metrics", "observed", json.dumps(metrics)[:300], metrics))
 
+    def harness_loc(self) -> None:
+        nodes = self.snapshot()
+        self.record(Step("harness.screen", "observed" if find_node(nodes, "Wikipedia Qualification")
+                         else "not_observed", f"{len(nodes)} nodes"))
+        for probe in ("Nested bundles", "Localization bundles", "WMFNativeLocalizations",
+                      "Dynamic Type", "UIKit", "Bundle"):
+            node = find_node(nodes, probe)
+            if not node:
+                self.record(Step(f"probe:{probe}", "not_observed", "row absent from tree"))
+                continue
+            label = node.get("label") or node.get("name") or ""
+            self.record(Step(f"probe:{probe}", "observed", label[:300]))
+        self.record(Step("harness.rtl", "observed"
+                         if find_node(nodes, "القاهرة") and find_node(nodes, "ירושלים")
+                         else "not_observed", "Arabic and Hebrew rows"))
+        self.shoot("harness-loc")
+        metrics = self.metrics()
+        if metrics:
+            self.record(Step("harness.metrics", "observed", json.dumps(metrics)[:300], metrics))
+
     def main_phase(self) -> None:
         self.expect_node("app.onboarding-or-home", "Wikipedia")
         self.expect_node("home.search-entry", "Search")
@@ -329,7 +349,7 @@ def main() -> int:
     parser.add_argument("--token-file", required=True, type=Path)
     parser.add_argument("--bundle-id", required=True)
     parser.add_argument("--phase", default="main",
-                        choices=("harness", "main", "rtl", "theme", "offline"))
+                        choices=("harness", "harness-loc", "main", "rtl", "theme", "offline"))
     parser.add_argument("--theme", default="default")
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--timeout", type=int, default=120)
@@ -345,6 +365,8 @@ def main() -> int:
     try:
         if args.phase == "harness":
             runner.harness()
+        elif args.phase == "harness-loc":
+            runner.harness_loc()
         elif args.phase == "main":
             runner.main_phase()
         elif args.phase == "rtl":

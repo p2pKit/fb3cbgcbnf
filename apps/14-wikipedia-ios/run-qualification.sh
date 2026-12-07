@@ -317,7 +317,9 @@ run_uita_phase() {
   return 0
 }
 
-run_uita_phase harness
+UITA_PHASE=harness
+if [[ "$HARNESS_BUNDLE_ID" == *.loc ]]; then UITA_PHASE=harness-loc; fi
+run_uita_phase "$UITA_PHASE"
 if [[ "$QUAL_MODE" == "both" || "$QUAL_MODE" == "2x" ]]; then
   export X86SIM_CI_FIDELITY=high
   run_uita_phase rtl
