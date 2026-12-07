@@ -195,6 +195,10 @@ if run_step "app: checkout @ $APP_REV" "$LOGS/fetch.log" fetch_app; then
   fi
 fi
 
+STEP=bridging
+run_step "bridging header: materialise harness header" "$LOGS/prepare-bridging.log" \
+  bash "$APP_DIR/scripts/prepare-bridging-header.sh" "$APP_TREE"
+
 STEP=audit
 run_step "manifest: static audit" "$LOGS/static-audit.log" \
   python3 "$APP_DIR/scripts/static-audit.py" --app-dir "$APP_TREE" \
@@ -213,25 +217,23 @@ xtool_build() { # name log triple configuration receipt [--ipa]
   start=$(date +%s)
   ( cd "$APP_TREE" && "$XTOOL_BIN" "${args[@]}" ) >> "$log" 2>&1
   rc=$?
-  if [[ $rc -ne 0 && ! -f "$WORK_DIR/.manifest-fallback-applied" ]]; then
-    # Second attempt with clang modules disabled for the C bridging header: if the pinned SDK's
-    # module build still refuses the app's typedef-only C header, textual inclusion of the same
-    # header (with the -include sys/types.h already in the manifest) is the documented fallback.
-    printf '\n[harness] attempt 1 failed (rc=%s); retrying once with -Xcc -fno-implicit-modules\n' "$rc" >> "$log"
-    python3 - "$APP_TREE/xtool.yml" <<'PYFALLBACK' >> "$log" 2>&1
+  if [[ $rc -ne 0 && ! -f "$WORK_DIR/.manifest-control-applied" ]]; then
+    # Control retry with the application's own, unmodified bridging header plus a forced
+    # pre-include. Recorded so the log distinguishes "harness header insufficient" from
+    # "the app header is inherently not module-safe" instead of silently repeating the call.
+    printf '\n[harness] attempt 1 failed (rc=%s); control retry with the application bridging header\n' "$rc" >> "$log"
+    python3 - "$APP_TREE/xtool.yml" <<'PYCONTROL' >> "$log" 2>&1
 import sys
 path = sys.argv[1]
-lines = open(path).read().split("\n")
-out, done = [], False
-for line in lines:
-    out.append(line)
-    if not done and line.strip() == "extraSwiftFlags:":
-        out += ["    - -Xcc", "    - -fno-implicit-modules"]
-        done = True
-open(path, "w").write("\n".join(out))
-print("fallback manifest written:", path)
-PYFALLBACK
-    touch "$WORK_DIR/.manifest-fallback-applied"
+text = open(path).read()
+text = text.replace("bridgingHeader: build/harness/bridging-header.h",
+                    "bridgingHeader: Sources/WireGuardApp/WireGuard-Bridging-Header.h")
+text = text.replace("  extraSwiftFlags:\n",
+                    "  extraSwiftFlags:\n    - -Xcc\n    - -include\n    - -Xcc\n    - sys/types.h\n", 1)
+open(path, "w").write(text)
+print("control manifest written:", path)
+PYCONTROL
+    touch "$WORK_DIR/.manifest-control-applied"
     ( cd "$APP_TREE" && "$XTOOL_BIN" "${args[@]}" ) >> "$log" 2>&1
     rc=$?
   fi

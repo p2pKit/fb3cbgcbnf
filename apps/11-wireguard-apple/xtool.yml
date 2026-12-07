@@ -31,7 +31,10 @@ host:
   swiftLanguageMode: "5"
   emitDSYM: true
 
-  bridgingHeader: Sources/WireGuardApp/WireGuard-Bridging-Header.h
+  # Generated at build time from Sources/WireGuardApp/WireGuard-Bridging-Header.h by
+  # scripts/prepare-bridging-header.sh (see that file for the measured reason: the app's C
+  # header is not module-safe, which Xcode hides and xtool does not).
+  bridgingHeader: build/harness/bridging-header.h
   infoPath: Sources/WireGuardApp/UI/iOS/Info.plist
   entitlementsPath: Sources/WireGuardApp/UI/iOS/WireGuard.entitlements
 
@@ -115,17 +118,6 @@ host:
   #   highlighter.h               -> UI/macOS/View (portable C header, MOBILE_WGQUICK_SUBSET)
   #   wireguard-go-version.h      -> build/go (generated from go.mod by the harness)
   extraSwiftFlags:
-    # The app's C header re-declares `struct ctl_info` / `struct sockaddr_ctl` (from
-    # <sys/kern_control.h>) using u_int32_t/u_char without including <sys/types.h>. Under
-    # clang's implicit-module build of the bridging header's umbrella module, those typedefs
-    # are only visible if the module itself imports them, which fails with
-    # "declaration of 'u_int32_t' must be imported from module '_DarwinFoundation1...'".
-    # Xcode's bridging-header PCH step hides this; an explicit pre-include makes the typedefs
-    # visible in every translation unit including the module build. Harness-side, no source edit.
-    - -Xcc
-    - -include
-    - -Xcc
-    - sys/types.h
     - -Xcc
     - -ISources/WireGuardApp/ZipArchive/3rdparty/minizip
     - -Xcc
