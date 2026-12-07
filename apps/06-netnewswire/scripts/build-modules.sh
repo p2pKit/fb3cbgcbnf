@@ -301,6 +301,9 @@ done < <(find "$probe_app" "$probe/out" "$probe/.build" -maxdepth 6 -type d -nam
 		bin="$stage/frameworks/$name.framework/$name"
 		{
 			printf 'staged_size=%s\n' "$(stat -c %s "$bin" 2>/dev/null || echo missing)"
+			printf 'package_frameworks=%s\n' "$package_frameworks"
+			ls -la "$package_frameworks" 2>&1 | head -n 30 || true
+			find -L "$probe/.build" -name "lib$name.a" -o -name "$name.framework" 2>/dev/null | head -n 20 || true
 			command -v llvm-nm-20 || true
 			command -v llvm-objdump-20 || true
 			llvm-nm-20 --defined-only --extern-only "$bin" 2>&1 | head -n 40 || true
