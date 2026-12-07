@@ -23,6 +23,7 @@ if [[ $head_commit != "$SOURCE_COMMIT" ]]; then
     exit 1
   }
   allowed=$(printf '%s\n' \
+    "settings.gradle.kts" \
     "gradle/libs.versions.toml" \
     "iosApp/iosApp/AppDelegate.swift" \
     "composeApp/build.gradle.kts" \

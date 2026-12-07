@@ -136,8 +136,8 @@ if [[ ${REFRESH_LOCKS:-0} == 1 ]]; then
   for attempt in 1 2 3; do
     if "$XTOOL_NATIVE_TOOL" gradle "$app_root/gradlew" \
         --no-daemon --no-configuration-cache \
-        --dependency-verification=strict \
         --write-locks --write-verification-metadata sha256 \
+        -PkiraQualificationRefresh=true \
         -PkiraUseMavenLocal=false -Pandroid.builder.sdkDownload=false \
         -Pkotlin.disableSwiftPMImport=true -PkiraQualificationNoCrashlytics=true \
         -Pkotlin.compiler.execution.strategy=in-process \
