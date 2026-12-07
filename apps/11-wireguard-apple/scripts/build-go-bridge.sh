@@ -79,7 +79,14 @@ if [[ -z "$SDKROOT" ]]; then
   SDKROOT="$(find "$HOME/.swiftpm/swift-sdks" -maxdepth 7 -type d -name "$SDK_NAME" 2>/dev/null | head -n1 || true)"
 fi
 [[ -n "$SDKROOT" && -d "$SDKROOT" ]] || { log "could not locate $SDK_NAME; pass --sdkroot"; exit 3; }
-[[ -d "$SDKROOT/usr/include" ]] || { log "SDK root has no usr/include: $SDKROOT"; exit 3; }
+if [[ ! -d "$SDKROOT/usr/include" && ! -d "$SDKROOT/System/Library/Frameworks" ]]; then
+  log "SDK root looks neither like a Darwin SDK with headers nor with frameworks: $SDKROOT"
+  log "contents: $(ls -1 "$SDKROOT" 2>/dev/null | head -n 8 | tr '\n' ' ')"
+  exit 3
+fi
+if [[ ! -d "$SDKROOT/usr/include" ]]; then
+  log "note: $SDKROOT has no usr/include at top level; cgo will rely on the SDK's header layout"
+fi
 
 log "app tree     : $APP_TREE"
 log "triple       : $TRIPLE (GOOS=ios GOARCH=$GOARCH)"

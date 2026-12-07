@@ -128,19 +128,24 @@ class X86SimDriver(BaseDriver):
                 continue
             frame = e.get("frame") or e.get("bounds") or {}
             if isinstance(frame, dict):
-                x = frame.get("x"); y = frame.get("y")
-                w = frame.get("width"); h = frame.get("height")
+                left, top = frame.get("x"), frame.get("y")
+                w, h = frame.get("width"), frame.get("height")
             elif isinstance(frame, (list, tuple)) and len(frame) >= 4:
-                x, y, w, h = frame[:4]
+                left, top, w, h = frame[:4]
             else:
-                x = y = w = h = None
+                left = top = w = h = None
+            # x86sim frames are [x, y, width, height] in points: taps want the centre
+            x = (float(left) + float(w) / 2) if left is not None and w is not None else None
+            y = (float(top) + float(h) / 2) if top is not None and h is not None else None
             out.append({
                 "ref": e.get("ref") or e.get("@ref") or e.get("ref_id"),
                 "role": (e.get("role") or e.get("native_role") or "").lower(),
                 "label": norm(e.get("label") or e.get("name") or e.get("text") or ""),
                 "value": e.get("value"),
-                "x": x, "y": y, "width": w, "height": h,
+                "x": x, "y": y,
+                "left": left, "top": top, "width": w, "height": h,
                 "checked": (e.get("properties") or {}).get("checked", e.get("checked")),
+                "enabled": e.get("enabled"),
                 "raw": e,
             })
         return out
@@ -306,14 +311,30 @@ class Runner:
             return None
         best = None
         for e in els:
-            if e.get("role") != "switch":
+            role = e.get("role") or ""
+            if not ("switch" in role or "toggle" in role):
                 continue
             if e.get("y") is None:
                 continue
-            if abs(float(e["y"]) - float(row["y"])) <= 40:
+            if abs(float(e["y"]) - float(row["y"])) <= 44:
                 best = e
                 break
         return best
+
+    @staticmethod
+    def switch_state(el):
+        """x86sim reports UISwitch state through `value` ("1"/"0"); UITA through properties.checked."""
+        if el is None:
+            return None
+        for candidate in (el.get("checked"), el.get("value")):
+            if candidate is None:
+                continue
+            text = str(candidate).strip().lower()
+            if text in ("1", "true", "on", "checked", "yes"):
+                return True
+            if text in ("0", "false", "off", "unchecked", "no"):
+                return False
+        return None
 
     def tap_switch(self, el):
         if el.get("x") is None or el.get("y") is None:
@@ -355,24 +376,27 @@ def run_suite(r: Runner, bundle: str) -> None:
         r.check("toggle: status switch found on 'demo' row", False,
                 "no switch element in the row; snapshot saved", r.shot("no-switch"))
     else:
+        r.note("toggle: switch state before activation", str(r.switch_state(sw)))
         r.tap_switch(sw)
         after = r.switch_for(MOCK_TUNNEL)
-        state_on = bool(after and str(after.get("checked")) in ("1", "True", "true"))
+        state_on = r.switch_state(after) is True
         r.check("toggle: activating 'demo' flips the switch (simulator stub path)", state_on,
-                f"switch checked={after.get('checked') if after else None}", r.shot("toggle-on"))
-        # detail screen reflects the status text
+                f"switch state after tap={r.switch_state(after)}", r.shot("toggle-on"))
+        # the detail screen reflects the status text
         d.tap_label(MOCK_TUNNEL)
         active = r.wait_label(S_STATUS_ACTIVE, timeout=15)
         r.check("toggle: detail screen reports Active", active is not None,
                 f"status text {S_STATUS_ACTIVE!r}", r.shot("detail-active"))
         r.note("detail: on-demand section", f"{S_ON_DEMAND!r} present={r.find(S_ON_DEMAND) is not None}")
         # deactivate again
-        d.tap_label(S_LIST_TITLE)  # navigation back button title
+        d.tap_label(S_LIST_TITLE)
         sw2 = r.switch_for(MOCK_TUNNEL)
         if sw2:
             r.tap_switch(sw2)
+            sw3 = r.switch_for(MOCK_TUNNEL)
             r.check("toggle: deactivating 'demo' flips the switch back",
-                    not bool(sw2.get("checked")), "returned to inactive")
+                    r.switch_state(sw3) is False,
+                    f"switch state after second tap={r.switch_state(sw3)}", r.shot("toggle-off"))
 
     # 4 — settings: versions, log, export ------------------------------------------
     r.d.tap_label(S_SETTINGS)
