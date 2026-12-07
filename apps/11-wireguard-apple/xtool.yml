@@ -1,0 +1,209 @@
+# External, declarative build manifest for WireGuard for Apple Platforms (iOS app target).
+# ---------------------------------------------------------------------------------------
+# WireGuard/wireguard-apple @ 2fec12a6e1f6e3460b6ee483aa00ad29cddadab1 (master, 2023-02-15)
+#
+# This file is qualification harness configuration, NOT an application source change: it is
+# copied next to a pristine checkout of the app and consumed by `xtool dev build`. It reproduces
+# the `WireGuardiOS` PBXNativeTarget from WireGuard.xcodeproj:
+#   * the 63 Swift/C compile inputs of that target (from project.pbxproj's Sources phase),
+#   * its SWIFT_OBJC_BRIDGING_HEADER,
+#   * its asset catalog / storyboard / .strings / document-icon resources,
+#   * its Info.plist and entitlements,
+#   * PRODUCT_NAME=WireGuard, IPHONEOS_DEPLOYMENT_TARGET=15.0, SWIFT_VERSION=5.0,
+#   * the `libwg-go.a` link (built out-of-tree by scripts/build-go-bridge.sh, which replaces the
+#     project's PBXLegacyTarget "WireGuardGoBridgeiOS" + macOS-shaped Makefile).
+#
+# What this manifest cannot express (measured toolchain boundary, documented in REPORT.md):
+#   * the `WireGuardNetworkExtensioniOS` app-extension target (xtool.yml v2 original-host mode
+#     assembles exactly one application bundle; `extensions:` is only read by the SwiftPM planner),
+#   * Xcode build phases (the generated `wireguard-go-version.h` is provided by the harness instead,
+#     swiftlint/whitespace phases are not build inputs).
+version: 2
+bundleID: com.wireguard.qualification.ios
+product: WireGuard
+
+host:
+  moduleName: WireGuard
+  executableName: WireGuard
+  deploymentTarget: "15.0"
+  marketingVersion: "1.0.16"
+  buildVersion: "27"
+  swiftLanguageMode: "5"
+  emitDSYM: true
+
+  bridgingHeader: Sources/WireGuardApp/WireGuard-Bridging-Header.h
+  infoPath: Sources/WireGuardApp/UI/iOS/Info.plist
+  entitlementsPath: Sources/WireGuardApp/UI/iOS/WireGuard.entitlements
+
+  # The tracked plists contain unexpanded $(APP_ID_IOS) / $(PRODUCT_NAME) / $(VERSION_*) tokens
+  # from Xcode build settings and the untracked Developer.xcconfig. These overrides supply the
+  # same values for an entitlement-free, ad-hoc signed simulator build.
+  infoOverrides:
+    CFBundleDevelopmentRegion: en
+    CFBundleDisplayName: WireGuard
+    CFBundleName: WireGuard
+    CFBundleShortVersionString: "1.0.16"
+    CFBundleVersion: "27"
+    LSRequiresIPhoneOS: true
+    UILaunchStoryboardName: LaunchScreen
+    NSCameraUsageDescription: WireGuard uses the camera to import a tunnel from a QR code.
+    NSFaceIDUsageDescription: WireGuard authenticates you before exporting private keys.
+    com.wireguard.ios.app_group_id: group.com.wireguard.qualification.ios
+
+  entitlementsOverrides:
+    com.apple.security.application-groups:
+      - group.com.wireguard.qualification.ios
+    com.apple.developer.networking.networkextension:
+      - packet-tunnel-provider
+    com.apple.developer.networking.wifi-info: true
+
+  # The simulator accepts ad-hoc signatures carrying restricted entitlements; the point of the
+  # override is to prove what the app does when they are present, and (run variant "noent") what
+  # it does when they are not. Keep this identical to entitlementsOverrides for the default run.
+  simulatorEntitlementsOverrides:
+    com.apple.security.application-groups:
+      - group.com.wireguard.qualification.ios
+    com.apple.developer.networking.networkextension:
+      - packet-tunnel-provider
+    com.apple.developer.networking.wifi-info: true
+
+  appIcon: AppIcon
+  assetCatalogs:
+    - Sources/WireGuardApp/UI/iOS/Assets.xcassets
+  storyboards:
+    - Sources/WireGuardApp/UI/iOS/Base.lproj/LaunchScreen.storyboard
+  stringsFiles:
+    - Sources/WireGuardApp/Base.lproj/Localizable.strings
+    - Sources/WireGuardApp/Base.lproj/InfoPlist.strings
+    - Sources/WireGuardApp/ca.lproj/Localizable.strings
+    - Sources/WireGuardApp/de.lproj/Localizable.strings
+    - Sources/WireGuardApp/es.lproj/Localizable.strings
+    - Sources/WireGuardApp/fa.lproj/Localizable.strings
+    - Sources/WireGuardApp/fi.lproj/Localizable.strings
+    - Sources/WireGuardApp/fr.lproj/Localizable.strings
+    - Sources/WireGuardApp/id.lproj/Localizable.strings
+    - Sources/WireGuardApp/it.lproj/Localizable.strings
+    - Sources/WireGuardApp/ja.lproj/Localizable.strings
+    - Sources/WireGuardApp/ko.lproj/Localizable.strings
+    - Sources/WireGuardApp/pa.lproj/Localizable.strings
+    - Sources/WireGuardApp/pl.lproj/Localizable.strings
+    - Sources/WireGuardApp/ro.lproj/Localizable.strings
+    - Sources/WireGuardApp/ru.lproj/Localizable.strings
+    - Sources/WireGuardApp/sl.lproj/Localizable.strings
+    - Sources/WireGuardApp/tr.lproj/Localizable.strings
+    - Sources/WireGuardApp/zh-Hans.lproj/Localizable.strings
+    - Sources/WireGuardApp/zh-Hant.lproj/Localizable.strings
+
+  linkedFrameworks:
+    - UIKit
+    - NetworkExtension
+    - AVFoundation
+    - Network
+    - Security
+    - LocalAuthentication
+    - SystemConfiguration
+    - UserNotifications
+    - MobileCoreServices
+
+  linkedLibraries:
+    - wg-go
+
+  # Header search paths demanded by the app's bridging header (its #includes are relative to the
+  # header's own directory only for the ../WireGuardKit* siblings):
+  #   unzip.h / zip.h / ioapi.h   -> minizip 3rdparty dir
+  #   ringlogger.h                -> Shared/Logging
+  #   highlighter.h               -> UI/macOS/View (portable C header, MOBILE_WGQUICK_SUBSET)
+  #   wireguard-go-version.h      -> build/go (generated from go.mod by the harness)
+  extraSwiftFlags:
+    - -Xcc
+    - -ISources/WireGuardApp/ZipArchive/3rdparty/minizip
+    - -Xcc
+    - -ISources/Shared/Logging
+    - -Xcc
+    - -ISources/WireGuardKitC
+    - -Xcc
+    - -ISources/WireGuardKitGo
+    - -Xcc
+    - -ISources/WireGuardApp/UI/macOS/View
+    - -Xcc
+    - -Ibuild/go
+
+  extraLinkerFlags:
+    - -Lbuild/go
+
+  # 63 compile inputs == the WireGuardiOS Sources build phase, in project order.
+  sources:
+    - Sources/WireGuardApp/LocalizationHelper.swift
+    - Sources/WireGuardApp/UI/iOS/QuickActionItem.swift
+    - Sources/WireGuardKit/InterfaceConfiguration.swift
+    - Sources/Shared/Logging/ringlogger.c
+    - Sources/WireGuardApp/UI/iOS/View/EditableTextCell.swift
+    - Sources/WireGuardKit/PeerConfiguration.swift
+    - Sources/Shared/Logging/Logger.swift
+    - Sources/WireGuardApp/UI/iOS/ViewController/TunnelsListTableViewController.swift
+    - Sources/WireGuardKitC/x25519.c
+    - Sources/WireGuardApp/Tunnel/TunnelsManager.swift
+    - Sources/WireGuardApp/UI/iOS/UITableViewCell+Reuse.swift
+    - Sources/WireGuardApp/UI/iOS/View/CheckmarkCell.swift
+    - Sources/WireGuardApp/ZipArchive/ZipExporter.swift
+    - Sources/WireGuardApp/UI/ActivateOnDemandViewModel.swift
+    - Sources/WireGuardApp/UI/iOS/ViewController/SSIDOptionEditTableViewController.swift
+    - Sources/WireGuardKit/DNSServer.swift
+    - Sources/WireGuardApp/UI/iOS/ViewController/QRScanViewController.swift
+    - Sources/WireGuardApp/UI/iOS/ViewController/LogViewController.swift
+    - Sources/Shared/Model/NETunnelProviderProtocol+Extension.swift
+    - Sources/WireGuardApp/Tunnel/TunnelStatus.swift
+    - Sources/WireGuardApp/UI/iOS/View/ChevronCell.swift
+    - Sources/WireGuardApp/WireGuardAppError.swift
+    - Sources/WireGuardApp/UI/iOS/AppDelegate.swift
+    - Sources/WireGuardApp/ZipArchive/3rdparty/minizip/ioapi.c
+    - Sources/WireGuardApp/Tunnel/TunnelErrors.swift
+    - Sources/WireGuardApp/ZipArchive/3rdparty/minizip/zip.c
+    - Sources/Shared/Keychain.swift
+    - Sources/WireGuardApp/UI/TunnelViewModel.swift
+    - Sources/WireGuardApp/UI/iOS/View/ButtonCell.swift
+    - Sources/WireGuardApp/UI/iOS/View/KeyValueCell.swift
+    - Sources/WireGuardApp/UI/TunnelImporter.swift
+    - Sources/WireGuardApp/UI/iOS/ViewController/SSIDOptionDetailTableViewController.swift
+    - Sources/WireGuardApp/UI/iOS/ConfirmationAlertPresenter.swift
+    - Sources/WireGuardApp/UI/iOS/ErrorPresenter.swift
+    - Sources/WireGuardApp/UI/PrivateDataConfirmation.swift
+    - Sources/Shared/FileManager+Extension.swift
+    - Sources/WireGuardApp/UI/iOS/View/TunnelEditKeyValueCell.swift
+    - Sources/WireGuardApp/ZipArchive/ZipImporter.swift
+    - Sources/WireGuardKit/PrivateKey.swift
+    - Sources/WireGuardApp/ZipArchive/3rdparty/minizip/unzip.c
+    - Sources/WireGuardApp/UI/iOS/RecentTunnelsTracker.swift
+    - Sources/WireGuardApp/UI/iOS/View/TextCell.swift
+    - Sources/WireGuardApp/UI/iOS/View/TunnelListCell.swift
+    - Sources/Shared/Model/TunnelConfiguration+WgQuickConfig.swift
+    - Sources/WireGuardApp/UI/iOS/ViewController/TunnelDetailTableViewController.swift
+    - Sources/WireGuardApp/WireGuardResult.swift
+    - Sources/WireGuardApp/UI/iOS/ViewController/TunnelEditTableViewController.swift
+    - Sources/WireGuardApp/UI/ErrorPresenterProtocol.swift
+    - Sources/Shared/NotificationToken.swift
+    - Sources/WireGuardKit/IPAddressRange.swift
+    - Sources/WireGuardApp/ZipArchive/ZipArchive.swift
+    - Sources/WireGuardKitC/key.c
+    - Sources/WireGuardApp/UI/iOS/View/SwitchCell.swift
+    - Sources/WireGuardApp/Tunnel/MockTunnels.swift
+    - Sources/WireGuardApp/Tunnel/TunnelConfiguration+UapiConfig.swift
+    - Sources/WireGuardApp/UI/iOS/ViewController/SettingsTableViewController.swift
+    - Sources/WireGuardApp/UI/iOS/View/BorderedTextButton.swift
+    - Sources/WireGuardKit/TunnelConfiguration.swift
+    - Sources/WireGuardApp/UI/iOS/ViewController/MainViewController.swift
+    - Sources/WireGuardApp/Tunnel/ActivateOnDemandOption.swift
+    - Sources/Shared/Model/String+ArrayConversion.swift
+    - Sources/WireGuardKit/Endpoint.swift
+    - Sources/WireGuardApp/UI/LogViewHelper.swift
+# Document icons declared by Info.plist (CFBundleTypeIconFiles / UTTypeIconFiles); the Xcode
+# Resources phase copies these four PNGs flat into the bundle root.
+resourceMappings:
+  - source: Sources/WireGuardApp/Resources/DocumentIcons/wireguard_doc_logo_22x29.png
+    destination: wireguard_doc_logo_22x29.png
+  - source: Sources/WireGuardApp/Resources/DocumentIcons/wireguard_doc_logo_44x58.png
+    destination: wireguard_doc_logo_44x58.png
+  - source: Sources/WireGuardApp/Resources/DocumentIcons/wireguard_doc_logo_64x64.png
+    destination: wireguard_doc_logo_64x64.png
+  - source: Sources/WireGuardApp/Resources/DocumentIcons/wireguard_doc_logo_320x320.png
+    destination: wireguard_doc_logo_320x320.png
