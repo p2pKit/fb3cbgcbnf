@@ -215,12 +215,17 @@ done
 
 # External SwiftPM modules (for example Tidemark) are linked into their
 # parent dynamic products, but their .swiftmodule must still be visible to the
-# host compile. Collect every module interface the build produced.
+# host compile. Collect the product module interfaces for this configuration.
 mkdir -p "$stage/modules"
-while IFS= read -r mod; do
-	[[ -e "$mod" ]] || continue
-	cp -R "$mod" "$stage/modules/"
-done < <(find -L "$probe/.build" -name '*.swiftmodule' 2>/dev/null | sort -u)
+config_title=$([[ "$configuration" == release ]] && echo Release || echo Debug)
+platform_title=$([[ "$triple" == *simulator ]] && echo iphonesimulator || echo iphoneos)
+product_modules="$probe/.build/out/Products/${config_title}-${platform_title}/Modules"
+if [[ -d "$product_modules" ]]; then
+	while IFS= read -r mod; do
+		[[ -e "$mod" ]] || continue
+		cp -R "$mod" "$stage/modules/"
+	done < <(find -L "$product_modules" -maxdepth 1 -name '*.swiftmodule' 2>/dev/null | sort -u)
+fi
 
 # The Swift modules import their package's ObjC target as a Clang module.
 # SwiftPM linked those objects into the parent dylib, so only the module map
