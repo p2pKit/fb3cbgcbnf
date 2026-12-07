@@ -22,7 +22,7 @@ iOS application and contains **no Swift app target, no `Package.swift`, no
 | Release CLI / policy engine | Python ≥ 3.11, package `mobile_release` | 399 source modules |
 | Store lanes | pinned Ruby 3.3.12 + Fastlane (Google Play, App Store Connect) | 34 `fastlane/` files |
 | Desktop application | Rust 1.98.x + Tauri 2 + React/TypeScript (Vite) | 13 Cargo crates, 156 Node test files |
-| Desktop native helpers | Objective-C / C against Cocoa, AppKit, ServiceManagement | 33 `.m`/`.c` sources |
+| Desktop native helpers | Objective-C / C against Cocoa, AppKit, ServiceManagement | 24 `.m`/`.c` sources (+9 headers) |
 | Embedded runtime | CPython built from source on macOS, statically linked | `desktop/cpython-source-inputs`, `desktop/macos-cpython-source-inputs` |
 | Distribution | `.app` → `.dmg` → signed `Install.pkg` / `Remove.pkg`, notarized | `desktop/packaging/macos-*.md`, 50 workflows |
 
@@ -88,7 +88,7 @@ shim can intercept them.
 
 | Suite | Files | Runs on ubuntu-24.04? |
 | --- | ---: | --- |
-| Python `tests/unit` (`unittest`) | 180 files / ~7.3k `test_` methods across `tests/` | **Yes** — pure Python contracts, no Apple input |
+| Python `tests/unit` (`unittest`) | 180 files / 8,095 `test_` methods across `tests/` | **Yes** — pure Python contracts, no Apple input |
 | Python `tests/desktop` | 280 files | Partly: platform-gated cases assert `sys.platform == "darwin"`; macOS-native cases cannot run |
 | Python `tests/workflow` | fixtures/harness | Yes (harness) |
 | Node `desktop/tests/*.test.mjs` | 156 files, `node --test --experimental-strip-types` | **Yes** |

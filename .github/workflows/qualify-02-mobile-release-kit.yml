@@ -427,7 +427,13 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/evidence"
-          rustup target add aarch64-apple-darwin x86_64-apple-darwin > "$RUNNER_TEMP/evidence/rustup.log" 2>&1 || true
+          cd "$RUNNER_TEMP/app/desktop"
+          # desktop/rust-toolchain.toml pins channel 1.98.0; install the Darwin
+          # targets into that exact toolchain, not the runner default.
+          rustup show active-toolchain | tee "$RUNNER_TEMP/evidence/rustup.log"
+          rustc -V | tee -a "$RUNNER_TEMP/evidence/rustup.log"
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin 2>&1 | tee -a "$RUNNER_TEMP/evidence/rustup.log"
+          rustup target list --installed | tee -a "$RUNNER_TEMP/evidence/rustup.log"
           cd "$RUNNER_TEMP/app/desktop/src-tauri"
           start=$(date +%s)
           set +e
@@ -470,7 +476,9 @@ jobs:
             echo 'App-owned Darwin build guard (`desktop/tools/build_macos_store_runtime.sh`):'
             echo ''
             echo '```'
-            grep -n 'uname -s) != Darwin' desktop/tools/build_macos_store_runtime.sh || true
+            grep -n 'uname -s' desktop/tools/build_macos_store_runtime.sh || true
+            grep -n 'darwin64-' desktop/tools/build_macos_store_runtime.sh || true
+            grep -n 'xcrun --sdk macosx' desktop/tools/build_macos_store_runtime.sh || true
             echo '```'
           } > "$RUNNER_TEMP/evidence/packaging.md"
           set +e
