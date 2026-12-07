@@ -76,6 +76,11 @@ section "environment ($(date -u +%FT%TZ))"
   echo "disk: $(df -h / | awk 'NR==2{print $4" free"}')"
 } | tee "$EVIDENCE_DIR/00-environment.txt"
 
+# Swift Build resolves the iOS platform through these (xtool sets them too).
+export XCODE_EXTRA_PLATFORM_FOLDERS="${SWIFT_SDK_BUNDLE}/Developer/Platforms"
+export PATH="${SWIFT_SDK_BUNDLE}/toolset/bin:${PATH}"
+note "XCODE_EXTRA_PLATFORM_FOLDERS=$XCODE_EXTRA_PLATFORM_FOLDERS"
+
 # --------------------------------------------------------------------------- #
 section "clone Firefox for iOS @ ${FF_REV}"
 if [ ! -d "$FF/.git" ]; then
@@ -158,24 +163,6 @@ attempt "03-issue24-firefox-root" 600 "$FF" xtool dev build -c debug --triple "$
 cat "$EVIDENCE_DIR/03-issue24-firefox-root.md"
 
 # --------------------------------------------------------------------------- #
-# diagnostic — how the new toolset resolves the destination
-# --------------------------------------------------------------------------- #
-section "diagnostic: build-system + destination resolution"
-attempt "03b-diag-default-buildsystem" 300 "$MINI" \
-  swift build --triple "$SIM_TRIPLE" --toolset "$SWIFT_SDK_BUNDLE/toolset-swb.json" -c debug --target Mini
-attempt "03c-diag-native-buildsystem" 300 "$MINI" \
-  swift build --build-system native --triple "$SIM_TRIPLE" --toolset "$SWIFT_SDK_BUNDLE/toolset-swb.json" -c debug --target Mini
-{
-  echo "# destination resolution"
-  echo
-  echo "default build system rc=$(rc_of 03b-diag-default-buildsystem)"
-  grep -m3 -E "unable to resolve run destination|error:" "$EVIDENCE_DIR/03b-diag-default-buildsystem.log" | cut -c1-200
-  echo
-  echo "native build system rc=$(rc_of 03c-diag-native-buildsystem)"
-  grep -m3 -E "unable to resolve run destination|error:|Build complete" "$EVIDENCE_DIR/03c-diag-native-buildsystem.log" | cut -c1-200
-} > "$EVIDENCE_DIR/03b-destination.md"
-
-# --------------------------------------------------------------------------- #
 # #25 — test bundles
 # --------------------------------------------------------------------------- #
 section "#25 minimal test-bundle repro"
@@ -208,7 +195,7 @@ final class MiniTests: XCTestCase {
 }
 SRC
 attempt "04-issue25-mini-tests" 900 "$MINI" \
-  swift build --build-system native --triple "$SIM_TRIPLE" --toolset "$SWIFT_SDK_BUNDLE/toolset-swb.json" -c debug --build-tests
+  swift build --triple "$SIM_TRIPLE" --toolset "$SWIFT_SDK_BUNDLE/toolset-swb.json" -c debug --build-tests
 {
   echo "# #25 — minimal test bundle"
   echo
@@ -226,7 +213,7 @@ cat "$EVIDENCE_DIR/04-issue25-mini.md"
 
 section "#25 BrowserKit --build-tests (Firefox's own package)"
 attempt "05-issue25-browserkit-tests" 2400 "$FF/BrowserKit" \
-  swift build --build-system native --triple "$SIM_TRIPLE" --toolset "$SWIFT_SDK_BUNDLE/toolset-swb.json" -c debug --build-tests
+  swift build --triple "$SIM_TRIPLE" --toolset "$SWIFT_SDK_BUNDLE/toolset-swb.json" -c debug --build-tests
 {
   echo "# #25 — BrowserKit test bundles"
   echo
@@ -295,7 +282,7 @@ cat "$EVIDENCE_DIR/06-issue26-objc.md"
 # --------------------------------------------------------------------------- #
 section "regression: BrowserKit/WebEngine"
 attempt "07-regression-webengine" 1200 "$FF/BrowserKit" \
-  swift build --build-system native --triple "$SIM_TRIPLE" --toolset "$SWIFT_SDK_BUNDLE/toolset-swb.json" -c debug --target WebEngine
+  swift build --triple "$SIM_TRIPLE" --toolset "$SWIFT_SDK_BUNDLE/toolset-swb.json" -c debug --target WebEngine
 {
   echo "rc=$(rc_of 07-regression-webengine)"
   tail -3 "$EVIDENCE_DIR/07-regression-webengine.log"
@@ -364,7 +351,24 @@ def ok(i):
     a = v["attempts"].get(i, {}).get("exit_code")
     return a == 0
 
-v["issue24_git_transport"] = "verified" if ok("02-issue24-xtool-dev-build") else "not verified"
+def fetched(attempt_id):
+    log = ev / f"{attempt_id}.log"
+    if not log.exists():
+        return False, False
+    text = log.read_text(errors="replace")
+    ok_fetch = bool(re.search(r"Fetched https://github\.com/\S+ \([0-9.]+s\)", text)) or \
+               bool(re.search(r"Working copy of https://github\.com/\S+ resolved at", text))
+    broken = "nghttp2" in text or "remote helper 'https' aborted" in text
+    return ok_fetch, broken
+
+fetch_probe, broken_probe = fetched("02-issue24-xtool-dev-build")
+fetch_root, broken_root = fetched("03-issue24-firefox-root")
+if (fetch_probe and fetch_root) and not (broken_probe or broken_root):
+    v["issue24_git_transport"] = "verified"
+elif broken_probe or broken_root:
+    v["issue24_git_transport"] = "still broken (nghttp2)"
+else:
+    v["issue24_git_transport"] = "not verified"
 v["issue25_mini_tests"] = "verified" if ok("04-issue25-mini-tests") else "not verified"
 v["issue25_browserkit_tests"] = "verified" if ok("05-issue25-browserkit-tests") else "not verified"
 v["issue26_objc_host"] = "verified" if ok("06-issue26-objc-host") else "not verified"
