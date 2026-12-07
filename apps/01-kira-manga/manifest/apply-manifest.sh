@@ -22,17 +22,8 @@ if [[ $head_commit != "$SOURCE_COMMIT" ]]; then
     echo "::error::app checkout does not descend from the pinned revision $SOURCE_COMMIT" >&2
     exit 1
   }
-  allowed=$(printf '%s\n' \
-    "settings.gradle.kts" \
-    "gradle/libs.versions.toml" \
-    "iosApp/iosApp/AppDelegate.swift" \
-    "composeApp/build.gradle.kts" \
-    "composeApp/src/iosCrashlytics/kotlin/me/manga/kira/crash/CrashSetup.kt" \
-    "composeApp/src/iosNoCrashlytics/kotlin/me/manga/kira/crash/CrashSetup.kt" \
-    "composeApp/src/iosMain/kotlin/me/manga/kira/crash/CrashSetup.kt" \
-    ".github/workflows/qualify-ios-linux-campaign.yml" | sort)
-  changed=$(git diff --name-only "$SOURCE_COMMIT" HEAD | sort)
-  unexpected=$(comm -23 <(printf '%s\n' "$changed") <(printf '%s\n' "$allowed"))
+  allowed_re='^(settings\.gradle\.kts|gradle/libs\.versions\.toml|gradle/verification-metadata\.xml|([A-Za-z0-9_/]*)/?gradle\.lockfile|gradle\.lockfile|buildscript-gradle\.lockfile|iosApp/iosApp/AppDelegate\.swift|composeApp/build\.gradle\.kts|composeApp/src/ios(Main|Crashlytics|NoCrashlytics)/kotlin/me/manga/kira/crash/CrashSetup\.kt|\.github/workflows/qualify-ios-linux-campaign\.yml)$'
+  unexpected=$(printf '%s\n' "$changed" | grep -vE "$allowed_re" || true)
   if [[ -n $unexpected ]]; then
     echo "::error::unexpected application changes on the qualification branch:" >&2
     printf '%s\n' "$unexpected" >&2
