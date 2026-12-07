@@ -711,7 +711,10 @@ else
     echo "== create device =="
     "${X[@]}" device create --model "iPhone 17 Pro" "$DEV" 2>&1 | tail -4 || true
     echo "== start =="
-    "${X[@]}" device start "$DEV" 2>&1 | tail -4 || "${X[@]}" boot "$DEV" 2>&1 | tail -4 || true
+    # New CLI: `x86sim start NAME`; older builds accept `boot NAME`.
+    "${X[@]}" start "$DEV" 2>&1 | tail -6 || true
+    sleep 5
+    "${X[@]}" device list 2>&1 | tail -4 || true
     echo "== wait home (max 300s) =="
     timeout 300 "${X[@]}" wait home 2>&1 | tail -4 || echo "wait home timed out"
     echo "== device list =="
