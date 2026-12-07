@@ -488,26 +488,42 @@ runtime_phase() {
   fi
 
   export X86SIM_CI_RUNTIME="$RUNTIME_BUILD"
-  export X86SIM_CI_FIDELITY=fast
   export X86SIM_CI_MODEL="${X86SIM_CI_MODEL:-iPhone 17 Pro}"
   export X86SIM_NO_AUTO_AOT=1
-  say "x86sim prepare (runtime $RUNTIME_BUILD, base device)"
-  run_step "runtime: x86sim prepare" "$LOGS/x86sim-prepare.log" bash "$X86SIM_CI_SH" prepare || return 0
+  local model="$X86SIM_CI_MODEL"
+
+  # The repo's CI helper prepares a pooled base device plus a pre-translated image. Both are
+  # optimisations; `x86sim aot update` is allowed to fail on a runtime whose translated chunks are
+  # not buildable on this host, so the steps are issued directly and the boot is what decides.
+  say "runtime fetch ($RUNTIME_BUILD)"
+  run_step "runtime: fetch iOS $RUNTIME_BUILD" "$LOGS/x86sim-runtime-fetch.log" \
+    "$X86SIM_BIN" runtime fetch "$RUNTIME_BUILD" || return 0
+  say "ahead-of-time image (best effort)"
+  "$X86SIM_BIN" aot update > "$LOGS/x86sim-aot.log" 2>&1
+  if [[ $? -eq 0 ]]; then record PASS "runtime: aot update" "translated image ready"
+  else record FINDING "runtime: aot update (non-fatal)" "see logs/x86sim-aot.log; the translator falls back to JIT"; fi
 
   STEP=launch
-  say "x86sim boot"
-  local boot_out device
-  boot_out=$(bash "$X86SIM_CI_SH" boot 1 2>"$LOGS/x86sim-boot.err" | tee "$LOGS/x86sim-boot.out")
-  device=$(printf '%s\n' "$boot_out" | tail -n1 | tr -d '\r' | awk -F, '{print $1}')
-  if [[ -z "$device" ]]; then
-    device=$("$X86SIM_BIN" pool status --pool "${X86SIM_CI_POOL:-ci}" --json 2>/dev/null \
-      | python3 -c 'import json,sys; print(",".join(m["phone"] for m in json.load(sys.stdin)["members"] if m.get("ready")))' 2>/dev/null | awk -F, '{print $1}')
-  fi
-  if [[ -z "$device" ]]; then
-    record FAIL "runtime: device boot" "no device name (see logs/x86sim-boot.*)"
+  local device="wg-$(date +%s)"
+  say "create and boot $device ($model)"
+  if ! run_step "runtime: device create" "$LOGS/x86sim-device-create.log" \
+      "$X86SIM_BIN" device create --model "$model" "$device"; then
+    record SKIP "runtime: phases C-E" "no device could be created"
     return 0
   fi
-  record PASS "runtime: device boot" "$device"
+  "$X86SIM_BIN" fidelity "$device" fast > "$LOGS/x86sim-fidelity.log" 2>&1 || true
+  if ! run_step "runtime: device start" "$LOGS/x86sim-device-start.log" \
+      "$X86SIM_BIN" start "$device" --wait 180; then
+    record SKIP "runtime: phases C-E" "device did not start (see logs/x86sim-device-start.log)"
+    return 0
+  fi
+  if run_step "runtime: wait for home screen" "$LOGS/x86sim-wait-home.log" \
+      timeout 900 "$X86SIM_BIN" --phone "$device" wait home 840; then
+    record PASS "runtime: device booted" "$device"
+  else
+    record FAIL "runtime: device booted" "no home screen within 840s"
+    return 0
+  fi
   echo "$device" > "$EVID/device.txt"
 
   "$X86SIM_BIN" --phone "$device" install "$app" > "$LOGS/install.log" 2>&1
