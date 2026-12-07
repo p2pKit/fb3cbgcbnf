@@ -263,10 +263,24 @@ scope, and no upstream issue was touched):
 **`a2809ec3` (PR #37, `HOME`/`X86SIM_DATA`/`X86SIM_CACHE` baked into the shim):
 all five probes pass** — `plain` 67 s, `strings` 60 s, `assets` 62 s, `xib` 63 s,
 `coredata` 63 s. `WMFData`'s Core Data model now compiles with `momc` (ten model
-version checksums emitted). `WMFComponents` then stops in `ibtool` itself, which
-rejects ordinary Interface Builder attributes on a `<view>`
-(`customClass`, `customModule`, `preservesSuperviewLayoutMargins`, `tag`) — filed as
+version checksums emitted). `WMFComponents` then stopped in `ibtool` itself, which rejected ordinary Interface
+Builder attributes on a `<view>` (`customClass`, `customModule`,
+`preservesSuperviewLayoutMargins`, `tag`) — filed as
 <https://github.com/ios-linux/xtool/issues/42>.
+
+**x86sim `12880656c` (PR #59)** fixed exactly that file: `WMFEditorToolbarHighlightView.xib`
+now compiles, and the build advances to the next XIB, which fails on Interface
+Builder *canvas simulation* subelements:
+
+```
+error: ibtool: <view> has unsupported subelement(s)
+       ['simulatedBottomBarMetrics','simulatedDestinationMetrics',
+        'simulatedStatusBarMetrics','simulatedTopBarMetrics'] (WMFFindAndReplaceView.xib)
+```
+
+Those are design-time only and should be ignored — reported in the same issue
+(<https://github.com/ios-linux/xtool/issues/42#issuecomment-7474252132>). The
+5-package matrix remains green (45/39/39/39/40 s) on this build.
 
 With `8687ca425` the shims execute the real tools and asset catalogs compile; the
 failure at that revision was an empty `HOME`. Evidence:

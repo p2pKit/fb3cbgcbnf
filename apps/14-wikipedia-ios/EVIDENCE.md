@@ -351,3 +351,23 @@ harness-full exit=1 seconds=33
 printed by `momc`). Verification published on
 <https://github.com/ios-linux/xtool/issues/22#issuecomment-7472806911>; the new
 `ibtool` gap is <https://github.com/ios-linux/xtool/issues/42>.
+
+## R17 — verification of x86sim `12880656c` (PR #59, XIB attribute support)
+
+| Field | Value |
+|---|---|
+| Run | [47763823841](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47763823841) |
+| Toolchain | `x86sim 12880656cd4b`, `xtool d3a10c399`, runner `2aa80ec` |
+| Matrix | all five probes pass: `plain` 45 s · `strings` 39 s · `assets` 39 s · `xib` 39 s · `coredata` 40 s |
+| Build | `WMFEditorToolbarHighlightView.xib` now compiles; build advances to `WMFFindAndReplaceView.xib`, which fails on `simulated*Metrics` subelements |
+| Runtime | device booted (197 s), harness installed (20 s) and launched; UITA `tree.snapshot` returned no node list, so evidence comes from `x86sim capture` |
+
+```
+error: ibtool: <view> has unsupported subelement(s)
+       ['simulatedBottomBarMetrics','simulatedDestinationMetrics',
+        'simulatedStatusBarMetrics','simulatedTopBarMetrics']
+       (WMFFindAndReplaceView.xib object #2)
+```
+
+Published on
+<https://github.com/ios-linux/xtool/issues/42#issuecomment-7474252132>.
