@@ -285,9 +285,62 @@ if [[ -n "$MANIFEST_APP" ]]; then
   ( cd "$(dirname "$MANIFEST_APP")" && zip -qry "$ART/IceCubes-manifest-REDUCED-FIDELITY.app.zip" "$(basename "$MANIFEST_APP")" )
 fi
 
+# ------------------------------------------------------------------- 3b. shared device + test helpers
+# Create/start/wait a phone with the pinned CLI (no pool, no saved base state).
+boot_probe_device() { # <fid> <fidelity>  -> echoes the device name, non-zero on failure
+  local fid=$1
+  local fidelity=$2
+  local device="qa05-$fid"
+  run_step "device:$fid:create" 180 "$X86SIM_BIN" device create --model "${X86SIM_CI_MODEL:-iPhone 17 Pro}" "$device"
+  run_step "device:$fid:fidelity" 120 "$X86SIM_BIN" fidelity "$device" "$fidelity"
+  run_step "device:$fid:start" 900 "$X86SIM_BIN" start "$device" --wait 120
+  run_step "device:$fid:wait-home" 1100 "$X86SIM_BIN" --phone "$device" wait home 900
+  if [[ "$(journal_status "device:$fid:wait-home")" != "ok" ]]; then
+    why=$(tail -3 "$LOGS/device_${fid}_wait-home.log" 2>/dev/null | tr '\n' ' ')
+    journal "device:$fid:boot" "failed" 0 "" "device $device never reached the home screen: ${why}"
+    "$X86SIM_BIN" device delete "$device" --stop >/dev/null 2>&1 || true
+    return 1
+  fi
+  echo "$device"
+}
+
+# Build and run the six SwiftPM test suites on a live phone. One probe decides the outcome for all
+# of them: when the SDK has no XCTest.framework every suite fails identically.
+run_spm_tests() { # <device>
+  local device=$1 first_pkg=""
+  for pkg in Models NetworkClient Env StatusKit Account Timeline; do
+    if [[ -f "$SRC/Packages/$pkg/Package.swift" ]]; then first_pkg=$pkg; break; fi
+  done
+  [[ -n "$first_pkg" ]] || { journal "tests:all" "blocked" 0 "" "no testable package found"; return 0; }
+  run_step "tests:probe" 600 "$X86SIM_BIN" dev test --xctest "$SRC/Packages/$first_pkg"
+  local probe_log="$LOGS/tests_probe.log"
+  if grep -qi "no XCTest frameworks" "$probe_log" 2>/dev/null; then
+    journal "tests:all" "blocked" 0 "" "Darwin SDK store still has no XCTest.framework for iPhoneSimulator (#46)"
+    return 0
+  fi
+  if [[ "$(journal_status "tests:probe")" == "ok" ]]; then
+    journal "tests:$first_pkg" "ok" 0 "" "via tests:probe"
+  fi
+  for pkg in Models NetworkClient Env StatusKit Account Timeline; do
+    [[ "$pkg" == "$first_pkg" ]] && continue
+    [[ -f "$SRC/Packages/$pkg/Package.swift" ]] || continue
+    run_step "tests:$pkg" 600 "$X86SIM_BIN" dev test --xctest "$SRC/Packages/$pkg"
+  done
+}
+
 # ------------------------------------------------------------------------ 4. Phase C/D/E runtime
 if [[ "$QUAL_PHASE" == "build" ]]; then
-  note "QUAL_PHASE=build — runtime phases not requested"
+  # `phase=build` normally stops after the builds, but a build dispatch with provision_x86sim=true
+  # and fetch_ios_runtime=true is the cheap way to run the unit suites alone.
+  if [[ -x "${X86SIM_BIN:-}" ]] && ls "$X86SIM_DATA/runtimes" >/dev/null 2>&1; then
+    if test_device=$(boot_probe_device build 1x); then
+      run_spm_tests "$test_device"
+      run_step "device:build:down" 180 bash -c "\"$X86SIM_BIN\" device delete \"$test_device\" --stop || true"
+    fi
+  else
+    journal "tests:all" "skipped" 0 "" "phase=build without x86sim/runtime; dispatch with provision_x86sim+fetch_ios_runtime to run the suites"
+  fi
+  note "QUAL_PHASE=build — build (and, when provisioned, unit tests) only"
 elif [[ ! -x "${X86SIM_BIN:-}" ]]; then
   journal "runtime:unavailable" "blocked" 0 "" "x86sim was not provisioned (provision_x86sim=false)"
 elif [[ -z "$SIM_APP" ]]; then
@@ -498,25 +551,8 @@ READY
     run_step "runtime:$fid:relaunch-after-terminate" 180 "$X86SIM_BIN" --phone "$device" app "$APP_ID"
 
     # SwiftPM unit tests need a live phone: run them in the 1x pass, before the device goes away.
-    if [[ "$fid" == "1x" ]] && (( $(remaining) > 1500 )); then
-      if ! "$X86SIM_BIN" test --help 2>&1 | grep -qi xctest; then :; fi
-      # Probe once: the slim SDK store may lack Contents/Developer/Platforms/iPhoneSimulator.platform      # /Developer/Library/Frameworks/XCTest.framework, in which case every suite fails identically.
-      first_pkg=""
-      for pkg in Models NetworkClient Env StatusKit Account Timeline; do
-        if [[ -f "$SRC/Packages/$pkg/Package.swift" ]]; then first_pkg=$pkg; break; fi
-      done
-      if [[ -n "$first_pkg" ]]; then
-        run_step "tests:probe" 500 "$X86SIM_BIN" dev test --xctest "$SRC/Packages/$first_pkg"
-        if grep -q "no XCTest frameworks" "$LOGS/tests_probe.log" 2>/dev/null; then
-          journal "tests:all" "blocked" 0 "" "Darwin SDK store has no XCTest.framework for iPhoneSimulator (see ios-linux/xtool issue)"
-        else
-          for pkg in Models NetworkClient Env StatusKit Account Timeline; do
-            [[ "$pkg" == "$first_pkg" ]] && continue
-            [[ -f "$SRC/Packages/$pkg/Package.swift" ]] || continue
-            run_step "tests:$pkg" 500 "$X86SIM_BIN" dev test --xctest "$SRC/Packages/$pkg"
-          done
-        fi
-      fi
+    if [[ "$fid" == "1x" ]] && (( $(remaining) > 1200 )); then
+      run_spm_tests "$device"
     fi
 
     # No pool: capture the phone directly, then stop and delete it.
@@ -538,8 +574,6 @@ READY
 fi
 
 # ------------------------------------------------------------------------------- 5. SPM tests
-journal "tests:spm" "skipped" 0 "" "run inside the 1x pass (device has to be alive); phase=$QUAL_PHASE"
-
 # ---------------------------------------------------------------------------------- 6. summary
 python3 - "$RESULTS" "$FAILED" "$QUAL_PHASE" "$QUAL_MODE" "$(elapsed)" "$SIM_APP" <<'PY'
 import json, sys
