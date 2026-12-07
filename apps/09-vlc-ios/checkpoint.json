@@ -177,6 +177,16 @@
       "provisioned_actool": "$ACTOOL_BIN (x86sim/tools/dev/actool, patched)",
       "finding": "the native fix is not in the binary xcodebuild executes",
       "next_blocker_after_icon_fallback": "ios-linux/xtool#58 (AppIntents macro plugins), 576 macro errors"
+    },
+    "macro_pin_verification": {
+      "run": 47900814429,
+      "pin": "xtool f2b975aa7 / x86sim be371ece5",
+      "icon_composer_errors": 0,
+      "build_variant": "default",
+      "appintents_macros_references": 19,
+      "remaining_error": "keyword 'repeat' cannot be used as an identifier here (macro-generated, no source location)",
+      "trigger": "Sources/App/iOS/AudioIntents.swift: enum PlaybackAttributes { case `repeat` } under @AppEnum(schema:)",
+      "proposed_fix": "escape Swift keywords when the @AppEnum macro synthesises identifiers"
     }
   },
   "positive_capabilities": [
