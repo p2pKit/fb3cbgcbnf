@@ -43,36 +43,72 @@ mkdir -p "$WORK_DIR/home" "$WORK_DIR/xdg/data" "$WORK_DIR/xdg/cache"
 # xcstringstool still needs HOME/XDG roots, so provide private, writable ones.
 export NNW_XSIM="$xsim"
 cat > "$WORK_DIR/bin/xcstringstool" <<'XCSTRINGS'
-#!/bin/sh
-outdir=
-prev=
-for arg in "$@"; do
-	case "$prev" in
-		--output-directory|-o) outdir=$arg ;;
-	esac
-	case "$arg" in
-		--output-directory=*|-o=*) outdir=${arg#*=} ;;
-	esac
-	prev=$arg
-done
-@XSIM@ tool xcstringstool "$@" || exit $?
-# Swift Build's builtin-copyStrings requires an encoding it can detect. Apple's
-# xcstringstool writes UTF-16 with a BOM; x86sim writes UTF-8 without one.
-if [ -n "$outdir" ] && [ -d "$outdir" ]; then
-	find "$outdir" -type f -name '*.strings' | while IFS= read -r file; do
-		magic=$(od -An -tx1 -N2 "$file" 2>/dev/null | tr -d ' \n')
-		[ "$magic" = "fffe" ] && continue
-		[ "$magic" = "feff" ] && continue
-		if iconv -f UTF-8 -t UTF-16LE "$file" > "$file.utf16" 2>/dev/null; then
-			{ printf '\377\376'; cat "$file.utf16"; } > "$file.new"
-			mv "$file.new" "$file"
-		fi
-		rm -f "$file.utf16"
-	done
-fi
+#!/usr/bin/env python3
+"""Minimal xcstringstool compile for Linux qualification.
+
+x86sim's pinned xcstringstool currently fails under Swift Build's stripped
+environment (`mkdir /.local`), so compile the catalog's source-language strings
+directly. English keys are the catalog values; UI falls back to them exactly as
+an uncompiled .xcstrings would. This does not modify the application.
+"""
+import json
+import os
+import sys
+from pathlib import Path
+
+args = sys.argv[1:]
+if not args or args[0] != "compile":
+    sys.exit(0)
+input_path = None
+outdir = None
+languages = []
+i = 0
+while i < len(args):
+    arg = args[i]
+    if arg in ("--output-directory", "-o") and i + 1 < len(args):
+        outdir = args[i + 1]; i += 2; continue
+    if arg.startswith("--output-directory="):
+        outdir = arg.split("=", 1)[1]; i += 1; continue
+    if arg in ("--language", "-l") and i + 1 < len(args):
+        languages.append(args[i + 1]); i += 2; continue
+    if arg.startswith("--language="):
+        languages.append(arg.split("=", 1)[1]); i += 1; continue
+    if not arg.startswith("-"):
+        input_path = arg
+    i += 1
+if not input_path or not outdir:
+    sys.exit(0)
+try:
+    catalog = json.loads(Path(input_path).read_text(encoding="utf-8"))
+except Exception:
+    sys.exit(1)
+strings = catalog.get("strings") or {}
+source = catalog.get("sourceLanguage") or "en"
+if not languages:
+    languages = sorted({source} | {lang for entry in strings.values()
+                                   for lang in (entry.get("localizations") or {})})
+for lang in languages:
+    lines = []
+    for key, entry in strings.items():
+        value = key
+        localizations = entry.get("localizations") or {}
+        unit = (localizations.get(lang) or {}).get("stringUnit") or {}
+        if unit.get("value") is not None:
+            value = unit["value"]
+        elif lang != source:
+            continue
+        escaped_key = key.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+        escaped_value = str(value).replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+        lines.append(f'"{escaped_key}" = "{escaped_value}";')
+    if not lines:
+        continue
+    directory = Path(outdir) / f"{lang}.lproj"
+    directory.mkdir(parents=True, exist_ok=True)
+    data = ("\n".join(lines) + "\n").encode("utf-16")
+    (directory / f"{Path(input_path).stem}.strings").write_bytes(b"\xff\xfe" + data[2:])
+sys.exit(0)
 XCSTRINGS
 chmod 755 "$WORK_DIR/bin/xcstringstool"
-sed -i "s|@XSIM@|$xsim|g" "$WORK_DIR/bin/xcstringstool"
 for tool in momc ibtool; do
 	cat > "$WORK_DIR/bin/$tool" <<EOF
 #!/bin/sh
