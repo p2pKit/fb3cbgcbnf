@@ -1,0 +1,6 @@
+# Verification probe for ios-linux/xtool#38 (macro references in Info.plist).
+version: 1
+orgID: com.example
+bundleID: com.example.macroprobe
+product: VLCKitMacroProbe
+infoPath: Probe/Info.plist

@@ -391,6 +391,34 @@ record probe_swift_app "${APPE:-absent}"
 } 2>&1 | tee "$EV/logs/06d-probe-swift-summary.log"
 
 # =============================================================================
+say "6e. verify ios-linux/xtool#38: Info.plist build-setting expansion in the SwiftPM path"
+# =============================================================================
+PROBEF="$WK/probe-infoplist"
+rm -rf "$PROBEF"
+cp -a "$APP/probe-infoplist/." "$PROBEF/" 2>/dev/null
+measure 06e-macro-build "$PROBEF" -- env HOME="$BIG/home" swift package resolve \
+  2>&1 | tail -3 | tee "$EV/logs/06e-macro-resolve.log"
+measure 06e-macro-build2 "$PROBEF" -- "$XTOOL" dev build --triple arm64-apple-ios-simulator -c debug \
+  2>&1 | tee "$EV/logs/06e-macro-build.console.log"
+MACRO_RC=$(rc_of 06e-macro-build2)
+record macro_probe_build_rc "$MACRO_RC"
+MACRO_APP=$(find "$PROBEF/xtool" -maxdepth 4 -name "*.app" -type d 2>/dev/null | head -1)
+record macro_probe_app "${MACRO_APP:-absent}"
+{
+  echo "macro_probe_build_rc=$MACRO_RC app=${MACRO_APP:-absent}"
+  if [[ -n "${MACRO_APP:-}" ]]; then
+    echo "--- built Info.plist keys of interest (must be expanded) ---"
+    python3 - "$MACRO_APP/Info.plist" <<'PYPL'
+import plistlib, sys
+p = plistlib.load(open(sys.argv[1], "rb"))
+for k in ("CFBundleExecutable", "CFBundleIdentifier", "CFBundleShortVersionString", "CFBundleVersion"):
+    print(f"{k} = {p.get(k)!r}")
+print("unexpanded references:", [k for k, v in p.items() if isinstance(v, str) and "$(" in v])
+PYPL
+  fi
+} 2>&1 | tee "$EV/logs/06e-macro-info.log"
+
+# =============================================================================
 say "7. probe B: schema semantics for prefix header, script phase and extension"
 # =============================================================================
 # A dependency-free probe that FAILS to compile unless a prefix header is applied, writes a
@@ -745,7 +773,7 @@ else
   fi
 
   # `--console` keeps stdout/stderr (NSLog, abort reason) for the lifetime of the app.
-  measure 13d-launch "$WK" -- timeout "${LAUNCH_SECS:-90}" "${X[@]}" --phone "$DEV" launch --console "$BUNDLE" \
+  measure 13d-launch "$WK" -- timeout "${LAUNCH_SECS:-90}" "${X[@]}" --phone "$DEV" launch --oslog "$BUNDLE" \
     2>&1 | tee "$EV/logs/13d-launch.console.log"
   record launch_rc "$(rc_of 13d-launch)"
   sleep 10
@@ -816,6 +844,13 @@ else
     echo "runtime kind=probe: VLC app UI steps skipped (no VLC.app)" | tee "$EV/logs/13g-probe-note.log"
     tap_ui "xtool swift-only probe" 13g-probe-screen || true
   fi
+
+  # Full os_log + crash record for the app under test (explains an abort), then stop the
+  # device so the runner can wipe its private prefix cleanly.
+  timeout 90 "${X[@]}" --phone "$DEV" logs "$BUNDLE" 2>&1 | tail -80 | tee "$EV/logs/13p-oslog.log" || true
+  timeout 60 "${X[@]}" --phone "$DEV" shutdown 2>&1 | tail -2 \
+    || timeout 60 "${X[@]}" stop "$DEV" 2>&1 | tail -2 || true
+  sleep 3
 fi
 
 # =============================================================================
@@ -849,6 +884,7 @@ lines += [
     f"* probe D (.xib): rc={app('probe_xib_rc')}",
     f"* probe A + forced Darwin clang resource dir (root-cause experiment): rc={app('probe_rd_rc')} app={app('probe_rd_app')}",
     f"* probe E (Swift-only v2 app control): rc={app('probe_swift_rc')} app={app('probe_swift_app')}",
+    f"* #38 verification (macro Info.plist): build rc={app('macro_probe_build_rc')} app={app('macro_probe_app')}",
     f"* probe A + resource dir + module feature: rc={app('probe_rd_feature_rc')} app={app('probe_rd_feature_app')}",
     f"* x86sim Swift Build: setup rc={app('x86sim_swiftbuild_setup_rc')} pod rc={app('x86sim_pod_install_rc')} "
     f"xcodebuild -list rc={app('xcodebuild_list_rc')} build rc={app('xcodebuild_build_rc')} app={app('xcodebuild_app')}",
