@@ -252,8 +252,23 @@ if [[ -z "$NATIVE_DEBUG_APP" ]]; then
   fi
 fi
 
+# ======================================================== runtime / UITA
+if [[ "$phase" != "build" ]]; then
+  if [[ "$STAGE_DEBUG_SIM" == "passed" && -d "$BUILD_DIR/xtool/${APP_TARGET}.app" ]]; then
+    STAGE_RUNTIME="started"
+    export APP_BUNDLE="$BUILD_DIR/xtool/${APP_TARGET}.app"
+    if bash "$APP_DIR/run-runtime.sh"; then
+      STAGE_RUNTIME="passed"
+    else
+      STAGE_RUNTIME="failed"
+    fi
+  else
+    STAGE_RUNTIME="blocked: no simulator .app"
+  fi
+fi
+
 # ================================================ Release / device / tests
-if [[ "$STAGE_DEBUG_SIM" == "passed" ]]; then
+if [[ "$STAGE_DEBUG_SIM" == "passed" && "$phase" != "runtime" ]]; then
   if [[ -n "$XCODEBUILD" && -n "$NATIVE_DEBUG_APP" ]]; then
     STAGE_RELEASE_SIM="failed"
     log "=== native xcodebuild: Release simulator ==="
@@ -316,21 +331,6 @@ if [[ "$STAGE_DEBUG_SIM" == "passed" ]]; then
       cp "$BUILD_DIR/xtool/${APP_TARGET}.ipa" "$EVIDENCE_DIR/build/" 2>/dev/null || true
     fi
     STAGE_UNIT_TESTS="blocked: no test product in the xtool v2 host path"
-  fi
-fi
-
-# ======================================================== runtime / UITA
-if [[ "$phase" != "build" ]]; then
-  if [[ "$STAGE_DEBUG_SIM" == "passed" && -d "$BUILD_DIR/xtool/${APP_TARGET}.app" ]]; then
-    STAGE_RUNTIME="started"
-    export APP_BUNDLE="$BUILD_DIR/xtool/${APP_TARGET}.app"
-    if bash "$APP_DIR/run-runtime.sh"; then
-      STAGE_RUNTIME="passed"
-    else
-      STAGE_RUNTIME="failed"
-    fi
-  else
-    STAGE_RUNTIME="blocked: no simulator .app"
   fi
 fi
 
