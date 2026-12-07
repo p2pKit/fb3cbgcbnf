@@ -34,13 +34,46 @@ GIT
 chmod 755 "$WORK_DIR/bin/git"
 # Swift Build invokes xcstringstool/momc from the SDK toolchain. The central
 # runner installs only actool; expose x86sim's pinned implementations.
-for tool in xcstringstool momc; do
+real_swift=$(command -v swift)
+xsim=$(command -v x86sim)
+for tool in xcstringstool momc ibtool; do
 	cat > "$WORK_DIR/bin/$tool" <<EOF
 #!/bin/sh
-exec "$(command -v x86sim)" tool $tool "\$@"
+exec "$xsim" tool $tool "\$@"
 EOF
 	chmod 755 "$WORK_DIR/bin/$tool"
 done
+# Swift Build resolves toolchain tools from the platform/toolset bins and
+# creates a shim in the package's .xtool-tmp. Seed both locations.
+for dir in \
+	"${SWIFT_SDK_BUNDLE:-}/toolset/bin" \
+	"${SWIFT_SDK_BUNDLE:-}/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/bin" \
+	"${SWIFT_SDK_BUNDLE:-}/Developer/Platforms/iPhoneOS.platform/Developer/usr/bin"; do
+	[[ -d "$dir" ]] || continue
+	for tool in xcstringstool momc; do
+		cat > "$dir/$tool" <<EOF
+#!/bin/sh
+exec "$xsim" tool $tool "\$@"
+EOF
+		chmod 755 "$dir/$tool"
+	done
+done
+# xtool creates Package.swift in xtool/.xtool-tmp and then invokes `swift`.
+# Seed the xcstringstool shim as soon as that directory exists.
+export NNW_XSIM="$xsim" NNW_REAL_SWIFT="$real_swift"
+cat > "$WORK_DIR/bin/swift" <<'SWIFT_WRAPPER'
+#!/bin/sh
+if [ -d xtool/.xtool-tmp ]; then
+	for tool in xcstringstool momc; do
+		if [ ! -x "xtool/.xtool-tmp/$tool" ]; then
+			printf '#!/bin/sh\nexec "%s" tool %s "$@"\n' "$NNW_XSIM" "$tool" > "xtool/.xtool-tmp/$tool"
+			chmod 755 "xtool/.xtool-tmp/$tool"
+		fi
+	done
+fi
+exec "$NNW_REAL_SWIFT" "$@"
+SWIFT_WRAPPER
+chmod 755 "$WORK_DIR/bin/swift"
 export PATH="$WORK_DIR/bin:$PATH"
 export PYTHONDONTWRITEBYTECODE=1
 export X86SIM_DATA=${X86SIM_DATA:-/mnt/x86sim/data}
