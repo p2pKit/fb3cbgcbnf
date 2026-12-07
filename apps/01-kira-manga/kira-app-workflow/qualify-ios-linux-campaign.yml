@@ -243,7 +243,7 @@ jobs:
           QUALIFICATION_REPO: ${{ github.workspace }}/.qualification
           PLATFORM_REPO: ${{ github.workspace }}/.platform
           APP_CHECKOUT: ${{ github.workspace }}
-          REFRESH_LOCKS: ${{ inputs.refresh_dependencies && '1' || '0' }}
+          REFRESH_LOCKS: ${{ (github.event_name == 'push' || inputs.refresh_dependencies) && '1' || '0' }}
         run: bash .qualification/apps/01-kira-manga/scripts/qualify.sh
 
       - name: Confirm the application tree is unchanged

@@ -231,7 +231,7 @@ jobs:
           KIRA_PACKAGES_READ_TOKEN: ${{ secrets.KIRA_PACKAGES_READ_TOKEN }}
           QUALIFICATION_REPO: ${{ github.workspace }}
           PLATFORM_REPO: ${{ github.workspace }}/.platform
-          REFRESH_LOCKS: ${{ inputs.refresh_dependencies && '1' || '0' }}
+          REFRESH_LOCKS: ${{ (github.event_name == 'push' || inputs.refresh_dependencies) && '1' || '0' }}
         run: bash apps/01-kira-manga/scripts/qualify.sh
 
       - name: Upload simulator handoff (sanitized)
