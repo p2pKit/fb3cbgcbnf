@@ -1,0 +1,314 @@
+# Read-only iOS qualification probe for Sleet.
+#
+# Purpose: establish, empirically, whether this repository contains any iOS build
+# target that the pinned Linux Apple toolchain (xtool 4af76c88 + Xcode 27.2/27B52)
+# could consume. No application source, build config, or dependency is modified:
+# this workflow only reads the tree, records evidence, and (when credentials are
+# provisioned) attempts the documented pinned toolchain entry point.
+#
+# It never prints secret values; only presence booleans are emitted.
+
+name: qualify-ios-linux-campaign
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['qualify/ios-linux-campaign']
+    paths: ['.github/workflows/qualify-ios-linux-campaign.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qualify-ios-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  ios-target-evidence:
+    name: iOS target evidence scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Record exact revision
+        run: |
+          mkdir -p evidence
+          {
+            echo "commit=$(git rev-parse HEAD)"
+            echo "describe=$(git describe --tags --always 2>/dev/null || echo none)"
+            echo "ref=${GITHUB_REF}"
+          } | tee evidence/revision.txt
+
+      - name: Static iOS-target scan (read-only)
+        run: |
+          cat > "$RUNNER_TEMP/scan.py" <<'PY'
+          import json, os, re, sys
+          from collections import Counter
+
+          evidence_dir = sys.argv[1]
+          os.makedirs(evidence_dir, exist_ok=True)
+          EXCLUDE = {".git", "build", ".gradle", ".idea", "captures", ".cxx"}
+
+          files = []
+          for dirpath, dirnames, filenames in os.walk("."):
+              dirnames[:] = [d for d in dirnames if d not in EXCLUDE]
+              for name in filenames:
+                  files.append(os.path.relpath(os.path.join(dirpath, name), "."))
+
+          suffixes = Counter(os.path.splitext(f)[1].lower() for f in files)
+          dirs = set()
+          for f in files:
+              parts = f.split(os.sep)[:-1]
+              for i in range(1, len(parts) + 1):
+                  dirs.add(os.sep.join(parts[:i]))
+
+          indicators = {
+              "swift_source_files": [f for f in files if f.lower().endswith(".swift")],
+              "xcode_projects": [f for f in files if f.endswith(".pbxproj")],
+              "xcode_workspaces": [d for d in dirs if d.endswith(".xcworkspace")],
+              "swiftpm_manifests": [f for f in files if os.path.basename(f) == "Package.swift"],
+              "swiftpm_resolved": [f for f in files if os.path.basename(f) == "Package.resolved"],
+              "apple_ui_resources": [f for f in files if f.lower().endswith((".storyboard", ".xib", ".xcassets", ".entitlements"))],
+              "info_plists": [f for f in files if os.path.basename(f) == "Info.plist"],
+              "cocoapods_manifests": [f for f in files if os.path.basename(f) in ("Podfile", "Podfile.lock")],
+              "carthage_manifests": [f for f in files if os.path.basename(f) == "Cartfile"],
+              "ios_app_directories": [d for d in dirs if os.path.basename(d).lower() in ("iosapp", "ios")],
+          }
+
+          gradle_text = ""
+          for f in files:
+              if f.endswith((".gradle", ".gradle.kts")) or f.endswith(".toml") and "gradle" in f:
+                  try:
+                      gradle_text += "\n" + open(f, encoding="utf-8", errors="replace").read()
+                  except OSError:
+                      pass
+          tokens = {
+              "kotlin_multiplatform_plugin": r"kotlin\(\"multiplatform\"\)|kotlin-multiplatform|id\s*\(?['\"]multiplatform['\"]",
+              "kotlin_native_ios_targets": r"iosArm64|iosX64|iosSimulatorArm64|iosApp",
+              "compose_multiplatform": r"org\.jetbrains\.compose",
+              "xcode_framework_embed_task": r"embedAndSignAppleFrameworkForXcode",
+              "cocoapods_gradle_integration": r"kotlin\(\"native\.cocoapods\"\)|cocoapods\s*\{",
+          }
+          gradle_hits = {k: len(re.findall(v, gradle_text)) for k, v in tokens.items()}
+
+          settings = ""
+          for f in files:
+              if os.path.basename(f) == "settings.gradle":
+                  settings = open(f, encoding="utf-8", errors="replace").read()
+          modules = re.findall(r"include\s*\(?\s*['\"]([^'\"]+)['\"]", settings)
+
+          app_gradle = ""
+          for f in files:
+              if f in ("app/build.gradle", "app/build.gradle.kts"):
+                  app_gradle = open(f, encoding="utf-8", errors="replace").read()
+
+          def grab(pattern, text):
+              m = re.search(pattern, text)
+              return m.group(1) if m else None
+
+          android_facts = {
+              "compile_sdk": grab(r"compileSdk\s*=?\s*(\d+)", app_gradle),
+              "min_sdk": grab(r"minSdk\s*=?\s*(\d+)", app_gradle),
+              "target_sdk": grab(r"targetSdk\s*=?\s*(\d+)", app_gradle),
+              "namespace": grab(r"namespace\s*=?\s*['\"]([^'\"]+)['\"]", app_gradle),
+              "version_name": grab(r"versionName\s*=?\s*['\"]([^'\"]+)['\"]", app_gradle),
+          }
+
+          app_plugins = re.findall(r"id\s*\(?['\"]([a-z0-9.\-]+)['\"]", gradle_text)
+          app_plugins += ["libs.plugins." + name for name in
+                          re.findall(r"alias\s*\(\s*libs\.plugins\.([a-z0-9.\-]+)\s*\)", gradle_text)]
+
+          present = {k: len(v) for k, v in indicators.items()}
+          ios_present = any(v for v in present.values()) or any(gradle_hits.values())
+
+          report = {
+              "file_count": len(files),
+              "extension_histogram": dict(suffixes.most_common(12)),
+              "gradle_modules": modules,
+              "gradle_plugin_ids": sorted(set(app_plugins)),
+              "android_facts": android_facts,
+              "ios_indicator_counts": present,
+              "gradle_ios_token_hits": gradle_hits,
+              "ios_build_target_present": ios_present,
+          }
+          with open(os.path.join(evidence_dir, "ios-target-evidence.json"), "w") as fh:
+              json.dump(report, fh, indent=2, sort_keys=True)
+
+          lines = [
+              "## iOS target evidence scan",
+              "",
+              f"- files scanned (excluding VCS/build dirs): **{len(files)}**",
+              f"- Gradle modules: `{', '.join(modules) if modules else 'none'}`",
+              f"- Android SDK facts: `{android_facts}`",
+              "",
+              "| iOS build indicator | matches |",
+              "|---|---|",
+          ]
+          lines += [f"| {k} | {v} |" for k, v in present.items()]
+          lines += [f"| gradle token `{k}` | {v} |" for k, v in gradle_hits.items()]
+          lines += ["", f"**iOS build target present: `{ios_present}`**", ""]
+          summary = "\n".join(lines)
+          print(summary)
+          with open(os.path.join(os.environ["GITHUB_STEP_SUMMARY"]), "a") as fh:
+              fh.write(summary + "\n")
+          if ios_present:
+              print("UNEXPECTED: iOS build inputs found; investigate before claiming absence.")
+              sys.exit(3)
+          print("CONFIRMED: repository contains no iOS build inputs.")
+          PY
+          mkdir -p evidence
+          python3 "$RUNNER_TEMP/scan.py" evidence | tee evidence/ios-target-scan.log
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-target-evidence
+          path: evidence/
+          retention-days: 7
+
+  pinned-toolchain-probe:
+    name: Pinned toolchain prerequisite probe
+    needs: ios-target-evidence
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      QUALIFICATION_COMPONENT_AGE_IDENTITY: ${{ secrets.QUALIFICATION_COMPONENT_AGE_IDENTITY }}
+      IOS_LINUX_GHCR_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+      QUALIFICATION_COMPONENT_REGISTRY_REF: ${{ vars.QUALIFICATION_COMPONENT_REGISTRY_REF }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Record credential presence (booleans only)
+        run: |
+          mkdir -p evidence
+          has_age=no; [ -n "${QUALIFICATION_COMPONENT_AGE_IDENTITY:-}" ] && has_age=yes
+          has_token=no; [ -n "${IOS_LINUX_GHCR_TOKEN:-}" ] && has_token=yes
+          has_ref=no; [ -n "${QUALIFICATION_COMPONENT_REGISTRY_REF:-}" ] && has_ref=yes
+          {
+            echo "secret_QUALIFICATION_COMPONENT_AGE_IDENTITY=$has_age"
+            echo "secret_IOS_LINUX_GHCR_TOKEN=$has_token"
+            echo "var_QUALIFICATION_COMPONENT_REGISTRY_REF=$has_ref"
+          } | tee evidence/credentials.txt
+
+      - name: Anonymous registry reachability (documents credential requirement)
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' \
+            "https://ghcr.io/v2/ios-linux/qualification-xtool-ci/manifests/sha256:e9eaeab04f49fa45c46b7910070188e0c0c53434b5cf6ceed425fdd1ceef4986" \
+            -H 'Accept: application/vnd.oci.image.manifest.v1+json' || echo 000)
+          echo "anonymous_manifest_http_status=$code" | tee evidence/registry-anonymous.txt
+
+      - name: Attempt pinned xtool build entry point (only if credentials provisioned)
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          if [ -z "${IOS_LINUX_GHCR_TOKEN:-}" ]; then
+            {
+              echo "probe=skipped"
+              echo "reason=IOS_LINUX_GHCR_TOKEN not provisioned in this repository"
+              echo "expected_entry_point=xtool build (requires Package.swift or xtool.yml)"
+            } | tee evidence/toolchain-probe.txt
+            printf '### Toolchain probe: BLOCKED-PREREQUISITE\n\n`IOS_LINUX_GHCR_TOKEN` is not provisioned; pinned xtool/x86sim images cannot be pulled.\n' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends squashfs-tools zstd jq curl
+          curl -fsSL -o "$RUNNER_TEMP/oras.tgz" \
+            https://github.com/oras-project/oras/releases/download/v1.4.0/oras_1.4.0_linux_amd64.tar.gz
+          tar -xzf "$RUNNER_TEMP/oras.tgz" -C "$RUNNER_TEMP" oras
+          install -m755 "$RUNNER_TEMP/oras" "$RUNNER_TEMP/bin-oras"
+
+          export DOCKER_CONFIG="$RUNNER_TEMP/docker"
+          mkdir -p "$DOCKER_CONFIG"
+          printf '%s' "$IOS_LINUX_GHCR_TOKEN" | "$RUNNER_TEMP/bin-oras" login ghcr.io \
+            -u "${GITHUB_ACTOR}" --password-stdin >/dev/null
+
+          image="ghcr.io/ios-linux/qualification-xtool-ci@sha256:e9eaeab04f49fa45c46b7910070188e0c0c53434b5cf6ceed425fdd1ceef4986"
+          mkdir -p "$RUNNER_TEMP/xtool"
+          "$RUNNER_TEMP/bin-oras" manifest fetch "$image" > "$RUNNER_TEMP/xtool/manifest.json"
+          rev=$(jq -er '.annotations["org.opencontainers.image.revision"]' "$RUNNER_TEMP/xtool/manifest.json")
+          echo "xtool_image_revision=$rev" | tee evidence/toolchain-probe.txt
+          [ "$rev" = "4af76c8807293861beb9fe948b781477ec3d35bf" ]
+
+          ( cd "$RUNNER_TEMP/xtool" && "$RUNNER_TEMP/bin-oras" pull "$image" --output . )
+          appimage=$(ls "$RUNNER_TEMP"/xtool/*.AppImage | head -1)
+          offset=$(python3 - "$appimage" <<'PY'
+          import struct, sys
+          with open(sys.argv[1], "rb") as fh:
+              head = fh.read(16)
+          print(struct.unpack("<I", head[8:12])[0])
+          PY
+          )
+          unsquashfs -offset "$offset" -d "$RUNNER_TEMP/xtool/extracted" "$appimage" >/dev/null
+          root="$RUNNER_TEMP/xtool/extracted/usr"
+          xtool() { LD_LIBRARY_PATH="$root/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$root/bin/xtool" "$@"; }
+          xtool --version | tee -a evidence/toolchain-probe.txt || true
+          set +e
+          out=$(xtool build 2>&1); rc=$?
+          set -e
+          printf '%s\n' "$out" | head -40 | tee -a evidence/toolchain-probe.txt
+          echo "xtool_build_exit_code=$rc" | tee -a evidence/toolchain-probe.txt
+          printf '### Toolchain probe: xtool build exit `%s`\n\n```\n%s\n```\n' "$rc" "$(printf '%s\n' "$out" | head -20)" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: toolchain-probe
+          path: evidence/
+          retention-days: 7
+
+  native-android-sanity:
+    name: Native Android corroboration (out of iOS scope)
+    needs: ios-target-evidence
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Assemble debug APK and run JVM unit tests
+        run: |
+          mkdir -p evidence
+          set +e
+          sh gradlew --no-daemon --console=plain :app:assembleDebug :app:testDebugUnitTest \
+            > "$RUNNER_TEMP/gradle.log" 2>&1
+          rc=$?
+          tail -40 "$RUNNER_TEMP/gradle.log"
+          echo "gradle_exit_code=$rc" | tee evidence/android-sanity.txt
+          echo "apk_present=$(test -n "$(find app/build/outputs/apk/debug -name '*.apk' -print -quit 2>/dev/null)" && echo yes || echo no)" | tee -a evidence/android-sanity.txt
+          python3 - <<'PY' | tee -a evidence/android-sanity.txt
+          import glob, xml.etree.ElementTree as ET
+          totals = dict(tests=0, failures=0, errors=0, skipped=0)
+          suites = 0
+          for path in glob.glob("app/build/test-results/testDebugUnitTest/*.xml"):
+              root = ET.parse(path).getroot()
+              suites += 1
+              for key in totals:
+                  totals[key] += int(root.get(key, 0) or 0)
+          print(f"unit_test_suites={suites}")
+          for key, value in totals.items():
+              print(f"unit_test_{key}={value}")
+          PY
+          exit 0
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-sanity
+          path: evidence/
+          retention-days: 7
