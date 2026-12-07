@@ -169,3 +169,20 @@ Runs: [`47900866960`](https://github.com/ios-linux/ios-linux-qualification/actio
   `ASSETCATALOG_COMPILER_APPICON_NAME` do not avoid it.
 * Runtime/UITA still not executed (no `.app`); the full runtime path (install, launch, Firefox
   accessibility suite, fixtures) is wired in the same script and runs automatically once an `.app` exists.
+
+
+---
+
+## 10. Sticker-pack actool fix (`x86sim` PR #87) — app compiles; strip gap remains
+
+Runs [`47913977056`](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47913977056),
+[`47918301857`](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47918301857)
+(`run-full-qualification.sh`):
+
+* actool sticker flags fixed → the `Sticker.appex` catalog no longer crashes actool.
+* **1,540 Swift files compile**, all six `.appex` link, 114-target plan resolves.
+* Sole failure: `strip -D -S -no_atom_info` on `Sentry.framework` →
+  `llvm-strip: unsupported load command (cmd=0x36)` (`LC_ATOM_INFO`). Filed `ios-linux/xtool#75`;
+  `COPY_PHASE_STRIP=NO STRIP_INSTALLED_PRODUCT=NO` do not suppress the task.
+* `Client.app` not produced, so install/launch/UITA still did not run; the script runs them
+  automatically as soon as packaging completes.
