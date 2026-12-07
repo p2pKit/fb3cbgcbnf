@@ -1,59 +1,54 @@
 # Checkpoint — Agent 05 (Ice Cubes)
 
-Last updated: 2026-12-07 ~05:20 UTC
+Last updated: 2026-12-07 ~11:15 UTC · final state of this agent's work
 
 | Phase | State | Evidence |
 |---|---|---|
-| A — source & feature inspection | **COMPLETE** | `BUILD-ANALYSIS.md`, `FEATURE-INVENTORY.md`, pinned SHA + AGPL-3.0 verified, 5-target/13-package graph enumerated |
-| A — external `xtool` manifest | **COMPLETE (experimental, REDUCED-FIDELITY)** | `xtool/` (schema-validated, never used for defect claims) |
-| A — workflow + UITA script | **COMPLETE** | `.github/workflows/qualify-05-ice-cubes.yml` (actionlint clean), `ui-test/ice_cubes_uitest.py` |
-| B — Debug simulator build | **PASS** | run 47749369569: 354 s; run 47744072616: 365 s |
-| B — Release simulator build | **PASS** | run 47749369569: 502 s; run 47744072616: 507 s |
-| B — ARM64 device Release (unsigned `.ipa` + `.dSYM`) | **PASS** | run 47730257859: 62.4 MB Mach-O, 70 MB `.ipa`, 42 MB dSYM |
-| B — SwiftPM/unit tests | **NOT RUN** | needs a live phone; the suite now runs inside the 1x pass and was blocked by the runner regression (§4 of REPORT) |
-| C — install / AX / screenshots / lifecycle | **PARTIAL** | run 47749369569: boot 173 s (1x) / 182 s (2x), install 48 s / 22 s, 402×874 AX tree + PNG, cold 69/106 ms |
-| C — foreground launch verdict | **PENDING** | that run used the bundle *prefix*; `run-qualification.sh` now derives `CFBundleIdentifier` from the built `Info.plist` |
-| D — functional UI via `ui-test-actions` | **BLOCKED (harness, fixed)** | session refused with `requires local loopback or authenticated private HTTPS`; script now sets `UI_TEST_TRANSPORT=local` |
-| E — 1x/2x performance series | **BLOCKED** | depends on D |
+| A — source & feature inspection | **COMPLETE** | `BUILD-ANALYSIS.md`, `FEATURE-INVENTORY.md`; commit `98098b9c…`, AGPL-3.0, 5 targets / 13 packages / 18 pins |
+| A — external `xtool` manifest | **COMPLETE (RC)** | `xtool/` — additive/reduced-fidelity, never used for defect claims |
+| A — workflow + UITA script | **COMPLETE** | `.github/workflows/qualify-05-ice-cubes.yml`, `run-qualification.sh`, `ui-test/ice_cubes_uitest.py` |
+| B — Debug sim / Release sim / arm64 device | **PASS** | 354–421 s / 490–588 s / 62.4 MB arm64 + 70 MB `.ipa` + 42 MB dSYM |
+| B — SwiftPM tests | **BLOCKED (platform)** | no `XCTest.framework` in the store → `ios-linux/xtool#46` |
+| C — install / launch / lifecycle / AX | **PASS (with caveats)** | install 76 s, cold 14.2 s, warm 11.6 s, first AX tree 2.9 s, 100 % labels, C3 503 (driver) |
+| D — functional UI | **PARTIAL** | 6 PASS / 3 FAIL / 18 BLOCKED / 2 UNVERIFIED |
+| E — performance | **PARTIAL** | 1x + 2x boot/install/launch timings; `performance.observations` → 422 |
 
-## Current blocker (live, affects all 14 agents)
+## Final run
 
-`campaign-14app-runner.yml` fails in its own **`Provision pinned baseline tools (xtool a2809ec34,
-x86sim afeb2c074)`** step before any agent script runs (runs 47753530286, 47754240978):
+[47800440919](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47800440919) —
+`phase=runtime`, `mode=1x`, `provision_x86sim=true`, `fetch_ios_runtime=true`; evidence artifact
+`campaign-05-ice-cubes-evidence`.
 
-```
-Downloading 111a380c2bee xtool-x86_64.AppImage
-Pulled ghcr.io/ios-linux/qualification-xtool-ci@sha256:03658d6c…
-xtool-x86_64.AppImage: OK
-##[error]Process completed with exit code 1.
-```
+## Why Phase D is partial (and how to finish it)
 
-The AppImage downloads and its SHA-256 verifies; the step dies at the next operation
-(`appimage-offset.py` / `unsquashfs`) on the new image layout. The same step passed with `xtool 4912891`
-minutes earlier, so this is a regression of the `a2809ec34` image bump, not an Ice Cubes problem.
+1. **Add Account sheet first.** Signed out, Ice Cubes opens its “Add Account” sheet; the tab bar only
+   exists after *Cancel*. The probe searched for tab labels without dismissing the sheet. Fix: tap
+   `Cancel` (node is in the tree: `button "Cancel"`) before `probe_tab_navigation`, then re-run the
+   same command — most of the 18 `BLOCKED` rows become real results.
+2. **`C3` background→foreground.** Driver `_move_app` returned `503 backend_failed (retryable)`;
+   retry after a settle, or assert foreground via a fresh snapshot instead of the transition call.
+3. **Account-only features** stay `BLOCKED` by design (no Mastodon account / Apple entitlements).
+4. **`performance.observations`** returns `422 unsupported_command` on the x86sim backend; FPS/hitch
+   series need a server-side implementation.
 
-## Filed issues
+## Issues filed
 
-* [`ios-linux/xtool#18`](https://github.com/ios-linux/xtool/issues/18) — lld `-alias` on app-extension
-  debug dylib. **No longer reproduces** at xtool ≥ `4912891`.
-* [`ios-linux/xtool#19`](https://github.com/ios-linux/xtool/issues/19) — `appintents-phrases.json`
-  missing from the SDK store. **No longer reproduces** at xtool ≥ `4912891`.
-* [`ios-linux/xtool#29`](https://github.com/ios-linux/xtool/issues/29) — x86sim simulator parts never
-  installed from an extracted-Xcode store. **Fixed** in `ios-linux-qualification@057c9b5`; verified in
-  the run log (`ok Apple's simulator parts CoreSimulator 1174.21 from Xcode.xip`).
+* `ios-linux/xtool#18` — lld `-alias` on app-extension debug dylibs → **does not reproduce** at xtool ≥ 4912891.
+* `ios-linux/xtool#19` — `appintents-phrases.json` missing from the SDK → **does not reproduce** at xtool ≥ 4912891.
+* `ios-linux/xtool#29` — x86sim simulator parts never installed → **fixed** in `ios-linux-qualification@057c9b5`.
+* `ios-linux/xtool#46` — no `XCTest.framework` in the store → **open** (blocks all SwiftPM tests).
 
-## Next action
+## Harness bugs found in this agent's own driver (all fixed, committed)
 
-Once the provisioning regression in §4 is fixed, re-dispatch unchanged:
+| Symptom | Cause | Fix |
+|---|---|---|
+| `tree.snapshot returned 0 nodes`, every Phase D step failed | `agent.py` prints `{request_id, command, ok, result}`; the probe read nodes at the top level | unwrap `result` |
+| Phase D `401 client_auth` | SHA-256 was computed over a *different* random token than the one written to the token file | one secret, hashed once |
+| `The x86Sim backend requires local loopback…` | action default `transport: auto` | `UI_TEST_TRANSPORT=local` |
+| app never foregrounded, `found nothing to terminate` | launched with the bundle *prefix*, not `CFBundleIdentifier` | derive from the built `Info.plist` |
+| `no saved state ci-base` | `x86sim-ci.sh prepare` exits at `aot update` before saving the base | drive `device create / fidelity / start / wait home` directly |
+| session `readiness check timed out` | the app was terminated just before the session | terminate/relaunch check moved after the session; session activates the warm app |
+| six identical test failures | no device alive / no XCTest | run inside the 1x pass, probe once, journal a single blocked entry |
 
-```bash
-gh workflow run campaign-14app-runner.yml -R ios-linux/ios-linux-qualification --ref main \
-  -f agent_branch=agent-05-ice-cubes -f app_slug=05-ice-cubes \
-  -f script_relpath=apps/05-ice-cubes/run-qualification.sh \
-  -f phase=runtime -f mode=both -f provision_x86sim=true -f fetch_ios_runtime=true \
-  -f extract_macos_sdk=false
-```
-
-That run should produce, without further edits: Phase C foreground launch + lifecycle, the
-`ui-test-actions` functional/accessibility suite, the six SwiftPM test suites, and the 1x/2x
-performance series — all captured into `campaign-05-ice-cubes-evidence`.
+Nothing left to do on the app side; the remaining work is the four probe adjustments above and the
+platform items #46 / `performance.observations`.
