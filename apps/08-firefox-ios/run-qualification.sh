@@ -219,6 +219,39 @@ note "size=$(du -sh "$FF" | cut -f1) files=$(git -C "$FF" ls-files | wc -l)"
 } > "$EVIDENCE_DIR/01-checkout.txt"
 
 # --------------------------------------------------------------------------- #
+# 1b. git transport probe — does xtool's bundled LD_LIBRARY_PATH break git?
+# --------------------------------------------------------------------------- #
+section "git transport probe"
+XTOOL_LIB=""
+for cand in "$RUNNER_TEMP/baseline-tools/xtool/extracted/usr/lib" \
+            "/home/runner/work/_temp/baseline-tools/xtool/extracted/usr/lib"; do
+  [ -d "$cand" ] && XTOOL_LIB=$cand && break
+done
+note "xtool bundled lib dir: ${XTOOL_LIB:-not found}"
+{
+  echo "# git transport A/B"
+  echo
+  echo "xtool_lib=${XTOOL_LIB:-none}"
+  echo
+  echo "## A: ambient environment (what SwiftPM uses outside xtool)"
+  rm -rf "$WORK_DIR/gitprobe-a"
+  timeout 90 git clone --depth 1 --quiet https://github.com/danger/swift.git "$WORK_DIR/gitprobe-a" 2>&1 | tail -6
+  echo "clone_exit=$?"
+  echo
+  echo "## B: with xtool's bundled lib directory prepended (what xtool's children inherit)"
+  rm -rf "$WORK_DIR/gitprobe-b"
+  LD_LIBRARY_PATH="${XTOOL_LIB:-/nonexistent}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+    timeout 90 git clone --depth 1 --quiet https://github.com/danger/swift.git "$WORK_DIR/gitprobe-b" 2>&1 | tail -6
+  echo "clone_exit=$?"
+  echo
+  echo "## C: which libnghttp2 each path resolves"
+  echo "ambient: $(LD_LIBRARY_PATH="$LD_LIBRARY_PATH" ldd /usr/lib/git-core/git-remote-https 2>/dev/null | grep -i nghttp2 || echo none)"
+  echo "xtool  : $(LD_LIBRARY_PATH="${XTOOL_LIB:-/nonexistent}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ldd /usr/lib/git-core/git-remote-https 2>/dev/null | grep -i nghttp2 || echo none)"
+  ls -la "${XTOOL_LIB:-/nonexistent}"/libnghttp2* 2>/dev/null || true
+} > "$EVIDENCE_DIR/01b-git-transport.md" 2>&1
+cat "$EVIDENCE_DIR/01b-git-transport.md"
+
+# --------------------------------------------------------------------------- #
 # 2. Attempt A — the application's own build entry point
 # --------------------------------------------------------------------------- #
 BUDGET_REMAINING=$(remaining)
@@ -262,8 +295,31 @@ sed -n '1,36p' "$EVIDENCE_DIR/02-import-census.md"
 # --------------------------------------------------------------------------- #
 section "prepare external manifest"
 mkdir -p "$SCHEMA_DIR"
-cp "$APP_DIR/xtool.yml" "$SCHEMA_DIR/xtool.yml"
-note "manifest: $SCHEMA_DIR/xtool.yml (copied verbatim from apps/08-firefox-ios/xtool.yml)"
+# xtool.yml v2 rejects globs ("Original host source file not found"), so
+# enumerate the same source membership the Client target owns, one path each.
+python3 - "$APP_DIR/xtool.yml" "$SCHEMA_DIR/xtool.yml" "$FF" <<'ENUM_EOF'
+import pathlib, sys
+src, dst, ff = sys.argv[1], sys.argv[2], pathlib.Path(sys.argv[3])
+lines = pathlib.Path(src).read_text().splitlines()
+start = next(i for i, l in enumerate(lines) if l.strip() == "sources:")
+end = start + 1
+while end < len(lines) and (lines[end].startswith("    ") or not lines[end].strip()):
+    end += 1
+roots = ["Client", "Shared", "Storage", "Account", "Sync", "Providers", "RustFxA"]
+files = []
+for root in roots:
+    d = ff / "firefox-ios" / root
+    if not d.is_dir():
+        continue
+    for f in sorted(d.rglob("*")):
+        if f.suffix in (".swift", ".m") and f.is_file():
+            files.append("../firefox-ios/" + str(f.relative_to(ff / "firefox-ios")))
+block = ["  sources:"] + ["    - " + f for f in files]
+out = lines[:start] + block + lines[end:]
+pathlib.Path(dst).write_text("\n".join(out) + "\n")
+print("enumerated_sources=" + str(len(files)))
+ENUM_EOF
+note "manifest: $SCHEMA_DIR/xtool.yml (glob block replaced by a literal file list)"
 
 BUDGET_REMAINING=$(remaining)
 record_attempt "03-attempt-b-external-manifest" 600 "$SCHEMA_DIR" \
@@ -317,14 +373,17 @@ echo "resolve_exit=$?" >> "$EVIDENCE_DIR/04-attempt-c-resolve.log"
 tail -8 "$EVIDENCE_DIR/04-attempt-c-resolve.log"
 
 section "SwiftPM invocation matrix (stop at first success)"
-try_swift_form "05a-swift-sdk-id"            420 --swift-sdk darwin                          || true
-[ -z "$SWIFT_FORM_NAME" ] && { try_swift_form "05b-sdk-id-plus-triple" 420 --swift-sdk darwin --triple "$SIM_TRIPLE" || true; }
-[ -z "$SWIFT_FORM_NAME" ] && { try_swift_form "05c-device-triple"      420 --swift-sdk "$DEV_TRIPLE" || true; }
-[ -z "$SWIFT_FORM_NAME" ] && { try_swift_form "05d-simulator-triple"   300 --swift-sdk "$SIM_TRIPLE" || true; }
+
+# Decisive probe: the native Swift-SDK path failed with "unable to find platform
+# for 'iphoneos'/'iphonesimulator'" while XCODE_EXTRA_PLATFORM_FOLDERS was unset.
+# Re-run the *same* form with that variable exported.
+export XCODE_EXTRA_PLATFORM_FOLDERS="${SWIFT_SDK_BUNDLE}/Developer/Platforms"
+export PATH="${SWIFT_SDK_BUNDLE}/toolset/bin:${PATH}"
+try_swift_form "05a-sdk-triple-with-extra-platforms" 600 --swift-sdk "$SIM_TRIPLE" || true
+[ -z "$SWIFT_FORM_NAME" ] && { try_swift_form "05b-sdk-device-with-extra-platforms" 600 --swift-sdk "$DEV_TRIPLE" || true; }
+[ -z "$SWIFT_FORM_NAME" ] && { try_swift_form "05c-sdk-id-with-extra-platforms" 600 --swift-sdk darwin --triple "$SIM_TRIPLE" || true; }
 if [ -z "$SWIFT_FORM_NAME" ] && [ -f "${SWIFT_SDK_BUNDLE:-}/toolset-swb.json" ]; then
-  export XCODE_EXTRA_PLATFORM_FOLDERS="${SWIFT_SDK_BUNDLE}/Developer/Platforms"
-  export PATH="${SWIFT_SDK_BUNDLE}/toolset/bin:${PATH}"
-  try_swift_form "05e-swiftbuild-toolset" 600 \
+  try_swift_form "05d-swiftbuild-toolset" 600 \
     --triple "$SIM_TRIPLE" --toolset "${SWIFT_SDK_BUNDLE}/toolset-swb.json" || true
 fi
 
@@ -334,6 +393,12 @@ if [ -n "$SWIFT_FORM_NAME" ]; then
     swift build "${SWIFT_FORM_ARGS[@]}" -c release --target WebEngine
   if (( $(remaining) > 1200 )); then
     BUDGET_REMAINING=$(remaining)
+    # SwiftPM looks up `actool` relative to the package directory while processing
+    # SiteImageView's xcassets, so provide the pinned host actool there.
+    if [ -n "${ACTOOL_BIN:-}" ] && [ -x "${ACTOOL_BIN}" ]; then
+      ln -sf "${ACTOOL_BIN}" "$FF/BrowserKit/actool"
+      note "linked actool into the package dir: $ACTOOL_BIN"
+    fi
     record_attempt "07-attempt-c-tests-compile" 900 "$FF/BrowserKit" \
       swift build "${SWIFT_FORM_ARGS[@]}" -c debug --build-tests
   else
@@ -425,7 +490,7 @@ else
   section "Glean code generation"
   mkdir -p "$WORK_DIR/glean/client" "$WORK_DIR/glean/storage"
   CLIENT_YAMLS=()
-  for f in metrics.yaml pings.yaml; do
+  for f in metrics.yaml pings.yaml tags.yaml; do
     [ -f "$FF/firefox-ios/Client/Glean/$f" ] && CLIENT_YAMLS+=("$FF/firefox-ios/Client/Glean/$f")
   done
   [ -f "$FF/firefox-ios/Client/Glean/probes/metrics.yaml" ] && \
