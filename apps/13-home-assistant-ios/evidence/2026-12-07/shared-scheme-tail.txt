@@ -1,0 +1,12 @@
+PruneExplicitPrecompiledModules /home/runner/work/_temp/campaign-private/work/dd-shared/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules
+
+PruneExplicitPrecompiledModules /home/runner/work/_temp/campaign-private/work/dd-shared/SDKExplicitPrecompiledModules
+
+note: Run script build phase 'Run SwiftLint' will be run during every build because the option to run the script phase "Based on dependency analysis" is unchecked.
+** BUILD FAILED **
+
+
+The following build commands failed:
+	PhaseScriptExecution Run\ SwiftGen /home/runner/work/_temp/campaign-private/work/dd-shared/Build/Intermediates.noindex/HomeAssistant.build/Debug-iphonesimulator/Codegen.build/Script-111711F725B29AFC003C149E.sh (in target 'Codegen' from project 'HomeAssistant')
+	Building project HomeAssistant with scheme Shared-iOS
+(2 failures)

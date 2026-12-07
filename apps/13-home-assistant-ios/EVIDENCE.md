@@ -136,14 +136,25 @@ Also validated: `python3 -m py_compile` on the audit script and the UITA journey
 `bash -n` on `ha-isolated-instance.sh`, and `--dry-run` on the journey (prints the
 step plan without a session).
 
-## 7. Not run — and why
+## 7. Phase B — executed on the central runner
 
-| Item | Status | Prerequisite |
+The campaign blocker was resolved by `ios-linux/ios-linux-qualification`
+(`campaign-14app-runner.yml`), which provisions the pinned toolchain with its own
+credentials and unsets them before running `run-qualification.sh`.
+
+| Item | Status | Measured result |
 |---|---|---|
-| `xtool`/`x86sim` provisioning, Xcode store decryption | **not run** | `IOS_LINUX_GHCR_TOKEN`, `QUALIFICATION_COMPONENT_AGE_IDENTITY` |
-| Debug/Release simulator `.app`, device `.ipa`/`.dSYM` | **not run** | above |
-| `Tests-Unit`, x86sim install/launch/lifecycle | **not run** | above |
-| Isolated Home Assistant instance + UITA journey | **not run** | above (and a built `.app`) |
-| 1x/2x performance | **not run** | above |
+| Toolchain provisioning, SDK install | ✅ executed | xcodebuild front end works; 19 targets / 20 schemes listed |
+| Debug simulator, as configured | 🔴 failed (65) | `Unable to find sdk 'watchos'` before signing |
+| Debug simulator, signing override | 🔴 failed (65) | same |
+| Debug simulator, full SDK (no `--slim`) | 🔴 not possible | store has no `WatchOS.platform` (platform listings in `evidence/`) |
+| `Shared-iOS` scheme (watch-free) | 🔴 failed (65) | 61-target graph + SPM compile OK, then `Run SwiftGen` → `no such module 'AppKit'` |
+| `Extensions-Widgets` scheme | 🔴 failed (65) | watchOS graph error |
+| Release simulator / device `.ipa`+`.dSYM` | ⚪ not reached | downstream of the same schemes |
+| `Tests-Unit` | ⚪ not reached | builds `App`; same blocker |
+| x86sim install/launch/lifecycle | ⚪ not run | no `.app` |
+| Isolated Home Assistant + UITA journey | ⚪ not run | no `.app`; harness committed |
+| 1x/2x performance | ⚪ not measured | no launchable process |
 
-No substitute artifact, stub app, or mocked result was produced for any of these.
+Run links and sanitized log excerpts: `evidence/2026-12-07/`. No substitute
+artifact, stub app, or mocked result was produced for the unexecuted phases.

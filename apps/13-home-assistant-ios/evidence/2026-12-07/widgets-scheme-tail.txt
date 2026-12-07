@@ -1,0 +1,10 @@
+error: Unable to find sdk 'watchos'
+error: Couldn't look up product type 'com.apple.product-type.application' in domain '': Couldn't load spec with identifier 'com.apple.product-type.application'
+warning: There are no architectures to compile for because the VALID_ARCHS build setting is an empty list.
+note: Run script build phase 'Fix Xcode 12.5+ Dependency Issues' will be run during every build because the option to run the script phase "Based on dependency analysis" is unchecked.
+** BUILD FAILED **
+
+
+The following build commands failed:
+	Building project HomeAssistant with scheme Extensions-Widgets
+(1 failure)

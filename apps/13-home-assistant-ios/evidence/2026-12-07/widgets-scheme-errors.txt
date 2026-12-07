@@ -1,0 +1,6 @@
+      3 error: Unable to find sdk 'watchos'
+      1 error: Unable to resolve product type 'com.apple.product-type.application'
+      1 error: Unable to resolve product type 'com.apple.product-type.app-extension'
+      1 error: Couldn't look up product type 'com.apple.product-type.application' in domain '': Couldn't load spec with identifier 'com.apple.product-type.application'
+      1 error: Couldn't look up product type 'com.apple.product-type.app-extension' in domain '': Couldn't load spec with identifier 'com.apple.product-type.app-extension'
+      1 ** BUILD FAILED **

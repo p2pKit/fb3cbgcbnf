@@ -1,0 +1,8 @@
+      1 error: SwiftCompile normal x86_64 failed with a nonzero exit code. Command line:     cd /home/runner/work/_temp/campaign-private/work/app
+      1 error: Build failed
+      1 PhaseScriptExecution Run\ SwiftGen /home/runner/work/_temp/campaign-private/work/dd-shared/Build/Intermediates.noindex/HomeAssistant.build/Debug-iphonesimulator/Codegen.build/Script-111711F725B29AFC003C149E.sh (in target 'Codegen' from project 'HomeAssistant')
+      1 /home/runner/work/_temp/campaign-private/work/app/BuildTools/.build/checkouts/SwiftGen/Sources/SwiftGenKit/Parsers/Colors/ColorsCLRFileParser.swift:7:8: [1;31merror: [1;39mno such module 'AppKit'[0;0m
+      1 ** BUILD FAILED **
+      1    [0;36m|[0;0m        `- [1;31merror: [1;39mno such module 'AppKit'[0;0m
+      1  [0;36m7 |[0;0m import AppKit
+      1 	PhaseScriptExecution Run\ SwiftGen /home/runner/work/_temp/campaign-private/work/dd-shared/Build/Intermediates.noindex/HomeAssistant.build/Debug-iphonesimulator/Codegen.build/Script-111711F725B29AFC003C149E.sh (in target 'Codegen' from project 'HomeAssistant')
