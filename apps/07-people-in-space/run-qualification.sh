@@ -268,7 +268,28 @@ PY
 log "stage: xtool dev build (Debug, simulator)"
 ( cd "$app" && SDKROOT="$SDKROOT_SIM" xtool dev build --configuration debug \
     --triple arm64-apple-ios-simulator --receipt "$b/receipt-debug-sim.json" ) \
-  > "$b/xtool-debug-sim.log" 2>&1 || true
+  > "$b/xtool-debug-sim.log" 2>&1 || host_build_rc=$?
+
+# Retry without the harness-supplied toolchain flags: if xtool's own base flags already
+# resolve the SDK's Swift resources, the extra -resource-dir can perturb Clang's importer.
+if (( ${host_build_rc:-0} != 0 )); then
+  /usr/bin/python3 - "$app" <<'RETRYPY'
+import sys
+from pathlib import Path
+import yaml
+app = Path(sys.argv[1])
+data = yaml.safe_load((app / "xtool.yml").read_text())
+flags = [f for f in data["host"].get("extraSwiftFlags", [])
+         if f not in ("-resource-dir", "-Xfrontend", "-enable-cross-import-overlays")
+         and not f.endswith("/usr/lib/swift")]
+data["host"]["extraSwiftFlags"] = flags
+(app / "xtool.yml").write_text(yaml.safe_dump(data, sort_keys=False))
+print("retry manifest flags:", flags)
+RETRYPY
+  ( cd "$app" && SDKROOT="$SDKROOT_SIM" xtool dev build --configuration debug \
+      --triple arm64-apple-ios-simulator --receipt "$b/receipt-debug-sim-retry.json" ) \
+    > "$b/xtool-debug-sim-retry.log" 2>&1 || true
+fi
 
 sim_app=$(find "$app" -maxdepth 4 -name '*.app' -type d -newer "$b/environment.txt" 2>/dev/null | head -1 || true)
 [[ -n $sim_app ]] || sim_app=$(find "$app" -maxdepth 4 -name '*.app' -type d | head -1 || true)

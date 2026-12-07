@@ -93,8 +93,6 @@ fi
 compile_one() {
   local module=$1 source=$2
   local include_flags=()
-  local dir
-  for dir in "${include_dirs[@]}"; do include_flags+=(-I "$dir"); done
   swiftc -target "$triple" -sdk "$sdkroot" -parse-as-library \
     -swift-version 5 -resource-dir "$swift_resources" \
     -package-name PeopleInSpaceSwiftExport \
@@ -137,12 +135,6 @@ done
 {
   echo "-I"
   echo "$out"
-  for dir in "${include_dirs[@]}"; do
-    echo "-I"
-    echo "$dir"
-    echo "-Xcc"
-    echo "-I$dir"
-  done
   for map in "${module_maps[@]}"; do
     echo "-Xcc"
     echo "-fmodule-map-file=$map"
