@@ -1,17 +1,14 @@
 #!/usr/bin/env bash
-# Agent 02 — Mobile Release Kit: round 15 — verify `xtool sign --verify` on bundles.
+# Agent 02 — Mobile Release Kit: round 16 — verify PR #71 (#70 fix) on
+# xtool 9944ec859ee5: structural `xtool sign --verify` for ad-hoc signatures and
+# UDIF `.dmg` signatures.
 #
-# Runner main @ 1b55527 pins xtool f2b975aa7388 (PR #67), which resolves
-# Contents/MacOS/<CFBundleExecutable> before calling `rcodesign verify`.
-#
-# Matrix measured here (each row: sign, then `--verify`, then independent
-# structural inspection via verify-codesign.py):
-#   A  .app  ad-hoc
-#   B  .app  self-signed PEM + hardened runtime (P64 scenario)
-#   C  .app  self-signed PEM + hardened runtime + explicit --timestamp
-#   D  .dmg  ad-hoc
-#   E  Mach-O binary ad-hoc
-#   F  iOS .app ad-hoc
+# Cases (each prints the exact exit code and the verifier output):
+#   A  .app  ad-hoc            (was: CMS error)
+#   B  .app  self-signed + hardened runtime   (regression guard, passed in #67)
+#   C  .dmg  ad-hoc            (was: "only works on Mach-O binaries")
+#   D  bare Mach-O ad-hoc      (was: CMS error)
+#   E  iOS .app ad-hoc         (was: CMS error)
 
 set -uo pipefail
 
@@ -42,12 +39,12 @@ rc_of() { awk -F'\t' -v k="$1" '$1==k{print $2}' "$PROBES" | tail -1; }
 CERT="$WORK_DIR/signer"; mkdir -p "$CERT"
 VERIFY="$APP_DIR/verify-codesign.py"
 
-say "# Agent 02 — round 15: xtool sign --verify matrix (xtool f2b975aa7388)"
+say "# Agent 02 — round 16: PR #71 (#70) verification — ad-hoc + DMG verify"
 say ""
 
-probe_sh P80_TOOLS "xtool revision" 60 'xtool --version'
+probe_sh P90_TOOLS "xtool revision" 60 'xtool --version; rcodesign --version 2>&1 | head -1'
 
-probe_sh P81_BUILD "build the macOS probe .app" 900 '
+probe_sh P91_BUILD "build the macOS probe .app" 900 '
     d="$WORK_DIR/probeapp"; rm -rf "$d"; mkdir -p "$d/Sources/ProbeKit"
     cat > "$d/Package.swift" <<SWIFT
 // swift-tools-version: 6.0
@@ -84,69 +81,51 @@ PLIST
 '
 APP_BUNDLE="$WORK_DIR/probeapp/xtool/ProbeKit.app"
 
-probe_sh P82_IDENTITY "ephemeral self-signed identity" 300 '
-    set -eu
+probe_sh P92_A_ADHOC_APP "A: .app ad-hoc sign + --verify" 300 '
+    app="'"$APP_BUNDLE"'"
+    xtool sign "$app" --adhoc --verify; rc=$?
+    echo "verify_exit=$rc"
+    echo "--- independent inspection ---"
+    python3 "'"$VERIFY"'" "$app" | tail -3
+    exit $rc
+'
+
+probe_sh P93_B_SELFSIGNED "B: .app self-signed + hardened runtime + --verify (regression)" 600 '
+    app="'"$APP_BUNDLE"'"
     cd "'"$CERT"'"
-    openssl req -x509 -newkey rsa:2048 -keyout key.pem -out cert.pem -days 2 -nodes \
+    [ -f cert.pem ] || openssl req -x509 -newkey rsa:2048 -keyout key.pem -out cert.pem -days 2 -nodes \
         -subj "/CN=MRK Qualification Test Signer/O=Qualification/C=US" \
         -addext "basicConstraints=critical,CA:false" \
         -addext "keyUsage=critical,digitalSignature" \
         -addext "extendedKeyUsage=critical,codeSigning" 2>/dev/null
-    echo "cert_subject=$(openssl x509 -in cert.pem -noout -subject | sed "s/^subject=//")"
-    echo "cert_sha256=$(openssl x509 -in cert.pem -noout -fingerprint -sha256 | cut -d= -f2)"
+    xtool sign "$app" --signing-cert cert.pem --signing-key key.pem --hardened-runtime --verify; rc=$?
+    echo "verify_exit=$rc"
+    exit $rc
 '
 
-# --- A: ad-hoc bundle -------------------------------------------------------
-probe_sh P83_VERIFY_ADHOC_APP "A: .app ad-hoc sign + --verify" 300 '
-    app="'"$APP_BUNDLE"'"
-    xtool sign "$app" --adhoc --verify; echo "verify_exit=$?"
-    echo "--- independent inspection ---"
-    python3 "'"$VERIFY"'" "$app" | tail -4
-'
-
-# --- B: self-signed + hardened runtime (P64 scenario) -----------------------
-probe_sh P84_VERIFY_SELFSIGNED "B: .app self-signed + hardened runtime + --verify" 600 '
-    app="'"$APP_BUNDLE"'"
-    cd "'"$CERT"'"
-    xtool sign "$app" --signing-cert cert.pem --signing-key key.pem --hardened-runtime --verify
-    echo "verify_exit=$?"
-    echo "--- independent inspection ---"
-    python3 "'"$VERIFY"'" "$app" | tail -5
-'
-
-# --- C: + explicit TSA timestamp -------------------------------------------
-probe_sh P85_VERIFY_TIMESTAMP "C: .app self-signed + hardened + --timestamp + --verify" 600 '
-    app="'"$APP_BUNDLE"'"
-    cd "'"$CERT"'"
-    xtool sign "$app" --signing-cert cert.pem --signing-key key.pem --hardened-runtime --timestamp --verify
-    echo "verify_exit=$?"
-'
-
-# --- D: dmg -----------------------------------------------------------------
-probe_sh P86_VERIFY_DMG "D: .dmg ad-hoc sign + --verify" 600 '
+probe_sh P94_C_ADHOC_DMG "C: .dmg ad-hoc sign + --verify" 600 '
     app="'"$APP_BUNDLE"'"
     dmg="'"$WORK_DIR"'/ProbeKit.dmg"
     cd "'"$WORK_DIR"'"
     xtool dmg "$app" --output "$dmg" --volume-name "ProbeKit" >/dev/null
     before=$(stat -c %s "$dmg")
-    xtool sign "$dmg" --adhoc --verify; echo "verify_exit=$?"
+    xtool sign "$dmg" --adhoc --verify; rc=$?
     after=$(stat -c %s "$dmg")
-    echo "dmg_delta=$((after - before))"
+    echo "verify_exit=$rc dmg_delta=$((after - before))"
     echo "--- independent inspection ---"
-    python3 "'"$VERIFY"'" "$dmg" | tail -6
+    python3 "'"$VERIFY"'" "$dmg" | tail -4
+    exit $rc
 '
 
-# --- E: bare Mach-O ---------------------------------------------------------
-probe_sh P87_VERIFY_MACHO "E: Mach-O binary ad-hoc sign + --verify" 300 '
+probe_sh P95_D_ADHOC_MACHO "D: bare Mach-O ad-hoc sign + --verify" 300 '
     bin="'"$APP_BUNDLE"'/Contents/MacOS/ProbeKit"
-    [ -f "$bin" ] || { echo "binary=absent"; exit 1; }
-    xtool sign "$bin" --adhoc --verify; echo "verify_exit=$?"
-    echo "--- independent inspection ---"
-    python3 "'"$VERIFY"'" "$bin" | grep -E "signed|flags|adhoc|cms|verdict"
+    xtool sign "$bin" --adhoc --verify; rc=$?
+    echo "verify_exit=$rc"
+    python3 "'"$VERIFY"'" "$bin" | grep -E "flags|adhoc|verdict"
+    exit $rc
 '
 
-# --- F: iOS bundle ----------------------------------------------------------
-probe_sh P88_VERIFY_IOS "F: iOS .app ad-hoc sign + --verify" 900 '
+probe_sh P96_E_IOS "E: iOS .app ad-hoc sign + --verify" 900 '
     d="$WORK_DIR/probeios"; rm -rf "$d"; mkdir -p "$d/Sources/ProbeKit"
     cat > "$d/Package.swift" <<SWIFT
 // swift-tools-version: 6.0
@@ -179,25 +158,24 @@ PLIST
     cd "$d"
     xtool dev build --triple arm64-apple-ios --configuration debug >/dev/null
     app=$(find . -maxdepth 4 -name "*.app" | head -1)
-    [ -n "$app" ] || { echo "app=absent"; exit 1; }
-    xtool sign "$app" --adhoc --verify; echo "verify_exit=$?"
-    echo "--- independent inspection ---"
-    python3 "'"$VERIFY"'" "$app" | tail -4
+    xtool sign "$app" --adhoc --verify; rc=$?
+    echo "verify_exit=$rc"
+    exit $rc
 '
 
-say "## Matrix"
+say "## Matrix (exit codes)"
+say ""
 say "| case | probe | exit |"
 say "| --- | --- | --- |"
-for pair in "A ad-hoc .app:P83_VERIFY_ADHOC_APP" "B self-signed+hardened .app:P84_VERIFY_SELFSIGNED" "C +timestamp .app:P85_VERIFY_TIMESTAMP" "D ad-hoc .dmg:P86_VERIFY_DMG" "E ad-hoc Mach-O:P87_VERIFY_MACHO" "F ad-hoc iOS .app:P88_VERIFY_IOS"; do
+for pair in "A .app ad-hoc:P92_A_ADHOC_APP" "B .app self-signed+hardened:P93_B_SELFSIGNED" "C .dmg ad-hoc:P94_C_ADHOC_DMG" "D Mach-O ad-hoc:P95_D_ADHOC_MACHO" "E iOS .app ad-hoc:P96_E_IOS"; do
     label=${pair%%:*}; id=${pair##*:}
     say "| $label | \`$id\` | $(rc_of "$id") |"
 done
 say ""
-
-for id in P83_VERIFY_ADHOC_APP P84_VERIFY_SELFSIGNED P85_VERIFY_TIMESTAMP P86_VERIFY_DMG P87_VERIFY_MACHO P88_VERIFY_IOS; do
+for id in P92_A_ADHOC_APP P93_B_SELFSIGNED P94_C_ADHOC_DMG P95_D_ADHOC_MACHO P96_E_IOS; do
     say "### $id (exit $(rc_of "$id"))"
     say '```'
-    last_lines "$id" 14
+    cat "$EVIDENCE_DIR/$id.log" 2>/dev/null
     say '```'
     say ""
 done
@@ -212,5 +190,5 @@ done
     echo "Total wall clock: $(( $(date +%s) - START_EPOCH ))s."
 } >> "$SUMMARY"
 
-echo "round 15 complete: $(wc -l < "$PROBES") probes"
+echo "round 16 complete: $(wc -l < "$PROBES") probes"
 exit 0
