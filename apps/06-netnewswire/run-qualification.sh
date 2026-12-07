@@ -36,6 +36,8 @@ chmod 755 "$WORK_DIR/bin/git"
 # runner installs only actool; expose x86sim's pinned implementations.
 real_swift=$(command -v swift)
 xsim=$(command -v x86sim)
+export X86SIM_DATA=${X86SIM_DATA:-/mnt/x86sim/data}
+export X86SIM_CACHE=${X86SIM_CACHE:-/mnt/x86sim/cache}
 mkdir -p "$WORK_DIR/home" "$WORK_DIR/xdg/data" "$WORK_DIR/xdg/cache"
 # Swift Build launches resource tools with a stripped environment. x86Sim's
 # xcstringstool still needs HOME/XDG roots, so provide private, writable ones.
@@ -45,8 +47,8 @@ for tool in xcstringstool momc ibtool; do
 export HOME="\${HOME:-$WORK_DIR/home}"
 export XDG_DATA_HOME="\${XDG_DATA_HOME:-$WORK_DIR/xdg/data}"
 export XDG_CACHE_HOME="\${XDG_CACHE_HOME:-$WORK_DIR/xdg/cache}"
-export X86SIM_DATA="\${X86SIM_DATA:-$X86SIM_DATA}"
-export X86SIM_CACHE="\${X86SIM_CACHE:-$X86SIM_CACHE}"
+export X86SIM_DATA="\${X86SIM_DATA:-/mnt/x86sim/data}"
+export X86SIM_CACHE="\${X86SIM_CACHE:-/mnt/x86sim/cache}"
 mkdir -p "\$HOME" "\$XDG_DATA_HOME" "\$XDG_CACHE_HOME" 2>/dev/null || true
 exec "$xsim" tool $tool "\$@"
 EOF
@@ -81,8 +83,6 @@ SWIFT_WRAPPER
 chmod 755 "$WORK_DIR/bin/swift"
 export PATH="$WORK_DIR/bin:$PATH"
 export PYTHONDONTWRITEBYTECODE=1
-export X86SIM_DATA=${X86SIM_DATA:-/mnt/x86sim/data}
-export X86SIM_CACHE=${X86SIM_CACHE:-/mnt/x86sim/cache}
 export X86SIM_NO_AUTO_AOT=${X86SIM_NO_AUTO_AOT:-1}
 export X86SIM_OS_LOG=${X86SIM_OS_LOG:-none}
 export LP_NUM_THREADS=${LP_NUM_THREADS:-2}
