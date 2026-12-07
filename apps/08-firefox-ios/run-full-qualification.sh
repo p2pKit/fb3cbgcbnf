@@ -175,9 +175,13 @@ attempt "08-xcodebuild-debug" 3200 "$FF" \
     ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
     CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY= \
     ENABLE_DEBUG_DYLIB=NO COMPILER_INDEX_STORE_ENABLE=NO \
+    COPY_PHASE_STRIP=NO STRIP_INSTALLED_PRODUCT=NO \
     build
 
-APP=$(find "$FF" -maxdepth 9 -type d -name 'Client.app' -path '*Debug-iphonesimulator*' -print -quit 2>/dev/null)
+APP=""
+for cand in $(find "$FF" -maxdepth 9 -type d -name 'Client.app' -path '*Debug-iphonesimulator*' 2>/dev/null); do
+  if [ -f "$cand/Client" ] && [ -f "$cand/Info.plist" ]; then APP="$cand"; break; fi
+done
 note "debug app: ${APP:-none}"
 {
   echo "# build outcome"
