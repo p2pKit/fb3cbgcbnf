@@ -149,6 +149,25 @@
       "correction": "the 'iserror:' lines are first-attempt stderr printed before the successful normalized retry",
       "real_failure": "SwiftPM products missing from the PIF dependency graph (PCloudSDKSwift, MarqueeLabel, XKKeychain); x86sim PR #65",
       "action": "no further bisect; awaiting PR #65 pin"
+    },
+    "build_pipeline_2026_12_07": {
+      "pin": "xtool d3a10c399 / x86sim 7a134e6e1",
+      "runs": [
+        47817933318,
+        47822085970
+      ],
+      "ibtool_retries": 7,
+      "compilexib": 21,
+      "ibtool_first_attempt_errors": 0,
+      "swiftpm_module_errors": 0,
+      "verified_fixes": [
+        "#34 genstrings",
+        "#38 Info.plist expansion",
+        "x86sim#64 ibtool stderr leak",
+        "x86sim#65 SwiftPM PIF packageProductDependencies"
+      ],
+      "current_blocker": "actool: unsupported Icon Composer fill \"automatic\" (ios-linux/xtool#55)",
+      "icon_fallback": "variant 1 (APPICON=AppIcon) invalid for extensions; variant 2 = empty appicon name + .icon exclusions"
     }
   },
   "positive_capabilities": [
@@ -173,6 +192,11 @@
         "repo": "ios-linux/xtool",
         "number": 38,
         "title": "SwiftPM path does not expand $(...) in Info.plist"
+      },
+      {
+        "repo": "ios-linux/xtool",
+        "number": 55,
+        "title": "actool: Icon Composer .icon fill automatic unsupported"
       }
     ],
     "commented": [
