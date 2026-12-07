@@ -56,6 +56,7 @@ mkdir -p "$TMPDIR" "$XDG_CONFIG_HOME" "$XTOOL_WORK" "$root/handoff"
 export LLVM_HOME=/usr/lib/llvm-20
 export APPLE_TOOLCHAIN="$root/toolchain"
 export KOTLIN_LINUX_APPLE="$kla"
+export KOTLIN_VERSION IOS_MIN
 export XTOOL_KONAN_TARGET=ios_simulator_arm64
 
 step "encrypted Xcode 27.2 store -> private SDK tree"
@@ -88,9 +89,10 @@ step "pinned Kotlin/Native overlay"
 
 step "pinned application checkout"
 if [[ -n ${APP_CHECKOUT:-} ]]; then
-  # In-repository lane: the application is this run's own checkout at the pinned commit.
-  [[ $(git -C "$APP_CHECKOUT" rev-parse HEAD) == "$SOURCE_COMMIT" ]] \
-    || die "APP_CHECKOUT is not at $SOURCE_COMMIT"
+  # In-repository lane: this run's own checkout of the qualification branch. Lineage and the
+  # exact allowed delta are asserted by manifest/apply-manifest.sh below.
+  git -C "$APP_CHECKOUT" merge-base --is-ancestor "$SOURCE_COMMIT" HEAD \
+    || die "APP_CHECKOUT does not descend from $SOURCE_COMMIT"
   [[ -z $(git -C "$APP_CHECKOUT" status --porcelain) ]] \
     || die "APP_CHECKOUT is dirty before the overlay is applied"
   app_root=$APP_CHECKOUT
