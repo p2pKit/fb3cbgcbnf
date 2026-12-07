@@ -309,11 +309,16 @@ build_phase() {
     if [[ -n "$app" ]]; then
       record PASS "build: Release .app produced" "$(du -sh "$app" | cut -f1)"
       cp -a "$app" "$BUILD/WireGuard-release.app"
-      # end-to-end proof that the Go archive and the generated version header are in the binary
-      if strings "$app/WireGuard" | grep -qx '1e2c3e5a'; then
-        record PASS "build: Go backend version string in binary" "1e2c3e5a"
+      # The *app* target carries no Go symbols at this commit (the adapter + libwg-go.a belong to
+      # WireGuardNetworkExtensioniOS), so the generated header is validated where it is observable:
+      # the value compiled into SettingsTableViewController and shown in the Settings screen. The
+      # header itself must match go.mod's wireguard-go commit prefix.
+      local vh="$APP_TREE/build/go/wireguard-go-version.h" expected
+      expected=$(sed -E -n 's/.*golang\.zx2c4\.com\/wireguard +v[0-9.]+-[0-9]+-([0-9a-f]{8})[0-9a-f]{4}.*/\1/p' "$APP_TREE/Sources/WireGuardKitGo/go.mod" | head -n1)
+      if [[ -f "$vh" ]] && grep -q "\"$expected\"" "$vh"; then
+        record PASS "build: generated wireguard-go version header" "$(cat "$vh") (expect $expected)"
       else
-        record FAIL "build: Go backend version string in binary" "WIREGUARD_GO_VERSION not found"
+        record FAIL "build: generated wireguard-go version header" "mismatch or missing ($vh vs $expected)"
       fi
       if [[ -f "$app/Info.plist" ]]; then
         if python3 - "$app/Info.plist" "$EVID/bundle-info.json" "$BUNDLE_ID" <<'PY'

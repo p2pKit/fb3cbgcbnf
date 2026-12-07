@@ -114,9 +114,13 @@ host:
     - UserNotifications
     - MobileCoreServices
 
-  linkedLibraries:
-    - wg-go
-
+  # NOTE: the *application* target does not link libwg-go.a at the pinned commit — project.pbxproj
+  # puts `WireGuardAdapter.swift` and the Go archive in `WireGuardNetworkExtensioniOS` only. The app
+  # uses the compile-time `WIREGUARD_GO_VERSION` header for its Settings row but contains no Go
+  # symbols, so no `-lwg-go` is declared here (doing so would misrepresent the target). The Go
+  # c-archive is still cross-built by scripts/build-go-bridge.sh because it is the extension's
+  # prerequisite and a platform capability in its own right.
+  #
   # Header search paths demanded by the app's bridging header (its #includes are relative to the
   # header's own directory only for the ../WireGuardKit* siblings):
   #   unzip.h / zip.h / ioapi.h   -> minizip 3rdparty dir
@@ -136,9 +140,6 @@ host:
     - -ISources/WireGuardApp/UI/macOS/View
     - -Xcc
     - -Ibuild/go
-
-  extraLinkerFlags:
-    - -Lbuild/go
 
   # 63 compile inputs == the WireGuardiOS Sources build phase, in project order.
   sources:
