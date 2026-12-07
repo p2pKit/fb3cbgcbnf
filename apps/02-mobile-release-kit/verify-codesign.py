@@ -126,9 +126,15 @@ def find_machos(bundle: str) -> list[str]:
 
 def check_bundle(path: str) -> int:
     print(f"target={path} kind=bundle")
-    resources = os.path.join(path, "Contents", "_CodeSignature", "CodeResources")
-    print(f"code_resources_present={os.path.isfile(resources)}")
-    if os.path.isfile(resources):
+    candidates = [
+        os.path.join(path, "Contents", "_CodeSignature", "CodeResources"),  # macOS bundle
+        os.path.join(path, "_CodeSignature", "CodeResources"),              # iOS bundle
+    ]
+    resources = next((c for c in candidates if os.path.isfile(c)), None)
+    print(f"code_resources_present={bool(resources)}")
+    if resources:
+        print(f"code_resources_path={os.path.relpath(resources, path)}")
+    if resources:
         try:
             with open(resources, "rb") as handle:
                 plist = plistlib.load(handle)
@@ -171,13 +177,23 @@ def check_dmg(path: str) -> int:
     xml_off = struct.unpack(">Q", trailer[216:224])[0]
     xml_len = struct.unpack(">Q", trailer[224:232])[0]
     print(f"koly_ok={trailer[0:4] == b'koly'} xml_offset={xml_off} xml_length={xml_len}")
+
+    # Apple stores a DMG code signature between the XML plist and the koly trailer.
+    gap_start = xml_off + xml_len
+    gap = data[gap_start:trailer_at]
+    print(f"signature_gap_bytes={len(gap)}")
+    if not signature:
+        signature = gap
     print(f"appended_signature_bytes={len(signature)}")
+    ok = True
     if signature:
         der = signature[0] == 0x30
         print(f"signature_der_sequence={der} head={signature[0:8].hex()}")
-        # Apple DMG signatures are CMS SignedData; look for the Apple OID prefix.
         print(f"contains_apple_oid={bytes.fromhex('2a864886f7636409') in signature}")
-    return 0 if signature or True else 1
+        ok = der
+    else:
+        print("signature=absent")
+    return 0 if ok else 1
 
 
 def main() -> int:

@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
-# Agent 02 — Mobile Release Kit: round 13 — signing verification independent of
-# `xtool sign --verify` (which round 12 showed is broken for bundles, DMGs and
-# ad-hoc Mach-O signatures).
+# Agent 02 — Mobile Release Kit: round 14 — finish the signing/DMG verification.
 #
-# Round 12 results being confirmed/extended here:
-#   * ad-hoc + self-signed/hardened signing of a macOS .app  -> worked
-#   * `xtool sign --verify` on .app / .dmg / ad-hoc Mach-O   -> failed (rcodesign)
-#   * zero-root .dmg with valid koly/CRC-32/blkx             -> worked
-# This round signs each target without `--verify`, then inspects the resulting
-# signature structures directly (verify-codesign.py): LC_CODE_SIGNATURE ->
-# SuperBlob -> CodeDirectory (identifier, flags, CDHash) and CMS presence.
+# Round 13 established, with independent structural checks:
+#   * ad-hoc + self-signed/hardened signing of a macOS .app  -> PASS
+#   * the application's real 239 MB Mach-O signed ad-hoc and with the test
+#     identity + hardened runtime (flags 0x2 / 0x10000, CMS present)  -> PASS
+#   * zero-root .dmg with valid koly/CRC-32/blkx and /Applications symlink -> PASS
+#   * `xtool sign --verify` on bundle/DMG/ad-hoc Mach-O -> fails (rcodesign)
+# Round 14 closes three loose ends:
+#   P76  the DMG signature blob location (between XML and the koly trailer)
+#   P77  the `--p12` identity path with a legacy-format PKCS#12
+#   P78  iOS bundle CodeResources at the bundle root (verifier coverage)
 
 set -uo pipefail
 
@@ -40,10 +41,10 @@ rc_of() { awk -F'\t' -v k="$1" '$1==k{print $2}' "$PROBES" | tail -1; }
 CERT="$WORK_DIR/signer"; mkdir -p "$CERT"
 VERIFY="$APP_DIR/verify-codesign.py"
 
-say "# Agent 02 — round 13: signing verification independent of rcodesign verify"
+say "# Agent 02 — round 14: DMG signature placement, p12 identity, iOS CodeResources"
 say ""
 
-probe_sh P70_BUILD "build the macOS probe .app" 900 '
+probe_sh P76A_BUILD "build the macOS probe .app" 900 '
     d="$WORK_DIR/probeapp"; rm -rf "$d"; mkdir -p "$d/Sources/ProbeKit"
     cat > "$d/Package.swift" <<SWIFT
 // swift-tools-version: 6.0
@@ -78,97 +79,54 @@ PLIST
     xtool dev build --triple arm64-apple-macosx26.0 --configuration debug
     find . -maxdepth 4 -name "*.app" -print
 '
-
 APP_BUNDLE="$WORK_DIR/probeapp/xtool/ProbeKit.app"
 
-probe_sh P71_ADHOC_SIGN "ad-hoc sign the .app (no --verify) + independent inspection" 300 '
+probe_sh P76_DMG_SIGNATURE "DMG signature blob placement and DER structure" 600 '
     app="'"$APP_BUNDLE"'"
+    dmg="'"$WORK_DIR"'/ProbeKit.dmg"
     [ -d "$app" ] || { echo "app=absent"; exit 1; }
-    xtool sign "$app" --adhoc
-    echo "--- independent signature inspection ---"
-    python3 "'"$VERIFY"'" "$app"
+    cd "'"$WORK_DIR"'"
+    xtool dmg "$app" --output "$dmg" --volume-name "ProbeKit" >/dev/null
+    before=$(stat -c %s "$dmg")
+    xtool sign "$dmg" --adhoc
+    after=$(stat -c %s "$dmg")
+    echo "dmg_bytes_before=$before after=$after delta=$((after - before))"
+    python3 "'"$VERIFY"'" "$dmg"
+    echo "--- raw bytes around the signature ---"
+    python3 - "$dmg" <<PY
+import struct,sys
+d=open(sys.argv[1],"rb").read()
+t=len(d)-512
+xml_off=struct.unpack(">Q", d[t+216:t+224])[0]
+xml_len=struct.unpack(">Q", d[t+224:t+232])[0]
+gap_start=xml_off+xml_len
+print(f"xml_end={gap_start} trailer_at={t} gap={t-gap_start}")
+sig=d[gap_start:t]
+print(f"signature_head={sig[:16].hex()} tail={sig[-8:].hex()}")
+PY
 '
 
-probe_sh P72_SELFSIGNED_SIGN "self-signed identity + hardened runtime (no --verify) + inspection" 600 '
-    set -eu
+probe_sh P77_P12 "PKCS#12 identity path (legacy encoding)" 600 '
+    set -u
     cd "'"$CERT"'"
     [ -f cert.pem ] || openssl req -x509 -newkey rsa:2048 -keyout key.pem -out cert.pem -days 2 -nodes \
         -subj "/CN=MRK Qualification Test Signer/O=Qualification/C=US" \
         -addext "basicConstraints=critical,CA:false" \
         -addext "keyUsage=critical,digitalSignature" \
         -addext "extendedKeyUsage=critical,codeSigning" 2>/dev/null
-    [ -f id.p12 ] || openssl pkcs12 -export -inkey key.pem -in cert.pem -out id.p12 \
-        -passout pass:test -name "MRK Test" 2>/dev/null
-    app="'"$APP_BUNDLE"'"
-    xtool sign "$app" --signing-cert cert.pem --signing-key key.pem --hardened-runtime
-    echo "--- independent signature inspection ---"
-    python3 "'"$VERIFY"'" "$app"
-    echo "--- p12 identity path ---"
-    xtool sign "$app" --p12 id.p12 --p12-password test
-    python3 "'"$VERIFY"'" "$app" | grep -E "identifier|flags|hardened|cms|verdict" || true
+    echo "openssl=$(openssl version)"
+    echo "--- modern (AES/PBES2) p12 ---"
+    openssl pkcs12 -export -inkey key.pem -in cert.pem -out modern.p12 -passout pass:test -name "MRK Test" 2>/dev/null
+    xtool sign "'"$APP_BUNDLE"'" --p12 modern.p12 --p12-password test; echo "modern_p12_exit=$?"
+    echo "--- legacy (RC2/3DES) p12 ---"
+    openssl pkcs12 -export -legacy -inkey key.pem -in cert.pem -out legacy.p12 -passout pass:test -name "MRK Test" 2>/dev/null || echo "legacy_export_unavailable"
+    if [ -f legacy.p12 ]; then
+        xtool sign "'"$APP_BUNDLE"'" --p12 legacy.p12 --p12-password test; echo "legacy_p12_exit=$?"
+        python3 "'"$VERIFY"'" "'"$APP_BUNDLE"'" | grep -E "identifier|flags|hardened|adhoc|cms|verdict"
+    fi
 '
 
-probe_sh P73_DMG "package + sign the .dmg (no --verify) + independent inspection" 600 '
-    app="'"$APP_BUNDLE"'"
-    dmg="'"$WORK_DIR"'/ProbeKit.dmg"
-    cd "'"$WORK_DIR"'"
-    xtool dmg "$app" --output "$dmg" --volume-name "ProbeKit"
-    ls -l "$dmg"
-    python3 "'"$APP_DIR"'/verify-dmg.py" "$dmg" "'"$WORK_DIR"'/dmg-fork.img" | tail -12
-    echo "--- sign the dmg ---"
-    before=$(stat -c %s "$dmg")
-    xtool sign "$dmg" --adhoc
-    after=$(stat -c %s "$dmg")
-    echo "dmg_bytes_before=$before after=$after delta=$((after - before))"
-    echo "--- independent dmg signature inspection ---"
-    python3 "'"$VERIFY"'" "$dmg"
-'
-
-probe_sh P74A_CLONE "clone the application at the pinned SHA" 600 '
-    set -eu
-    rm -rf "$WORK_DIR/app"; git init -q "$WORK_DIR/app"
-    git -C "$WORK_DIR/app" remote add origin "https://github.com/Apdelrahman1911/mobile-release-kit.git"
-    git -C "$WORK_DIR/app" -c protocol.version=2 fetch -q --depth 1 origin \
-        d0e72a06e565d689967f8839e026d40764ea881b
-    git -C "$WORK_DIR/app" checkout -q --detach FETCH_HEAD
-    git -C "$WORK_DIR/app" rev-parse HEAD
-'
-probe_sh P74B_TOOLCHAIN "rustc 1.98.1 + Darwin target + frontend build" 1200 '
-    set -eu
-    rustup toolchain install 1.98.1 --profile minimal --no-self-update
-    rustup target add --toolchain 1.98.1 aarch64-apple-darwin
-    cd "$WORK_DIR/app/desktop"
-    npm ci --ignore-scripts --no-audit --no-fund
-    npm run build
-    test -f dist/index.html && echo dist-ok
-'
-probe_sh P74_APP_BINARY "build and sign the application's real Mach-O" 2400 '
-    set -u
-    macos_sdk=$(find "'"$XCODE_APP_DIR"'/Contents/Developer/Platforms" -maxdepth 5 -type d -name "MacOSX*.sdk" | sort | head -1)
-    cat > "$WORK_DIR/clang-darwin" <<EOF
-#!/usr/bin/env bash
-exec /usr/lib/llvm-20/bin/clang --target=arm64-apple-macosx26.0 -isysroot "$macos_sdk" \\
-     -fuse-ld=lld --ld-path="'"$SWIFT_SDK_BUNDLE"'/toolset/bin/ld64.lld" "\$@"
-EOF
-    chmod +x "$WORK_DIR/clang-darwin"
-    cd "$WORK_DIR/app/desktop/src-tauri" || exit 1
-    export SDKROOT="$macos_sdk" CC=/usr/lib/llvm-20/bin/clang CXX=/usr/lib/llvm-20/bin/clang++
-    export CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER=$WORK_DIR/clang-darwin
-    RUSTUP_TOOLCHAIN=1.98.1 cargo build --locked --bin mobile-release-kit-desktop \
-        --no-default-features --features desktop-shell,custom-protocol \
-        --target aarch64-apple-darwin || { echo "cargo_build_failed"; exit 1; }
-    bin=target/aarch64-apple-darwin/debug/mobile-release-kit-desktop
-    echo "bytes=$(stat -c %s "$bin")"
-    file "$bin"
-    echo "--- ad-hoc sign ---"
-    xtool sign "$bin" --adhoc
-    python3 "'"$VERIFY"'" "$bin"
-    echo "--- test identity + hardened runtime ---"
-    xtool sign "$bin" --signing-cert "'"$CERT"'/cert.pem" --signing-key "'"$CERT"'/key.pem" --hardened-runtime
-    python3 "'"$VERIFY"'" "$bin"
-'
-
-probe_sh P75_IOS "iOS .app ad-hoc sign + independent inspection" 900 '
+probe_sh P78_IOS_CODERES "iOS bundle CodeResources at the bundle root" 900 '
     d="$WORK_DIR/probeios"; rm -rf "$d"; mkdir -p "$d/Sources/ProbeKit"
     cat > "$d/Package.swift" <<SWIFT
 // swift-tools-version: 6.0
@@ -199,29 +157,25 @@ SWIFT
 PLIST
     printf "version: 1\nbundleID: com.example.probeios\nproduct: ProbeKit\ninfoPath: Info.plist\n" > "$d/xtool.yml"
     cd "$d"
-    xtool dev build --triple arm64-apple-ios --configuration debug
+    xtool dev build --triple arm64-apple-ios --configuration debug >/dev/null
     app=$(find . -maxdepth 4 -name "*.app" | head -1)
     echo "app=${app:-absent}"
     [ -n "$app" ] || exit 1
     xtool sign "$app" --adhoc
+    echo "--- bundle tree after signing ---"
+    find "$app" -maxdepth 2 | sed "s|$app|.|" | sort
     python3 "'"$VERIFY"'" "$app"
 '
 
-say "## Ad-hoc .app"
-say '**P71** (exit $(rc_of P71_ADHOC_SIGN)):'
-say '```'; cat "$EVIDENCE_DIR/P71_ADHOC_SIGN.log" 2>/dev/null; say '```'; say ""
-say "## Self-signed + hardened runtime .app"
-say '**P72** (exit $(rc_of P72_SELFSIGNED_SIGN)):'
-say '```'; cat "$EVIDENCE_DIR/P72_SELFSIGNED_SIGN.log" 2>/dev/null; say '```'; say ""
-say "## DMG"
-say '**P73** (exit $(rc_of P73_DMG)):'
-say '```'; cat "$EVIDENCE_DIR/P73_DMG.log" 2>/dev/null; say '```'; say ""
-say "## Application binary"
-say '**P74** (exit $(rc_of P74_APP_BINARY)):'
-say '```'; cat "$EVIDENCE_DIR/P74_APP_BINARY.log" 2>/dev/null; say '```'; say ""
-say "## iOS control"
-say '**P75** (exit $(rc_of P75_IOS)):'
-say '```'; last_lines P75_IOS 14; say '```'; say ""
+say "## DMG signature placement"
+say '**P76** (exit $(rc_of P76_DMG_SIGNATURE)):'
+say '```'; cat "$EVIDENCE_DIR/P76_DMG_SIGNATURE.log" 2>/dev/null; say '```'; say ""
+say "## p12 identity"
+say '**P77** (exit $(rc_of P77_P12)):'
+say '```'; cat "$EVIDENCE_DIR/P77_P12.log" 2>/dev/null; say '```'; say ""
+say "## iOS CodeResources"
+say '**P78** (exit $(rc_of P78_IOS_CODERES)):'
+say '```'; cat "$EVIDENCE_DIR/P78_IOS_CODERES.log" 2>/dev/null; say '```'; say ""
 
 {
     echo ""
@@ -233,5 +187,5 @@ say '```'; last_lines P75_IOS 14; say '```'; say ""
     echo "Total wall clock: $(( $(date +%s) - START_EPOCH ))s."
 } >> "$SUMMARY"
 
-echo "round 13 complete: $(wc -l < "$PROBES") probes"
+echo "round 14 complete: $(wc -l < "$PROBES") probes"
 exit 0
