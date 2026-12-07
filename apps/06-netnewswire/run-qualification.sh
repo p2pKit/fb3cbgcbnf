@@ -18,6 +18,10 @@ EVIDENCE_DIR=$(realpath -e -- "$EVIDENCE_DIR")
 mkdir -p "$EVIDENCE_DIR"/{logs,build,runtime}
 
 export PATH="${LLVM_HOME:-/usr/lib/llvm-20}/bin:$PATH"
+# x86sim-libimobiledevice.sh exports a private libcurl/nghttp2 into
+# LD_LIBRARY_PATH. That shadows the system libcurl and breaks git-remote-https
+# (used by SwiftPM to fetch Zip). The xtool wrapper sets its own library path.
+unset LD_LIBRARY_PATH PKG_CONFIG_PATH
 export PYTHONDONTWRITEBYTECODE=1
 export X86SIM_DATA=${X86SIM_DATA:-/mnt/x86sim/data}
 export X86SIM_CACHE=${X86SIM_CACHE:-/mnt/x86sim/cache}
