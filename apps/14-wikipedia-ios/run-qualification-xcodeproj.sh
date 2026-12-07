@@ -120,7 +120,27 @@ build_app() {
   grep -m3 -E "error: " "$EVIDENCE_DIR/xcodebuild-$configuration.log" > "$EVIDENCE_DIR/xcodebuild-$configuration-errors.txt" 2>/dev/null || true
 }
 
+# Target-level probe: the `WMF` target carries the Obj-C framework, the Core Data
+# models and the `xcrun --sdk macosx swiftc` localisation phase, without the
+# sticker-pack extension that the app scheme embeds.
+build_wmf_target() {
+  log "xcodebuild -target WMF (framework only)"
+  run_capped xcodebuild-WMF-target 3000 xcodebuild build \
+    -project "$BUILD_DIR/Wikipedia.xcodeproj" \
+    -target WMF \
+    -configuration Debug \
+    -sdk iphonesimulator \
+    -derivedDataPath "$WORK_DIR/dd-wmf" \
+    ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
+    CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+  find "$WORK_DIR/dd-wmf" -maxdepth 6 -name 'WMF.framework' -type d 2>/dev/null \
+    | tee "$EVIDENCE_DIR/wmf-framework-paths.txt"
+  grep -m3 -E "error: " "$EVIDENCE_DIR/xcodebuild-WMF-target.log" \
+    > "$EVIDENCE_DIR/xcodebuild-WMF-target-errors.txt" 2>/dev/null || true
+}
+
 if [[ "$QUAL_PHASE" == "build" || "$QUAL_PHASE" == "all" ]]; then
+  build_wmf_target
   build_app Debug debug
   APP_PATH=$(find "$WORK_DIR/dd-debug" -maxdepth 6 -name 'Wikipedia.app' -type d 2>/dev/null | head -1 || true)
   if [[ -n "$APP_PATH" ]]; then
