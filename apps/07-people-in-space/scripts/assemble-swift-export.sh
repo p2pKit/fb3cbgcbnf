@@ -139,7 +139,7 @@ done
     echo "-Xcc"
     echo "-fmodule-map-file=$map"
   done
-  if [[ -f ${kn_map:-} ]]; then
+  if [[ -f ${kn_map:-} && -z ${seen_module[KotlinRuntime]:-} ]]; then
     echo "-Xcc"
     echo "-fmodule-map-file=$kn_map"
   fi
