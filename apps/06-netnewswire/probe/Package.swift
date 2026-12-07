@@ -5,18 +5,35 @@
 // them. It contains none of the application's source.
 import PackageDescription
 
-let modules = [
-	"RSCore", "RSCoreObjC", "RSDatabase", "RSDatabaseObjC", "RSParser", "RSWeb",
-	"Account", "Articles", "ArticlesDatabase", "ActivityLog", "CloudKitSync",
-	"ErrorLog", "FeedFinder", "Secrets", "SyncDatabase", "NewsBlur", "RSTree",
-	"HTMLMetadata", "ArticleExtractor", "Images",
+// RSCoreObjC and RSDatabaseObjC are products of the RSCore and RSDatabase
+// packages, not packages of their own.
+let packages = [
+	"RSCore", "RSDatabase", "RSParser", "RSWeb", "Account", "Articles",
+	"ArticlesDatabase", "ActivityLog", "CloudKitSync", "ErrorLog", "FeedFinder",
+	"Secrets", "SyncDatabase", "NewsBlur", "RSTree", "HTMLMetadata",
+	"ArticleExtractor", "Images",
 ]
 
-let packageDependencies: [Package.Dependency] = modules.map { .package(path: "../Modules/\($0)") } + [
+let products: [(name: String, package: String)] = [
+	("RSCore", "RSCore"), ("RSCoreObjC", "RSCore"),
+	("RSDatabase", "RSDatabase"), ("RSDatabaseObjC", "RSDatabase"),
+	("RSParser", "RSParser"), ("RSWeb", "RSWeb"), ("Account", "Account"),
+	("Articles", "Articles"), ("ArticlesDatabase", "ArticlesDatabase"),
+	("ActivityLog", "ActivityLog"), ("CloudKitSync", "CloudKitSync"),
+	("ErrorLog", "ErrorLog"), ("FeedFinder", "FeedFinder"),
+	("Secrets", "Secrets"), ("SyncDatabase", "SyncDatabase"),
+	("NewsBlur", "NewsBlur"), ("RSTree", "RSTree"),
+	("HTMLMetadata", "HTMLMetadata"), ("ArticleExtractor", "ArticleExtractor"),
+	("Images", "Images"),
+]
+
+let packageDependencies: [Package.Dependency] = packages.map { .package(path: "../Modules/\($0)") } + [
 	.package(path: "ZipShim"),
 ]
 
-let targetDependencies: [Target.Dependency] = modules.map { .product(name: $0, package: $0) } + [
+let targetDependencies: [Target.Dependency] = products.map {
+	.product(name: $0.name, package: $0.package)
+} + [
 	.product(name: "NNWZipShim", package: "ZipShim"),
 ]
 
