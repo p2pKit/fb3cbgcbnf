@@ -686,6 +686,26 @@ if [[ -x "${X86SIM_BIN:-}" ]]; then
     2>&1 | tee "$EV/logs/12d-xcodebuild-build.console.log"
   XCB_RC=$(rc_of 12d-xcodebuild-build)
   record xcodebuild_build_rc "$XCB_RC"
+  record build_variant "default"
+
+  # Xcode 26 Icon Composer bundles (.icon) are not parsed by the pinned actool
+  # ("unsupported Icon Composer fill \"automatic\""). The project also ships a classic
+  # AppIcon.appiconset, so retry with the .icon resources excluded and AppIcon selected.
+  # This is a documented build-setting accommodation; the application is untouched.
+  if [[ "$XCB_RC" != "0" ]] && grep -q "unsupported Icon Composer fill" "$EV/logs/12d-xcodebuild-build.log"; then
+    echo "retrying with classic AppIcon (excluding .icon bundles)" | tee "$EV/logs/12d2-icon-fallback.log"
+    measure 12d2-xcodebuild-icon-fallback "$WK/vlc-build" -- "${XCB_ENV[@]}" "${XCB_IBTOOL[@]}" \
+      "$X86SIM_BIN" tool xcodebuild -workspace VLC.xcworkspace -scheme VLC-iOS-no-watch \
+      -configuration Debug -sdk iphonesimulator -destination "generic/platform=iOS Simulator" \
+      ASSETCATALOG_COMPILER_APPICON_NAME=AppIcon "EXCLUDED_SOURCE_FILE_NAMES=*.icon" \
+      ENABLE_DEBUG_DYLIB=NO CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+      -derivedDataPath "$WK/vlc-build/DerivedData" build \
+      2>&1 | tee "$EV/logs/12d2-xcodebuild-icon-fallback.console.log"
+    XCB2_RC=$(rc_of 12d2-xcodebuild-icon-fallback)
+    record xcodebuild_build_rc "$XCB2_RC"
+    record build_variant "icon-fallback"
+    XCB_RC="$XCB2_RC"
+  fi
   # IB tool + SwiftPM summary (after the build): the pinned SDK ibtool retries SweetPad with a normalized document. Record
   # the retry/error counts so a later reader is not misled by first-attempt stderr.
   {
