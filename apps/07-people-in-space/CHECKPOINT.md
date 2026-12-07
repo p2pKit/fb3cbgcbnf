@@ -48,6 +48,15 @@ duplicate a full build attempt.
 
 Current build stage: **blocked at Swift Export packaging**, i.e. after a successful Kotlin/Native link. No `.app` exists, so Phases C–E remain unexecuted.
 
+## Run-loop status at hand-off
+
+The central runner was updated on `main` to new pins and is currently **broken for every
+agent**: `campaign-14app-runner.yml` checks out `ios-linux/x86sim@12880656cd4b5bc8230799cce42dc274f45fc8b8`,
+which does not exist in that repository (`refs/heads/main` = `9ec340b`), so the job dies at
+step 5 with `upload-pack: not our ref 12880656c…` before any script runs. Run
+`47762826201` (06:19 UTC) is the evidence. Further dispatches are paused until that pin is
+corrected; the harness itself needs no change.
+
 ## What Phase A verified mechanically
 
 ```
