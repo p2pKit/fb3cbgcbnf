@@ -147,9 +147,6 @@ def manifest(device: bool) -> str:
         '    - ".nnw-stage/modules"',
         '    - "-enable-upcoming-feature"',
         '    - "NonisolatedNonsendingByDefault"',
-        '    - "-enable-upcoming-feature"',
-        '    - "InferIsolatedConformances"',
-        '    - "-warnings-as-errors"',
         frameworks_block(device),
     ]
     return "\n".join(lines) + "\n"

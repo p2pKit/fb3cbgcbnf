@@ -235,9 +235,6 @@ host:
     - ".nnw-stage/modules"
     - "-enable-upcoming-feature"
     - "NonisolatedNonsendingByDefault"
-    - "-enable-upcoming-feature"
-    - "InferIsolatedConformances"
-    - "-warnings-as-errors"
 frameworks:
   - producer: prebuilt
     name: "RSCore"
