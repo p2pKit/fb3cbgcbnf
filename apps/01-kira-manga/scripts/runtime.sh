@@ -110,12 +110,17 @@ if not walk(apps):
 print(f"installed: {bundle}")
 PY
 started=$SECONDS
-timeout 180 "$sim" --phone "$device" launch --console "$BUNDLE_ID_DEBUG" | tee "$evidence/logs/launch.txt"
+timeout 180 "$sim" --phone "$device" launch --oslog --console "$BUNDLE_ID_DEBUG" > "$evidence/logs/launch.txt" 2>&1 || true
 echo "launch_seconds=$((SECONDS - started))" | tee -a "$evidence/logs/launch.txt"
-sleep 8
-"$sim" --phone "$device" app-state "$BUNDLE_ID_DEBUG" --json > "$evidence/logs/app-state.json"
-"$sim" --phone "$device" screenshot "$evidence/screens/01-installed.png"
+sleep 10
+"$sim" --phone "$device" app-state "$BUNDLE_ID_DEBUG" --json > "$evidence/logs/app-state.json" || true
+"$sim" --phone "$device" screenshot "$evidence/screens/01-first-frame.png" || true
 "$sim" --phone "$device" snapshot --json > "$evidence/logs/snapshot.json" || true
+# The app's own os_log plus the symbolicated crash report of its last run.
+timeout 120 "$sim" --phone "$device" logs "$BUNDLE_ID_DEBUG" > "$evidence/logs/app.log" 2>&1 || true
+if ! grep -q '"running": true' "$evidence/logs/app-state.json" 2>/dev/null; then
+  printf '::warning::the app was not running 10 s after launch; see logs/app.log\n'
+fi
 
 step "frame production (ring capture, not an FPS measurement)"
 timeout 60 "$sim" --phone "$device" capture qa ring start --secs 6 --fps 30 > "$evidence/logs/ring-start.txt" || true
@@ -127,6 +132,7 @@ cleanup_runtime() {
   local status=$?
   touch "$work/stop" 2>/dev/null || true
   [[ -n ${session_pid:-} ]] && kill "$session_pid" 2>/dev/null || true
+  [[ -n ${heartbeat_pid:-} ]] && kill "$heartbeat_pid" 2>/dev/null || true
   # Never leave simulator daemons behind: they would hold the step open.
   if [[ -n ${ci_script:-} && -x ${ci_script:-} ]]; then
     timeout 120 bash "$ci_script" down --delete >/dev/null 2>&1 || true
@@ -161,6 +167,15 @@ PY
 )
 "$python" -u "$upstream/session.py" "$work" > "$work/server.log" 2>&1 &
 session_pid=$!
+# The session renews its lease from this heartbeat file; without it the lease expires
+# ("The GitHub hold step stopped renewing its lease.").
+(
+  while kill -0 "$session_pid" 2>/dev/null && [[ ! -e $work/stop ]]; do
+    touch "$work/hold-heartbeat"
+    sleep 5
+  done
+) &
+heartbeat_pid=$!
 for _ in $(seq 1 180); do
   [[ -s $work/connection.json ]] && break
   kill -0 "$session_pid" 2>/dev/null || { cat "$work/server.log"; exit 1; }
