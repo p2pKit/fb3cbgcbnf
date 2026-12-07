@@ -301,6 +301,8 @@ METAL_IN_STORE=no; [ -n "${metal_bin:-}" ] && METAL_IN_STORE=yes
 NATIVE_OK=no; grep -q '\[link_exit=0\]' "$EVIDENCE_DIR/native-probe.txt" 2>/dev/null && NATIVE_OK=yes
 CMAKE_OK=no; grep -q '\[build_exit=0\]' "$EVIDENCE_DIR/cmake-probe.txt" 2>/dev/null && CMAKE_OK=yes
 WORKSPACE_FLAG=no; grep -q "Unknown option '--workspace'" "$EVIDENCE_DIR/om-workspace-attempt.log" 2>/dev/null && WORKSPACE_FLAG=unsupported
+PHASE_CE=NOT-RUN
+if [ -n "$APP_PATH" ] && [ "${FETCH_IOS_RUNTIME:-false}" = "true" ]; then PHASE_CE=STARTED; fi
 {
   echo "# Organic Maps — empirical run summary"
   echo
@@ -317,7 +319,7 @@ WORKSPACE_FLAG=no; grep -q "Unknown option '--workspace'" "$EVIDENCE_DIR/om-work
   echo "| Workspace/scheme flags | ${WORKSPACE_FLAG:-see log} | \`om-workspace-attempt.log\` |"
   echo "| Native C++23/ObjC++ | $([ "$NATIVE_OK" = yes ] && echo PASS || echo FAILED) | \`native-probe.txt\` |"
   echo "| CMake iOS cross-compile | $([ "$CMAKE_OK" = yes ] && echo PASS || echo FAILED) | \`cmake-probe.txt\` |"
-  echo "| Phases C-E | $([ -n "$APP_PATH" ] && echo STARTED || echo NOT-RUN) | \`runtime.txt\` |"
+  echo "| Phases C-E | $PHASE_CE | \`runtime.txt\` |"
   echo
   echo "Classification is empirical only; absent stages are marked BLOCKED/NOT-RUN, never PASS."
 } > "$EVIDENCE_DIR/SUMMARY.md"
