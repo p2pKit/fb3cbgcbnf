@@ -56,7 +56,7 @@ These are reported as a campaign prerequisite only; they are **not** the reason 
 No `.app` exists to install. Booting `x86sim`, installing, launching, accessibility-tree extraction, cold/warm launch, kill/relaunch, background/foreground and persistence checks were therefore not performed and are not reported as measured.
 
 ### Phase D — Comprehensive functional UI testing: ⚪ NOT TESTABLE
-The candidate feature surface (see `FEATURE-INVENTORY.md`) is bound to Android-only primitives: `Activity`/`Fragment` lifecycle, XML layouts with Material components, `zxing-android-embedded` camera scanning via `Intent`, `RenderScript` blur, `MANAGE_EXTERNAL_STORAGE`/`FileProvider` sharing, and Apache POI workbook I/O on shared external storage. None of these have an iOS runtime counterpart in this repository to drive with `ui-test-actions`. No feature verdict — pass, fail, or partial — is claimed.
+The candidate feature surface (see `FEATURE-INVENTORY.md`) is bound to Android-only primitives: `Activity`/`Fragment` lifecycle, XML layouts with Material components, an `Intent`-driven embedded camera code scanner, `RenderScript` image processing, `MANAGE_EXTERNAL_STORAGE`/`FileProvider` sharing, and JVM OOXML workbook I/O on shared external storage. None of these have an iOS runtime counterpart in this repository to drive with `ui-test-actions`. No feature verdict — pass, fail, or partial — is claimed.
 
 ### Phase E — Performance & stability: ⚪ NOT MEASURED
 `1x` and `2x` fidelity runs, launch latency, FPS, CPU, RAM and stability metrics require a launchable process. None was produced; no numbers are fabricated.
@@ -71,6 +71,7 @@ All raw logs and artifacts remain inside the **private** repository run and are 
 - Artifact `ios-target-evidence` — 1 415 bytes, sha256 `524c8f42f8ef7a6f5517661f08389b97f2199e88d3a81de48335c9a40abe5228`
 - Artifact `toolchain-probe` — 666 bytes, sha256 `ce01f4938d34a32b804053023222a8b25b05a920962c39b2f57e834cbbfc5314`
 - Sanitized extraction: `apps/04-sleet/EVIDENCE.md`
+- Non-executed UI test specification: `apps/04-sleet/UITA-PLAN.md`
 - Workflow as executed: `apps/04-sleet/qualification-workflow.yml` (identical to `.github/workflows/qualify-ios-linux-campaign.yml` on the private branch; contains no secrets and no application source). It is deliberately **not** installed as a public workflow here: it must run inside the private repository to reach the tree under test.
 
 Indicators measured as **0** across 136 scanned files: Swift sources, `.pbxproj`, `.xcworkspace`, `Package.swift`, `Package.resolved`, Apple UI resources (`.storyboard`/`.xib`/`.xcassets`/`.entitlements`), `Info.plist`, Podfile, Cartfile, `iosApp/` directory, Gradle Kotlin-Multiplatform plugin, `iosArm64`/`iosX64`/`iosSimulatorArm64`/`iosApp` tokens, `org.jetbrains.compose`, `embedAndSignAppleFrameworkForXcode`, CocoaPods Gradle integration.

@@ -29,6 +29,7 @@
 - `apps/04-sleet/FEATURE-INVENTORY.md`
 - `apps/04-sleet/EVIDENCE.md`
 - `apps/04-sleet/CHECKPOINT.md`
+- `apps/04-sleet/UITA-PLAN.md`
 - `apps/04-sleet/qualification-workflow.yml`
 
 ## Private-repo artifact (isolated, no source modification)
