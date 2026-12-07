@@ -53,8 +53,9 @@ duplicate a full build attempt.
    `native-utils`, which supports only Kotlin 2.4.10/2.4.20/2.4.21; the app pins
    **2.5.0-Beta2**. Reproduced in `47729481141`.
 
-Both are recorded with logs in the report; neither is an `xtool` / `x86sim` defect, so no
-issue was filed.
+Both are recorded with logs in the report. The platform half is tracked as
+[`ios-linux/xtool#17`](https://github.com/ios-linux/xtool/issues/17); the app-side half is not
+a platform issue and is documented in `REPORT.md` §7.
 
 ## What Phase A verified mechanically
 
@@ -69,6 +70,22 @@ uita suite --self-test -> 10 journeys, valid report schema
 In Actions: pin + license + manifest + secret probe (`preflight`), and the
 Kotlin/Native host-capability probe plus the app's own `:common:jvmTest` (`linux-gradle`,
 13 tests, 0 failures).
+
+## Re-run readiness
+
+`run-qualification.sh` needs **no edit** to pick up a 2.5.x-capable `kotlin-linux-apple`: it
+imports the patched backend via `XTOOL_NATIVE_TOOL` when `$KOTLIN_LINUX_APPLY/build-fast.sh`
+lists the pinned Kotlin version, and otherwise uses the stock wrapper. On success, `lane2`
+advances `failed → swift-export-produced → app-produced`, and `phase=all` with
+`fetch_ios_runtime=true` runs the install/launch/lifecycle and 1x/2x performance lanes.
+
+```bash
+gh workflow run campaign-14app-runner.yml -R ios-linux/ios-linux-qualification --ref main \
+  -f agent_branch=agent-07-people-in-space -f app_slug=07-people-in-space \
+  -f script_relpath=apps/07-people-in-space/run-qualification.sh \
+  -f phase=build -f mode=both -f provision_x86sim=true \
+  -f fetch_ios_runtime=true -f extract_macos_sdk=false
+```
 
 ## Next actions when unblocked
 

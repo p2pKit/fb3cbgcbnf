@@ -20,8 +20,10 @@ free GitHub-hosted `ubuntu-24.04` only.
 | **Feature (list, detail, ISS/map, tabs, offline)** | **NOT EXECUTED on iOS** | Same reason. The shared Kotlin/Compose layer *was* exercised on Linux/JVM: 13 tests, 0 failures. |
 | **Overall** | **BLOCKED — capability gap for Kotlin 2.5.0-Beta2 on a Linux host, plus an app-side filesystem portability defect** | Two independent, reproduced causes; neither is an `xtool` / `x86sim` defect. |
 
-No repository issue was filed: no confirmed **platform** defect passed the six-criterion
-rubric (see [Issue filing](#issue-filing)).
+The platform capability gap is tracked as
+[`ios-linux/xtool#17`](https://github.com/ios-linux/xtool/issues/17); the app-side
+case-sensitivity defect is not a platform issue and is documented here instead (see
+[Issue filing](#issue-filing)).
 
 ---
 
@@ -225,15 +227,15 @@ No app to measure: no cold/warm launch timings, no FPS/frame cadence, no CPU/RSS
 
 ## 7. Issue filing
 
-No issue was filed in `p2pKit/fb3cbgcbnf`. Both blockers fail criterion 5 (responsible
-component) as *platform* defects:
+Platform issues go to **`ios-linux/xtool`** only — never to `xtool-org/xtool`. Application
+repositories are never used for qualification findings.
 
-| Candidate | Why it is not a platform issue |
+| Finding | Disposition |
 |---|---|
-| `src/iOSMain` not compiled on Linux | Application-side: a directory name that only works on a case-insensitive filesystem. Reproducible on any Linux host with any Kotlin version; not caused by `xtool`, `x86sim`, `metal2vulkan` or `ui-test-actions`. |
-| Apple binary link `SKIPPED` on Linux | Documented Kotlin/Native host restriction, already recorded in `BASELINE.md` §4 as "Kotlin Multiplatform / Compose Multiplatform via Linux-hosted Konan/Gradle toolchains" with known constraints. It is a capability gap of the *compiler backend for Kotlin 2.5.0-Beta2*, not a defect in the pinned components; the supported-version boundary is explicit in the integration. |
-
-No duplicate check was needed because nothing was filed.
+| Apple **Swift Export static-binary linking skipped** on Linux + `kotlin-linux-apple` covers only Kotlin 2.4.x | Filed: [`ios-linux/xtool#17`](https://github.com/ios-linux/xtool/issues/17) — platform capability gap (tracking), with the exact Gradle tasks, the `kotlin-linux-apple` version gates and the run links. Duplicate check: the only open issues were #15 (Metal shaders) and #16 (`.xcodeproj` multi-target). |
+| `src/iOSMain` not compiled on Linux | **Not filed.** Application-side: a directory name that only resolves on a case-insensitive filesystem. Reproducible with any Kotlin version, independent of `xtool`, `x86sim`, `metal2vulkan` and `ui-test-actions`. It is documented in this report and in the app-side note on the issue. |
+| `:ios-export:tasks --all` + configure-on-demand failure | **Not filed.** Harness/task-listing artefact of KGP + `tasks --all`; ordinary task graphs are unaffected. |
+| `kotlin-native-nuget 0.10.0` "newer than tested" warning | **Not filed.** Informational plugin warning; no failure observed. |
 
 ---
 
@@ -249,6 +251,28 @@ No duplicate check was needed because nothing was filed.
    `scripts/prepare-swift-export.sh` (Swift Export staging), `xtool.yml` (SwiftUI host,
    `-lsqlite3`, MapKit, iOS 18 floor), `xtool dev build --ipa`, `runtime-sim`
    (1x install/launch/lifecycle) and `performance` (1x vs 2x).
+
+## 8. Re-run readiness
+
+`run-qualification.sh` is ready to re-execute unattended. The moment a 2.5.x-capable
+`kotlin-linux-apple` lands, the same dispatch command exercises the previously skipped link:
+
+```bash
+gh workflow run campaign-14app-runner.yml -R ios-linux/ios-linux-qualification --ref main \
+  -f agent_branch=agent-07-people-in-space -f app_slug=07-people-in-space \
+  -f script_relpath=apps/07-people-in-space/run-qualification.sh \
+  -f phase=build -f mode=both -f provision_x86sim=true \
+  -f fetch_ios_runtime=true -f extract_macos_sdk=false
+```
+
+- The script already imports the patched backend through `XTOOL_NATIVE_TOOL` when
+  `$KOTLIN_LINUX_APPLY/build-fast.sh` advertises the pinned Kotlin version, and falls back to
+  the stock wrapper otherwise; no edit is needed to switch once support exists.
+- If the link succeeds, `lane2` moves from `failed` to `swift-export-produced` → `app-produced`,
+  the report's build verdict is re-derived from the new receipts, and `phase=all` with
+  `fetch_ios_runtime=true` then runs install/launch/lifecycle and the 1x/2x performance lanes.
+- The existing-configuration verdict stays separate: it only changes if the application
+  renames `common/src/iOSMain` → `common/src/iosMain`.
 
 ---
 
