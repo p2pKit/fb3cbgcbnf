@@ -14,13 +14,14 @@
 
 | Dimension | Verdict | Basis |
 |---|---|---|
-| **Build** | **BLOCKED — Crashlytics dSYM Upload script runs a macOS Mach-O `upload-symbols`** | With x86sim `506cdeb8a2` (PR #68), the last storyboard element is fixed; every xib/storyboard, Swift source and extension compiles/links. The app's own `Crashlytics dSYM Upload` phase then fails: `upload-symbols: cannot execute binary file: Exec format error`. Filed as `ios-linux/xtool#59`. #30, #47, #49, #51, #54 and #56 are verified fixed. |
-| **Runtime** | **NOT RUN — no simulator `.app` was produced** | x86sim install/launch/lifecycle never reachable |
-| **Feature** | **IMPLEMENTED IN SOURCE — NOT RUNTIME-VERIFIED** | All nine focus areas have real implementations; no runtime evidence can be claimed |
-| **Overall** | **BLOCKED (build)** | No app bundle, therefore no launch, feature or performance verdict |
+| **Build** | **PASSED on xtool `138ac0b76` / x86sim `d61442063`** | **BUILD SUCCEEDED** for Debug simulator, Release simulator, and ARM64 iPhoneOS archive: 392 MB Debug `.app`, 107 MB unsigned `.ipa`, and a full `.xcarchive` with `Nextcloud.app.dSYM` + all extension dSYMs. `.appex`/ExtensionKit/Crashlytics blockers (#30, #47, #49, #51, #54, #56, #59) are verified fixed. Unit tests remain blocked by the missing XCTRunner (#46). A newer runner pin (`01c30fb46`/`ab4f73675`) has a separate `actool --print-asset-tag-combinations` regression (#68) and cannot rebuild yet. |
+| **Runtime** | **PARTIAL — app installs and launches; functional suite not yet classified** | x86sim installed `Nextcloud.app` and launched pid 4057 on iOS 27.2; the first UITA journey used unsupported `element.*` commands (`HTTP 400 invalid_arguments`) instead of x86sim's semantic CLI, so its 11 failures are harness-side, not app verdicts. The journey was rewritten to use `snapshot`/`tap`/`wait-for`; a clean rerun is blocked by the new actool regression (#68). |
+| **Feature** | **IMPLEMENTED IN SOURCE — RUNTIME VERIFICATION INCOMPLETE** | All nine focus areas have real implementations; the app launches, but authenticated file/preview/offline flows are not yet validated. |
+| **Overall** | **BUILD QUALIFIED; RUNTIME PENDING** | A complete app bundle exists; runtime evidence is partial and the rerun is blocked by a toolchain regression, not by the app. |
 
-This is a **platform/toolchain verdict**, not an application defect: the app builds in its own
-Xcode CI. The pinned external Linux host is not able to consume this project's build graph.
+This is a **platform/toolchain qualification**, not an application defect. The build now
+succeeds on the last stable pin; the newest pin regression and the UITA harness bug are recorded
+separately.
 
 ---
 
@@ -57,7 +58,9 @@ No application source, project setting, dependency, `xtool`, `x86sim`, `metal2vu
 | Phase B sanitized logs (native + probe) | [`evidence/phase-b-native/`](./evidence/phase-b-native/) |
 | Phase B sanitized logs (xtool fallback) | [`evidence/phase-b/`](./evidence/phase-b/) |
 | Public Phase A run | https://github.com/p2pKit/fb3cbgcbnf/actions/runs/47728165244 |
-| Final Phase B run (native xcodebuild, after x86sim PR #68) | https://github.com/ios-linux/ios-linux-qualification/actions/runs/47830749612 |
+| **Successful build run** (Debug/Release/IPA/dSYM) | https://github.com/ios-linux/ios-linux-qualification/actions/runs/47843177374 |
+| Runtime attempt (app installed/launched; UITA harness bug) | https://github.com/ios-linux/ios-linux-qualification/actions/runs/47843177374 |
+| New-pin actool regression (#68) | https://github.com/ios-linux/ios-linux-qualification/actions/runs/47893594348 |
 | Isolated `x86sim tool ibtool` probe (#30 v3) | https://github.com/ios-linux/ios-linux-qualification/actions/runs/47758210897 |
 | Final Phase B run (xtool fallback) | https://github.com/ios-linux/ios-linux-qualification/actions/runs/47732591252 |
 | Evidence artifact | `campaign-12-nextcloud-ios-evidence` (7-day retention) |
@@ -206,26 +209,41 @@ project's build semantics:
 
 Details and file-level evidence: [`BUILD-AUDIT.md`](./BUILD-AUDIT.md).
 
-### 3.4 Build verdict by required artifact
+### 3.4 Build result by required artifact (run 47843177374)
 
-| Required artifact | Verdict |
+| Required artifact | Result |
 |---|---|
-| Debug Simulator `.app` | **Not produced** — blocked at Swift module resolution; Obj-C header pass remains structurally unsupported |
-| Release Simulator `.app` | **Not attempted** (depends on Debug) |
-| ARM64 iPhoneOS Release `.ipa` / `.dSYM` | **Not attempted**; `xtool dev build --ipa` + `host.emitDSYM` are available in principle if the host links |
-| Unit tests | **Not attempted / unsupported** by the v2 host path (no test-bundle product) |
+| Debug Simulator `.app` | **PASSED** — `BUILD SUCCEEDED`, 392 MB app with all 8 embedded extensions |
+| Release Simulator `.app` | **PASSED** — `BUILD SUCCEEDED`, `Nextcloud-release.app` |
+| ARM64 iPhoneOS Release `.ipa` / `.dSYM` | **PASSED** — `Nextcloud-unsigned.ipa` (107 MB), `Nextcloud.xcarchive` with `Nextcloud.app.dSYM` and extension dSYMs |
+| Unit tests | **FAILED / blocked** — `build-for-testing` cannot copy `XCTRunner.app`: the slim SDK lacks `Developer/Library/Xcode/Agents/XCTRunner.app` (`ios-linux/xtool#46`) |
+
+The successful run used xtool `138ac0b76` / x86sim `d61442063`. The newest pin
+(`01c30fb46`/`ab4f73675`) introduced an independent `actool --print-asset-tag-combinations`
+regression (`ios-linux/xtool#68`) and cannot rebuild the same app yet.
 
 ---
 
-## 4. Phases C–E — runtime, UITA, performance (not reached)
+## 4. Phases C–E — runtime, UITA, performance (partial)
 
-Because no `.app` existed, none of the following ran:
+What **did** run on run 47843177374:
 
-- x86sim install, launch, lifecycle (foreground/background/suspend/resume/terminate)
-- 1x (`402x874`, scale 1) and 2x (`804x1748`, scale 2) fidelity runs
-- UITA authentication, browsing, create/rename/delete, upload/download, offline relaunch,
-  document picker, File Provider/Files app, media previews
-- Startup, memory, action-timing and stability metrics
+- x86sim created and booted `nc-qual` (iPhone 17 Pro, iOS 27.2, 402×874)
+- the isolated `nextcloud:30-apache` container started on `127.0.0.1:8080`
+- `Nextcloud.app` was installed and launched (pid 4057) with the Debug test environment
+- screenshots at 1x and 2x (`402×874` and `804×1748`) were captured
+- app-state/CPU/memory snapshots were collected
+
+What **failed**, and why it is harness-side:
+
+- The first UITA journey used `element.wait`/`element.click`, but the x86sim UITA driver exposes
+  only `tree.snapshot`, pointer, text, keyboard and lifecycle commands. Every step therefore
+  returned `HTTP 400 invalid_arguments` (0.4 s), or `element_not_found` after the unsupported
+  wait. The app itself was installed and running (`placeapp` log, pid 4057).
+- The journey has been rewritten to use x86sim's semantic CLI (`snapshot --json`, `tap`,
+  `wait-for`, `type`, `screenshot`) while keeping the UITA session for evidence. The clean rerun
+  is blocked by `ios-linux/xtool#68` (new-pin actool regression), not by the app.
+- Unit tests: `build-for-testing` cannot copy `XCTRunner.app` (slim SDK gap, `#46`).
 
 The harness for these phases is committed and ready:
 
@@ -306,7 +324,13 @@ gh workflow run campaign-14app-runner.yml \
 - **[ios-linux/xtool#56](https://github.com/ios-linux/xtool/issues/56)** — x86sim `ibtool`
   `NCShare.storyboard` `<listContentConfiguration>`; **verified fixed on x86sim `506cdeb8a2`**.
 - **[ios-linux/xtool#59](https://github.com/ios-linux/xtool/issues/59)** — Crashlytics dSYM Upload
-  run-script executes macOS `upload-symbols` → `Exec format error`; current final build blocker.
+  run-script executed macOS `upload-symbols` → `Exec format error`; **verified fixed on x86sim
+  `d61442063` (PR #70)**, full Debug/Release/IPA build succeeded.
+- **[ios-linux/xtool#68](https://github.com/ios-linux/xtool/issues/68)** — newest runner pin
+  (`xtool 01c30fb46` / `x86sim ab4f73675`) regresses `actool --print-asset-tag-combinations`
+  (`--compile is required`), blocking rebuilds after the successful run.
+- **`ios-linux/xtool#46`** — slim SDK lacks `Developer/Library/Xcode/Agents/XCTRunner.app`, so
+  `build-for-testing` cannot produce unit-test artifacts.
 
 A separate dispatch (47762801014) failed before the script because the central runner's
 `campaign-14app-runner.yml` temporarily pinned a non-existent x86sim ref

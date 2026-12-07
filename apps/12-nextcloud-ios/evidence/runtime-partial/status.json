@@ -1,0 +1,14 @@
+{
+  "status": "failed",
+  "uitest_exit": 1,
+  "counts": {
+    "failed": 11,
+    "skipped": 3
+  },
+  "steps": 14,
+  "fidelity_modes": [
+    "1x",
+    "2x"
+  ],
+  "server": "isolated nextcloud:30-apache container on 127.0.0.1:8080"
+}

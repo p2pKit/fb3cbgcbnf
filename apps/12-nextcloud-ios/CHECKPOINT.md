@@ -5,10 +5,10 @@
 | Phase | State | Evidence |
 |---|---|---|
 | A — Source & feature inspection | **Complete** | `audit.json`, `AUDIT-SUMMARY.md`, `INVENTORY.md`, `BUILD-AUDIT.md`, generated `xtool.yml`; public audit run [47728165244](https://github.com/p2pKit/fb3cbgcbnf/actions/runs/47728165244) |
-| B — Build qualification | **Blocked at Crashlytics dSYM Upload script (`upload-symbols` Exec format)** | Native build [47830749612](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47830749612) (x86sim `506cdeb8a2`) compiles every xib/storyboard and links all extensions, then fails in the app's Crashlytics run-script on a macOS Mach-O binary; earlier [47821283528](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47821283528) recorded the listContentConfiguration gap; xtool fallback runs [47728166043](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47728166043), [47728847580](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47728847580), [47729695575](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47729695575), [47732591252](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47732591252) |
-| C — Install / launch / lifecycle | **Not reached** | Requires a simulator `.app` |
-| D — UITA feature testing | **Not reached** | Script and isolated Nextcloud server are ready (`uitest_nextcloud.py`, `run-runtime.sh`) |
-| E — 1x/2x performance & stability | **Not reached** | Metrics collection wired into `run-runtime.sh` |
+| B — Build qualification | **PASSED** | Run [47843177374](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47843177374) produced Debug/Release `.app`, 107 MB unsigned `.ipa`, and `.xcarchive` with app + extension dSYMs; unit tests blocked by missing XCTRunner (#46); newest pin has an actool regression (#68). |
+| C — Install / launch / lifecycle | **PARTIAL** | x86sim installed `Nextcloud.app` and launched pid 4057; 1x/2x screenshots captured |
+| D — UITA feature testing | **HARNESS FAIL then fixed; rerun blocked** | First journey used unsupported `element.*`; rewritten to x86sim CLI; rerun blocked by #68 |
+| E — 1x/2x performance & stability | **PARTIAL** | 1x/2x screenshots + app-state/CPU/RSS captured; no full timing matrix |
 
 ## Current blocker chain (empirical)
 

@@ -1,0 +1,12 @@
+{
+  "debug_sim": "passed",
+  "device_ipa": "passed",
+  "native_debug": "passed",
+  "note": "",
+  "release_sim": "passed",
+  "runtime": "failed",
+  "sim_rev": "d614420630fc7991a95448cbef433ef825053689",
+  "source_commit": "3171ade58735a5e376f155e5bdc874d65bc27ea1",
+  "unit_tests": "failed",
+  "xtool_rev": "138ac0b76caefb1090e26cd03e6f1d79e4d6da2d"
+}

@@ -1,0 +1,20 @@
+ipa_sha256:
+2e0d160c375302735af8aa24f1a0bfed4db396aa38318db1666faf9663ae2b5d  ev-v14/build/Nextcloud-unsigned.ipa
+
+app_binary:
+ev-v14/build/Nextcloud-release.app/Nextcloud: Mach-O 64-bit arm64 executable, flags:<NOUNDEFS|DYLDLINK|TWOLEVEL|WEAK_DEFINES|BINDS_TO_WEAK|PIE>
+-rw-r--r-- 1 root root 103M Dec  7 16:34 ev-v14/build/Nextcloud-unsigned.ipa
+
+dsyms:
+Action Assistant.appex.dSYM
+BackgroundUploadExtension.appex.dSYM
+File Provider Extension UI.appex.dSYM
+File Provider Extension.appex.dSYM
+MobileVLCKit.framework.dSYM
+Nextcloud.app.dSYM
+Notification Service Extension.appex.dSYM
+OpenSSL.framework.dSYM
+RealmSwift.framework.dSYM
+Share.appex.dSYM
+Widget.appex.dSYM
+WidgetDashboardIntentHandler.appex.dSYM

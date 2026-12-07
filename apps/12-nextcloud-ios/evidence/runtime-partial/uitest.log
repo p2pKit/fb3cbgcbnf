@@ -1,0 +1,18 @@
+seed hello.txt: HTTP 201
+seed document.pdf: HTTP 201
+seed preview.jpg: HTTP 201
+seed clip.mp4: HTTP 201
+FAIL authentication/debug-app-password-login: ClientError: HTTP 400 (invalid_arguments)
+FAIL file-management/browse-remote-folder: ClientError: HTTP 400 (invalid_arguments)
+FAIL media-previews/text-quicklook: ClientError: HTTP 404 (element_not_found)
+FAIL media-previews/pdf: ClientError: HTTP 404 (element_not_found)
+FAIL media-previews/image: ClientError: HTTP 404 (element_not_found)
+FAIL media-previews/video: ClientError: HTTP 404 (element_not_found)
+FAIL file-management/create-folder: ClientError: HTTP 404 (element_not_found)
+FAIL uploads/document-picker-upload: ClientError: HTTP 404 (element_not_found)
+FAIL offline-storage/download-and-preview-offline: RuntimeError: row bounds unavailable
+FAIL file-provider/files-app-browse: ClientError: HTTP 400 (invalid_arguments)
+FAIL background-transfers/transfers-screen: RuntimeError: transfers screen not reachable
+SKIP authentication/client-certificate-and-login-flow-v2: requires a TLS test server and interactive Safari view; static source coverage only
+SKIP background-transfers/system-suspension: requires forensics over a suspended process; out of scope for this session
+SKIP sync/conflict-resolution: multi-client conflict setup is not part of this single-client run

@@ -1,0 +1,112 @@
+{
+  "bundle": "it.twsweb.Nextcloud",
+  "server": "http://localhost:8080",
+  "results": [
+    {
+      "step": "authentication/debug-app-password-login",
+      "status": "failed",
+      "seconds": 0.4,
+      "error": "ClientError: HTTP 400 (invalid_arguments)",
+      "screenshot": null,
+      "snapshot": null
+    },
+    {
+      "step": "file-management/browse-remote-folder",
+      "status": "failed",
+      "seconds": 0.05,
+      "error": "ClientError: HTTP 400 (invalid_arguments)",
+      "screenshot": null,
+      "snapshot": null
+    },
+    {
+      "step": "media-previews/text-quicklook",
+      "status": "failed",
+      "seconds": 30.04,
+      "error": "ClientError: HTTP 404 (element_not_found)",
+      "screenshot": null,
+      "snapshot": null
+    },
+    {
+      "step": "media-previews/pdf",
+      "status": "failed",
+      "seconds": 30.0,
+      "error": "ClientError: HTTP 404 (element_not_found)",
+      "screenshot": null,
+      "snapshot": null
+    },
+    {
+      "step": "media-previews/image",
+      "status": "failed",
+      "seconds": 30.05,
+      "error": "ClientError: HTTP 404 (element_not_found)",
+      "screenshot": null,
+      "snapshot": null
+    },
+    {
+      "step": "media-previews/video",
+      "status": "failed",
+      "seconds": 30.06,
+      "error": "ClientError: HTTP 404 (element_not_found)",
+      "screenshot": null,
+      "snapshot": null
+    },
+    {
+      "step": "file-management/create-folder",
+      "status": "failed",
+      "seconds": 30.39,
+      "error": "ClientError: HTTP 404 (element_not_found)",
+      "screenshot": null,
+      "snapshot": null
+    },
+    {
+      "step": "uploads/document-picker-upload",
+      "status": "failed",
+      "seconds": 30.44,
+      "error": "ClientError: HTTP 404 (element_not_found)",
+      "screenshot": null,
+      "snapshot": null
+    },
+    {
+      "step": "offline-storage/download-and-preview-offline",
+      "status": "failed",
+      "seconds": 0.05,
+      "error": "RuntimeError: row bounds unavailable",
+      "screenshot": null,
+      "snapshot": null
+    },
+    {
+      "step": "file-provider/files-app-browse",
+      "status": "failed",
+      "seconds": 3.53,
+      "error": "ClientError: HTTP 400 (invalid_arguments)",
+      "screenshot": null,
+      "snapshot": null
+    },
+    {
+      "step": "background-transfers/transfers-screen",
+      "status": "failed",
+      "seconds": 1.1,
+      "error": "RuntimeError: transfers screen not reachable",
+      "screenshot": null,
+      "snapshot": null
+    },
+    {
+      "step": "authentication/client-certificate-and-login-flow-v2",
+      "status": "skipped",
+      "reason": "requires a TLS test server and interactive Safari view; static source coverage only",
+      "screenshot": null
+    },
+    {
+      "step": "background-transfers/system-suspension",
+      "status": "skipped",
+      "reason": "requires forensics over a suspended process; out of scope for this session",
+      "screenshot": null
+    },
+    {
+      "step": "sync/conflict-resolution",
+      "status": "skipped",
+      "reason": "multi-client conflict setup is not part of this single-client run",
+      "screenshot": null
+    }
+  ]
+}

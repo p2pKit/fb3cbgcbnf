@@ -348,7 +348,7 @@ fi
   echo "- Runtime/UITA: $STAGE_RUNTIME"
   echo
   echo "Native logs: logs/native-*.log; xtool fallback: logs/build-*.log."
-  echo "Known platform gaps: ios-linux/xtool#18 (Debug appex alias), #19 (Release AppIntents), #20 (v2 host)."
+  echo "Known platform gaps: ios-linux/xtool#46 (XCTRunner), #68 (actool regression on newest pin), #20 (xtool v2 host)."
 } > "$EVIDENCE_DIR/build/SUMMARY.md"
 
 if [[ "$STAGE_DEBUG_SIM" == "passed" ]]; then
