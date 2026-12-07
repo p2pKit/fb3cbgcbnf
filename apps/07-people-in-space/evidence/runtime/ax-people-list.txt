@@ -1,0 +1,14 @@
+device pis07-1x · 402x874 pt · front com.apple.springboard
+home screen:
+@e41 icon "Fitness" (62,134)
+@e42 icon "Watch" (155,134)
+@e43 icon "Reminders" (247,134)
+@e44 icon "Files" (340,134)
+@e45 icon "Preview" (62,234)
+@e46 icon "Utilities folder" value="2 apps" id=Utilities (155,234)
+@e47 icon "Contacts" (247,234)
+@e48 icon "PeopleInSpace" (340,236)
+@e9 adjustable "Search" value="Page 2 of 2" id=spotlight-pill (201,719)
+@e10 icon "Safari" (157,805)
+@e11 icon "Messages" (245,805)
+status bar: 2:12 PM | Cellular: No signal | SSID, 3 of 3 Wi-Fi bars | 100% battery power: Not charging

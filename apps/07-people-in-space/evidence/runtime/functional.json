@@ -1,0 +1,135 @@
+{
+  "suite": "people-in-space",
+  "bundle_id": "dev.johnoreilly.peopleinspace",
+  "output_dir": "/home/runner/work/_temp/campaign-evidence/runtime",
+  "journeys": [
+    {
+      "journey": "install_launch",
+      "status": "passed",
+      "detail": "cold launch reached a visible native hierarchy",
+      "cold_launch_ms": 1722,
+      "state": null,
+      "pid": null
+    },
+    {
+      "journey": "people_list",
+      "status": "failed",
+      "detail": "AssertionError: No astronaut rows with accessibility ids personN appeared within 30 s; the list is populated from the network on first launch",
+      "screenshot": "failure-people_list.png"
+    },
+    {
+      "journey": "person_detail",
+      "status": "failed",
+      "detail": "AssertionError: No visible element containing 'Additional Information'",
+      "screenshot": "failure-person_detail.png"
+    },
+    {
+      "journey": "iss_position",
+      "status": "failed",
+      "detail": "AssertionError: No visible element containing 'ISS Current Location'",
+      "screenshot": "failure-iss_position.png"
+    },
+    {
+      "journey": "tab_switching",
+      "status": "failed",
+      "detail": "ClientError: HTTP 404 (element_not_found)",
+      "screenshot": "failure-tab_switching.png"
+    },
+    {
+      "journey": "background_foreground",
+      "status": "failed",
+      "detail": "ClientError: HTTP 409 (app_not_running)",
+      "screenshot": "failure-background_foreground.png"
+    },
+    {
+      "journey": "terminate_relaunch",
+      "status": "failed",
+      "detail": "ClientError: HTTP 503 (backend_failed)",
+      "screenshot": "failure-terminate_relaunch.png"
+    },
+    {
+      "journey": "persistence",
+      "status": "failed",
+      "detail": "no cached astronaut row was visible within 12 s of a relaunch",
+      "elapsed_ms": 12046
+    },
+    {
+      "journey": "crash_repro",
+      "status": "failed",
+      "detail": "ClientError: HTTP 503 (backend_failed)",
+      "screenshot": "failure-crash_repro.png"
+    },
+    {
+      "journey": "offline_error",
+      "status": "documented_gap",
+      "detail": "the session exposes no isolated network controller, so the offline path cannot be driven without changing the app's configured backend",
+      "error": "ClientError"
+    }
+  ],
+  "capabilities": {
+    "version": null,
+    "commands": [
+      "alert.accept",
+      "alert.deny",
+      "alert.dismiss",
+      "alert.present",
+      "app.background",
+      "app.foreground",
+      "app.install",
+      "app.launch",
+      "app.status",
+      "app.terminate",
+      "device.biometric",
+      "device.heartbeat",
+      "device.info",
+      "device.release",
+      "device.reservations",
+      "device.reserve",
+      "device.transfer",
+      "element.adjust",
+      "element.assert",
+      "element.click",
+      "element.drag",
+      "element.find",
+      "element.focus",
+      "element.perform_action",
+      "element.scroll",
+      "element.scroll_into_view",
+      "element.scroll_to_end",
+      "element.scroll_to_start",
+      "element.set_value",
+      "element.toggle",
+      "element.wait",
+      "keyboard.press",
+      "performance.observations",
+      "pointer.click",
+      "pointer.double_tap",
+      "pointer.drag",
+      "pointer.long_press",
+      "pointer.pinch",
+      "pointer.swipe",
+      "recording.start",
+      "recording.stop",
+      "screenshot.capture",
+      "takeover.release",
+      "takeover.start",
+      "takeover.status",
+      "text.insert",
+      "text.replace",
+      "trace.start",
+      "trace.stop",
+      "tree.diff",
+      "tree.snapshot",
+      "ui.settle",
+      "visual.sample",
+      "visual.wait"
+    ]
+  },
+  "summary": {
+    "journeys": 10,
+    "passed": 1,
+    "failed": 8,
+    "documented_gap": 1,
+    "status": "failed"
+  }
+}

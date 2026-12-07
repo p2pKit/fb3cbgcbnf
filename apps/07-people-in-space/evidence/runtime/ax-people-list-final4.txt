@@ -1,0 +1,14 @@
+device pis07-1x · 402x874 pt · front dev.johnoreilly.peopleinspace
+app dev.johnoreilly.peopleinspace:
+@e22 button "Jessica Watkins, ISS, American, Jessica Andrea Watkins is an American geologist, f..." id=person0 (201,225)
+@e23 button "Joshua Kutryk, ISS, Canadian, Joshua Kutryk, a Royal Canadian Air Force lieutena..." id=person1 (201,338)
+@e24 button "Anna Kikina, ISS, Russian, Anna Yuryevna Kikina is a Russian engineer and tes..." id=person2 (201,452)
+@e25 button "Pyotr Dubrov, ISS, Russian, Dubrov was selected by Roscosmos as a cosmonaut on..." id=person3 (201,565)
+@e26 button "Tang Hongbo, Tiangong, Chinese, Tang Hongbo (Chinese: 汤洪波; pinyin: Tāng Hóngbō) is..." id=person4 (201,679)
+@e27 button "Luke Delaney, ISS, American, Luke Delaney is a retired US Marine Corps major wh..." id=person5 (201,792)
+@e28 button "Anil Menon, ISS, American, Anil Menon is a US Air Force lieutenant colonel fr..." id=person6 (201,862)
+@e18 button "Refresh" id=arrow.clockwise (364,84)
+@e19 heading "People In Space" (142,140)
+@e20 button "People" id=person [selected] (156,822)
+@e21 button "ISS Position" id=location (246,822)
+status bar: 1:20 PM | Cellular: No signal | SSID, 3 of 3 Wi-Fi bars | 100% battery power: Not charging

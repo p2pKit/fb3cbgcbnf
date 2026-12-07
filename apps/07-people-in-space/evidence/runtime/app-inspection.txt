@@ -1,0 +1,10 @@
+app_path=/home/runner/work/_temp/campaign-private/work/app/xtool/PeopleInSpace.app
+{
+  "bundle_id": "dev.johnoreilly.peopleinspace",
+  "executable": "PeopleInSpaceSwiftUI",
+  "version": "1.0",
+  "build": "1",
+  "platform": null,
+  "sdk": null
+}
+/home/runner/work/_temp/campaign-private/work/app/xtool/PeopleInSpace.app/PeopleInSpaceSwiftUI: Mach-O 64-bit arm64 executable, flags:<NOUNDEFS|DYLDLINK|TWOLEVEL|WEAK_DEFINES|BINDS_TO_WEAK|PIE|HAS_TLV_DESCRIPTORS>

@@ -1,0 +1,12 @@
+== dev.johnoreilly.peopleinspace (device-a64-pis07-1x, executable PeopleInSpaceSwiftUI)
+
+== crash of PeopleInSpaceSwiftUI pid 3281, 2026-12-07 13:19:25 (translator log /home/runner/work/_temp/campaign-private/x86sim/cache/a64prefix-pis07-1x/private/var/tmp/x86sim-a64/PeopleInSpaceSwiftUI.3281.log)
+SIGABRT (code -6 pid 0) on tid 3281 rip 0x7ffff673c655: native backtrace:
+  0x7ffff413204a /home/runner/work/_temp/campaign-private/x86sim/data/app/0.11.0-195-g1fd47bcf/darling/libexec/darling/usr/libexec/darling/libarm64jit.so+0x33204a 
+  0x7ffff7c45330 /lib/x86_64-linux-gnu/libc.so.6+0x45330 
+  0x7ffff673c655
+guest pc 0x2fff81508, in thunk _pthread_kill
+  lr 0x1c821ea28  libsystem_c.dylib  _abort + 116
+  #0 0x2f64f8f9c  libsystem_sim_pthread_host.dylib  
+  #1 0x2f64f8e34  libsystem_sim_pthread_host.dylib  
+  #2 0x2f64f8b78  libsystem_sim_pthread_host.dylib  

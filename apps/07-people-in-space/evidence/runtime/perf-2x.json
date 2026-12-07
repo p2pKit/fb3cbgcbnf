@@ -1,0 +1,92 @@
+{
+  "suite": "people-in-space",
+  "bundle_id": "dev.johnoreilly.peopleinspace",
+  "output_dir": "/home/runner/work/_temp/campaign-evidence/performance",
+  "journeys": [
+    {
+      "journey": "install_launch",
+      "status": "passed",
+      "detail": "cold launch reached a visible native hierarchy",
+      "cold_launch_ms": 1961,
+      "state": null,
+      "pid": null
+    },
+    {
+      "journey": "tab_switching",
+      "status": "failed",
+      "detail": "AssertionError: No visible element containing 'ISS Current Location'",
+      "screenshot": "failure-tab_switching.png"
+    },
+    {
+      "journey": "metrics",
+      "status": "documented_gap",
+      "detail": "the guest reported no app.metrics samples"
+    }
+  ],
+  "capabilities": {
+    "version": null,
+    "commands": [
+      "alert.accept",
+      "alert.deny",
+      "alert.dismiss",
+      "alert.present",
+      "app.background",
+      "app.foreground",
+      "app.install",
+      "app.launch",
+      "app.status",
+      "app.terminate",
+      "device.biometric",
+      "device.heartbeat",
+      "device.info",
+      "device.release",
+      "device.reservations",
+      "device.reserve",
+      "device.transfer",
+      "element.adjust",
+      "element.assert",
+      "element.click",
+      "element.drag",
+      "element.find",
+      "element.focus",
+      "element.perform_action",
+      "element.scroll",
+      "element.scroll_into_view",
+      "element.scroll_to_end",
+      "element.scroll_to_start",
+      "element.set_value",
+      "element.toggle",
+      "element.wait",
+      "keyboard.press",
+      "performance.observations",
+      "pointer.click",
+      "pointer.double_tap",
+      "pointer.drag",
+      "pointer.long_press",
+      "pointer.pinch",
+      "pointer.swipe",
+      "recording.start",
+      "recording.stop",
+      "screenshot.capture",
+      "takeover.release",
+      "takeover.start",
+      "takeover.status",
+      "text.insert",
+      "text.replace",
+      "trace.start",
+      "trace.stop",
+      "tree.diff",
+      "tree.snapshot",
+      "ui.settle",
+      "visual.sample",
+      "visual.wait"
+    ]
+  },
+  "summary": {
+    "journeys": 3,
+    "passed": 1,
+    "failed": 1,
+    "documented_gap": 1,
+    "status": "failed"
+  }
+}
