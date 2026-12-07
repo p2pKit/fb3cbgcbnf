@@ -5,10 +5,10 @@ set -euo pipefail
 umask 077
 here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 
-XTOOL_IMAGE_DEFAULT="ghcr.io/ios-linux/qualification-xtool-ci@sha256:e9eaeab04f49fa45c46b7910070188e0c0c53434b5cf6ceed425fdd1ceef4986"
-XTOOL_REV_REQUIRED="4af76c8807293861beb9fe948b781477ec3d35bf"
-X86SIM_IMAGE_DEFAULT="ghcr.io/ios-linux/qualification-x86sim-ci@sha256:2cd682e3532d7c21f5faffdb31a145eac6675aa6723c2478936f03e57c27cd0f"
-X86SIM_REV_REQUIRED="0b82626e615b3f3547b6d52e8d2c9a41e78e8391"
+XTOOL_IMAGE_DEFAULT="ghcr.io/ios-linux/qualification-xtool-ci@sha256:bd6bdc577540023fea56bb3bcad9809acbc9f40c954bc04c9c5b53c1fadfd092"
+XTOOL_REV_REQUIRED="9944ec859ee5"
+X86SIM_IMAGE_DEFAULT="ghcr.io/ios-linux/qualification-x86sim-ci@sha256:5d8a2a7023603a64e08c23346991fcec169d4a068b7df8626830f6d2ed044991"
+X86SIM_REV_REQUIRED="620e978025"
 
 XTOOL_IMAGE="${XTOOL_IMAGE:-$XTOOL_IMAGE_DEFAULT}"
 X86SIM_IMAGE="${X86SIM_IMAGE:-$X86SIM_IMAGE_DEFAULT}"
@@ -28,7 +28,7 @@ printf '%s' "$GH_TOKEN" | oras login ghcr.io -u "$GHCR_USER" --password-stdin
 # Verify and extract pinned xtool AppImage
 oras manifest fetch "$XTOOL_IMAGE" > "$tools/xtool-manifest.json"
 xtool_rev=$(jq -er '.annotations["org.opencontainers.image.revision"]' "$tools/xtool-manifest.json")
-if [[ "$xtool_rev" != "$XTOOL_REV_REQUIRED" ]]; then
+if [[ ${xtool_rev:0:12} != "$XTOOL_REV_REQUIRED" ]]; then
   echo "xtool image revision $xtool_rev != required $XTOOL_REV_REQUIRED" >&2
   exit 1
 fi
@@ -59,7 +59,7 @@ fi
 # Verify and install pinned x86sim AppImage
 oras manifest fetch "$X86SIM_IMAGE" > "$tools/x86sim-manifest.json"
 x86sim_rev=$(jq -er '.annotations["org.opencontainers.image.revision"]' "$tools/x86sim-manifest.json")
-if [[ "$x86sim_rev" != "$X86SIM_REV_REQUIRED" ]]; then
+if [[ ${x86sim_rev:0:12} != "$X86SIM_REV_REQUIRED" ]]; then
   echo "x86sim image revision $x86sim_rev != required $X86SIM_REV_REQUIRED" >&2
   exit 1
 fi

@@ -62,8 +62,8 @@ env:
   QUALIFICATION_REPO: p2pKit/fb3cbgcbnf
   APP_COMMIT: e1b93382d4df46a510fc22105dfad0917c8763d2
   PLATFORM_REPO_REF: b70c4469533a2e973375d1a0e93b9a823cc66d07
-  XTOOL_IMAGE: ghcr.io/ios-linux/qualification-xtool-ci@sha256:e9eaeab04f49fa45c46b7910070188e0c0c53434b5cf6ceed425fdd1ceef4986
-  X86SIM_IMAGE: ghcr.io/ios-linux/qualification-x86sim-ci@sha256:2cd682e3532d7c21f5faffdb31a145eac6675aa6723c2478936f03e57c27cd0f
+  XTOOL_IMAGE: ghcr.io/ios-linux/qualification-xtool-ci@sha256:bd6bdc577540023fea56bb3bcad9809acbc9f40c954bc04c9c5b53c1fadfd092
+  X86SIM_IMAGE: ghcr.io/ios-linux/qualification-x86sim-ci@sha256:5d8a2a7023603a64e08c23346991fcec169d4a068b7df8626830f6d2ed044991
   UITA_REF: eb4aa1116513de6228b23a599782a7a2c2e16f41
   QUALIFICATION_IOS_BUILD: '24B8117'
 
@@ -177,7 +177,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: ios-linux/x86sim
-          ref: 0b82626e615b3f3547b6d52e8d2c9a41e78e8391
+          ref: eed7fa69e3ec23ba5711ab7906fafcd35489e3f5
           sparse-checkout: |
             ci
             tools/dev/actool
@@ -221,8 +221,17 @@ jobs:
           bash .qualification/shared/setup/darwin-llvm.sh
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends squashfs-tools jq python3-yaml python3-pil nasm \
-            libssl-dev libxml2-dev zstd unzip librsvg2-bin
+            libssl-dev libxml2-dev zstd unzip librsvg2-bin mesa-vulkan-drivers vulkan-tools
           bash .qualification/shared/setup/swift-linux.sh
+
+      - name: Verify the Vulkan ICD (lavapipe) is present
+        run: |
+          set -euo pipefail
+          vulkaninfo --summary 2>&1 | tee "$RUNNER_TEMP/vulkaninfo.txt" || true
+          grep -qi llvmpipe "$RUNNER_TEMP/vulkaninfo.txt" || {
+            echo "::error::no llvmpipe Vulkan device: MTLDevice will be nil in the guest"
+            exit 1
+          }
 
       - name: Provision pinned xtool / x86sim / actool
         env:
@@ -317,7 +326,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: ios-linux/x86sim
-          ref: 0b82626e615b3f3547b6d52e8d2c9a41e78e8391
+          ref: eed7fa69e3ec23ba5711ab7906fafcd35489e3f5
           sparse-checkout: |
             ci
             tools/dev/actool
