@@ -171,7 +171,7 @@ SWIFT
   run_capture "xtool dev build (SwiftPM simulator probe)" "$EVIDENCE_DIR/spm-probe.log" \
     "${XTOOL_BIN:-xtool}" dev build -c debug --triple arm64-apple-ios-simulator
 )
-find "$SPM_DIR" -maxdepth 4 -name '*.app' -type d > "$EVIDENCE_DIR/spm-probe-apps.txt" 2>/dev/null
+find "$SPM_DIR" -maxdepth 8 -name '*.app' -type d > "$EVIDENCE_DIR/spm-probe-apps.txt" 2>/dev/null
 SPM_APP=$(head -1 "$EVIDENCE_DIR/spm-probe-apps.txt" 2>/dev/null || true)
 say "SwiftPM probe app: ${SPM_APP:-none}"
 
@@ -246,7 +246,8 @@ add_library(probe STATIC probe.cpp probe.mm)
 CMAKE
 {
   echo "## Configure iOS simulator CMake"
-  timeout 300 cmake -S "$CMAKE_DIR" -B "$CMAKE_DIR/build" -G Ninja \
+  gen="Ninja"; command -v ninja >/dev/null 2>&1 || gen="Unix Makefiles"
+  timeout 300 cmake -S "$CMAKE_DIR" -B "$CMAKE_DIR/build" -G "$gen" \
     -DCMAKE_SYSTEM_NAME=iOS \
     -DCMAKE_OSX_SYSROOT="$SDKROOT_SIM" \
     -DCMAKE_OSX_ARCHITECTURES=arm64 \
