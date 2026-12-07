@@ -37,15 +37,28 @@ mkdir -p "$evidence"/{logs,screens}
 step "guest provision"
 bash "$qual/shared/setup/x86sim-userns.sh" >> "$evidence/logs/userns.log" 2>&1
 
-device="kira-$fidelity"
-step "device create/boot ($fidelity)"
-timeout 240 "$sim" device delete "$device" --stop >/dev/null 2>&1 || true
-"$sim" device create --model "${DEVICE_MODEL:-iPhone 17 Pro}" --ios "$QUALIFICATION_IOS_BUILD" "$device"
-"$sim" fidelity "$device" "$sim_fidelity"
+# Use x86Sim's own CI entry point: it installs the runtime, builds the pre-translated (AOT) image,
+# boots a base device once and saves it, then boots pool devices from that state. A bare
+# `device create` + `start` without a prepared image leaves the guest without a
+# CoreSimulatorBridge for many minutes on 4 vCPU (observed: install 1102 for 6 attempts).
+ci_script="$GITHUB_WORKSPACE/.deps/x86sim/ci/x86sim-ci.sh"
+[[ -f $ci_script ]] || die "x86sim CI helper missing at $ci_script"
+export X86SIM_CI_DIR="$work/x86sim-ci"
+export X86SIM_CI_FIDELITY="$sim_fidelity"
+export X86SIM_CI_RUNTIME="$QUALIFICATION_IOS_BUILD"
+export X86SIM_CI_MODEL="${DEVICE_MODEL:-iPhone 17 Pro}"
+export X86SIM_CI_BOOT_SECS="${BOOT_SECS:-1500}"
+
+step "prepare runtime + pre-translated image + base device ($fidelity)"
+timeout 7200 bash "$ci_script" install installed 2>&1 | tee "$evidence/logs/ci-install.txt"
+timeout 7200 bash "$ci_script" prepare 2>&1 | tee "$evidence/logs/ci-prepare.txt"
+
+step "boot a pool device ($fidelity)"
 started=$SECONDS
-timeout 600 "$sim" start "$device" --wait 300
-echo "boot_seconds=$((SECONDS - started))" | tee "$evidence/logs/boot.json"
-timeout 900 "$sim" --phone "$device" wait home 900
+devices=$(timeout 3000 bash "$ci_script" boot 1 2>>"$evidence/logs/ci-boot.txt")
+device=${devices%%,*}
+[[ -n $device ]] || die "no pool device reached its home screen"
+printf 'device=%s\nboot_seconds=%s\n' "$device" "$((SECONDS - started))" | tee "$evidence/logs/boot.json"
 
 step "install + launch"
 started=$SECONDS
