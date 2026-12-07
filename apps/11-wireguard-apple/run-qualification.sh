@@ -196,11 +196,16 @@ make_clang_shim() {
   mkdir -p "$WORK_DIR/shim"
   {
     echo '#!/usr/bin/env bash'
-    echo "exec $real -resource-dir $res \"\$@\""
+    # -resource-dir: Apple SDK module maps reject the host clang's builtin headers.
+    # -fno-implicit-module-maps: Sources/WireGuardKitC/module.modulemap would otherwise turn every
+    #   `#include "x25519.h"`/`"key.h"` inside that directory into an implicit module build of the
+    #   module's umbrella header, which is not self-contained (see prepare-bridging-header.sh).
+    #   The Swift importer is unaffected: it runs in-process and never goes through this wrapper.
+    echo "exec $real -resource-dir $res -fno-implicit-module-maps \"\$@\""
   } > "$WORK_DIR/shim/clang"
   chmod 755 "$WORK_DIR/shim/clang"
   export PATH="$WORK_DIR/shim:$PATH"
-  echo "clang -> $real -resource-dir $res" > "$EVID/clang-shim.txt"
+  echo "clang -> $real -resource-dir $res -fno-implicit-module-maps" > "$EVID/clang-shim.txt"
   record PASS "clang shim: SDK clang resource dir" "$res"
 }
 make_clang_shim
