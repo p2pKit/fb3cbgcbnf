@@ -670,7 +670,32 @@ if [[ -x "${X86SIM_BIN:-}" ]]; then
   # VLC ships VLC-iOS-no-watch precisely to avoid the watchOS SDK; the pinned slim SDK store
   # contains only iPhoneOS/iPhoneSimulator, and ENABLE_DEBUG_DYLIB=NO avoids the app-extension
   # debug-dylib linker gap (ios-linux/xtool#18).
-  measure 12d-xcodebuild-build "$WK/vlc-build" -- "${XCB_ENV[@]}" \
+  # A/B test: the SDK's ibtool (what xcodebuild calls) vs x86sim's wrapper, on the failing file.
+  XIB_FAIL="$WK/vlc-build/Sources/Onboarding/VLCFirstStepsBaseViewController.xib"
+  SDK_IBTOOL="${SDKROOT_SIM%/SDKs/*}/usr/bin/ibtool"
+  {
+    echo "sdk_ibtool=$SDK_IBTOOL"; ls -l "$SDK_IBTOOL" 2>&1 | head -2
+    if [[ -f "$XIB_FAIL" && -x "$SDK_IBTOOL" ]]; then
+      mkdir -p "$WK/ibtool-ab"
+      timeout 120 "$SDK_IBTOOL" --compile "$WK/ibtool-ab/direct.nib" "$XIB_FAIL" 2>&1 | tail -5
+      echo "direct_rc=$?"
+      timeout 120 "${X[@]}" tool ibtool --compile "$WK/ibtool-ab/wrapped.nib" "$XIB_FAIL" 2>&1 | tail -5
+      echo "wrapper_rc=$?"
+    fi
+    # Wrapper directory that xcodebuild can use via the IBTOOL build setting.
+    timeout 120 "${X[@]}" tool --wrappers "$WK/toolwrap" 2>&1 | tail -5 || true
+    ls -l "$WK/toolwrap" 2>&1 | head -10
+  } 2>&1 | tee "$EV/logs/12c5-ibtool-ab.log"
+
+  XCB_IBTOOL=()
+  if [[ -x "$WK/toolwrap/ibtool" ]]; then
+    XCB_IBTOOL=(IBTOOL="$WK/toolwrap/ibtool")
+    record ibtool_wrapper_used "$WK/toolwrap/ibtool"
+  else
+    record ibtool_wrapper_used "none"
+  fi
+
+  measure 12d-xcodebuild-build "$WK/vlc-build" -- "${XCB_ENV[@]}" "${XCB_IBTOOL[@]}" \
     "$X86SIM_BIN" tool xcodebuild -workspace VLC.xcworkspace -scheme VLC-iOS-no-watch \
     -configuration Debug -sdk iphonesimulator -destination "generic/platform=iOS Simulator" \
     ENABLE_DEBUG_DYLIB=NO CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
