@@ -142,6 +142,8 @@ def main() -> int:
     ap.add_argument("--app-dir", required=True)
     ap.add_argument("--manifest", required=True)
     ap.add_argument("--json-out", default="")
+    ap.add_argument("--ui-script", default="",
+                    help="path to qualify-ui.py; defaults to <manifest dir>/scripts/qualify-ui.py")
     args = ap.parse_args()
 
     root = os.path.abspath(args.app_dir)
@@ -190,7 +192,8 @@ def main() -> int:
     # 5 — assertion strings exist in the app's own localisation
     strings_file = os.path.join(root, "Sources/WireGuardApp/Base.lproj/Localizable.strings")
     strings_text = open(strings_file, encoding="utf-8", errors="replace").read()
-    ui_script = os.path.join(os.path.dirname(os.path.abspath(args.manifest)), "scripts", "qualify-ui.py")
+    ui_script = args.ui_script or os.path.join(
+        os.path.dirname(os.path.abspath(args.manifest)), "scripts", "qualify-ui.py")
     used = []
     if os.path.isfile(ui_script):
         for line in open(ui_script, encoding="utf-8"):

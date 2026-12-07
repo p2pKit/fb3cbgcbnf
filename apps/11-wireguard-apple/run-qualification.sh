@@ -239,7 +239,8 @@ run_step "bridging header: materialise harness header" "$LOGS/prepare-bridging.l
 STEP=audit
 run_step "manifest: static audit" "$LOGS/static-audit.log" \
   python3 "$APP_DIR/scripts/static-audit.py" --app-dir "$APP_TREE" \
-  --manifest "$APP_TREE/xtool.yml" --json-out "$EVID/static-audit.json"
+  --manifest "$APP_TREE/xtool.yml" --json-out "$EVID/static-audit.json" \
+  --ui-script "$APP_DIR/scripts/qualify-ui.py"
 cp "$APP_TREE/xtool.yml" "$EVID/xtool.yml" 2>/dev/null || true
 
 # ------------------------------------------------------------------------------------------
@@ -511,7 +512,7 @@ runtime_phase() {
     record SKIP "runtime: phases C-E" "no device could be created"
     return 0
   fi
-  "$X86SIM_BIN" fidelity "$device" fast > "$LOGS/x86sim-fidelity.log" 2>&1 || true
+  "$X86SIM_BIN" --phone "$device" fidelity fast > "$LOGS/x86sim-fidelity.log" 2>&1 || true
   if ! run_step "runtime: device start" "$LOGS/x86sim-device-start.log" \
       "$X86SIM_BIN" start "$device" --wait 180; then
     record SKIP "runtime: phases C-E" "device did not start (see logs/x86sim-device-start.log)"
