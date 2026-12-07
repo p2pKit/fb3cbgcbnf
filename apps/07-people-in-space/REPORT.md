@@ -72,6 +72,15 @@ Supporting secret-free evidence also comes from the in-repo workflow
 | [`47726265286`](https://github.com/p2pKit/fb3cbgcbnf/actions/runs/47726265286) | in-repo workflow | pin/license/manifest validated; `:common:jvmTest` 13/13 pass |
 | [`47726734052`](https://github.com/p2pKit/fb3cbgcbnf/actions/runs/47726734052) | in-repo workflow | real `:common:compileKotlinIosSimulatorArm64` attempted; 3 "no actual" errors |
 | [`47730517984`](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47730517984) | central runner, final committed script | identical blocked result — reproducible |
+| [`47734113005`](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47734113005) | patched backend, first attempt | link executes; fails on Xcode-only Swift Import ld dump |
+| [`47735714344`](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47735714344) | with Swift Import disabled | **link task succeeds**, `libSwiftExportBinary.a` produced |
+| [`47737637808`](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47737637808) | direct link task | link succeeds; staging rejects the archive name |
+| [`47739807717`](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47739807717) | archive staged | host compile fails: `no such module 'Common'` |
+| [`47742365215`](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47742365215) | export tree captured | generated Swift module layout recorded |
+| [`47744742366`](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47744742366) | `swiftc` assembly | `SwiftShims` — missing SDK Swift resource dir |
+| [`47747505753`](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47747505753) | assembly with resource dir | `KotlinRuntime` module-map resolution |
+| [`47749569464`](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47749569464) | module directories staged | `KotlinRuntimeSupportBridge` / `KotlinCoroutineSupport` missing |
+| [`47751412165`](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47751412165) | module maps wired | same packaging gap, fully characterised |
 
 An additional in-repo run (`47730502995`) started its build lane after platform secrets were
 provisioned in `p2pKit/fb3cbgcbnf` mid-session, and failed in *tooling setup*:
