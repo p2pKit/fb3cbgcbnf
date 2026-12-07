@@ -671,9 +671,11 @@ else
 fi
 
 # =============================================================================
-say "13. Phase C/D/E on the real .app: install, launch, lifecycle, capture"
+say "13. Phase C/D/E on the real .app: device, install, launch, playback, lifecycle"
 # =============================================================================
 REAL_APP="$XCB_APP_PATH"
+DEV=vlc09
+BUNDLE=com.example.vlc-ios
 if [[ -z "${REAL_APP:-}" || ! -d "$REAL_APP" ]]; then
   echo "no application bundle built; runtime phases skipped" | tee "$EV/logs/13-runtime-skipped.log"
 elif [[ "$PHASE" == "build" ]]; then
@@ -681,59 +683,103 @@ elif [[ "$PHASE" == "build" ]]; then
 elif [[ ! -x "${X86SIM_BIN:-}" ]]; then
   echo "x86sim unavailable" | tee "$EV/logs/13-runtime-skipped.log"
 else
+  X=("$X86SIM_BIN")
+  # Media fixtures for the local-file test (generated here; the runner image has no ffmpeg).
+  if ! command -v ffmpeg >/dev/null 2>&1; then
+    sudo apt-get update -qq >/dev/null 2>&1 || true
+    sudo apt-get install -y --no-install-recommends ffmpeg >/dev/null 2>&1 || true
+  fi
+  if command -v ffmpeg >/dev/null 2>&1; then
+    measure 13-prep-fixtures "$WK" -- bash "$APP/scripts/make-media-fixtures.sh" "$EV/fixtures" \
+      2>&1 | tee "$EV/logs/13-prep-fixtures.console.log"
+    record fixtures_rc "$(rc_of 13-prep-fixtures)"
+  else
+    echo "ffmpeg unavailable; fixtures skipped" | tee "$EV/logs/13-prep-fixtures.log"
+    record fixtures_rc "no-ffmpeg"
+  fi
   {
-    "$X86SIM_BIN" devices 2>&1 | head -20
-    "$X86SIM_BIN" create 2>&1 | tail -5
-    "$X86SIM_BIN" boot 2>&1 | tail -5
-    sleep 45
-    "$X86SIM_BIN" devices 2>&1 | head -20
+    echo "== create device =="
+    "${X[@]}" device create --model "iPhone 17 Pro" "$DEV" 2>&1 | tail -4 || true
+    echo "== start =="
+    "${X[@]}" device start "$DEV" 2>&1 | tail -4 || "${X[@]}" boot "$DEV" 2>&1 | tail -4 || true
+    echo "== wait home (max 300s) =="
+    timeout 300 "${X[@]}" wait home 2>&1 | tail -4 || echo "wait home timed out"
+    echo "== device list =="
+    "${X[@]}" device list 2>&1 | tail -6 || true
   } 2>&1 | tee "$EV/logs/13a-device.log"
 
-  measure 13b-install "$WK" -- "$X86SIM_BIN" install "$REAL_APP" \
+  measure 13b-install "$WK" -- timeout 300 "${X[@]}" --phone "$DEV" install "$REAL_APP" \
     2>&1 | tee "$EV/logs/13b-install.console.log"
   record install_rc "$(rc_of 13b-install)"
 
-  measure 13c-launch "$WK" -- "$X86SIM_BIN" launch --console com.example.vlc-ios \
-    2>&1 | tee "$EV/logs/13c-launch.console.log"
-  record launch_rc "$(rc_of 13c-launch)"
-
-  sleep 30
-  {
-    echo "--- processes ---"; "$X86SIM_BIN" spawn launchctl list 2>&1 | grep -i vlc | head -10
-    echo "--- crash reports ---"
-    find "$HOME/Library/Logs/DiagnosticReports" -name "*VLC*" -newermt "-10 minutes" 2>/dev/null | head -5
-  } 2>&1 | tee "$EV/logs/13d-state.log"
-
-  "$X86SIM_BIN" capture "$EV/devices" 2>&1 | tail -5 | tee "$EV/logs/13e-capture.log"
-
-  # Lifecycle: relaunch after a stop, then capture again.
-  "$X86SIM_BIN" launch com.example.vlc-ios 2>&1 | tail -5 | tee "$EV/logs/13f-relaunch.log"
-  sleep 15
-  "$X86SIM_BIN" capture "$EV/devices-second" 2>&1 | tail -3 || true
-fi
-
-# =============================================================================
-say "10. Phase C-E (only when PHASE allows and a runtime is present)"
-# =============================================================================
-if [[ "$PHASE" == "build" ]]; then
-  echo "phase=build: runtime steps skipped" | tee "$EV/logs/10-runtime-skipped.log"
-elif [[ -x "${X86SIM_BIN:-}" ]]; then
-  "${X86SIM_BIN}" devices 2>&1 | head -20 | tee "$EV/logs/10-devices.log"
-  if grep -qi "iphone" "$EV/logs/10-devices.log" 2>/dev/null; then
-    "${X86SIM_BIN}" boot 2>&1 | tail -5 | tee "$EV/logs/10-boot.log"
-    sleep 30
-    if [[ -n "${PROBE_APP:-}" && -d "${PROBE_APP:-/nonexistent}" ]]; then
-      "${X86SIM_BIN}" install "${PROBE_APP}" 2>&1 | tee "$EV/logs/10-install.log"
-      "${X86SIM_BIN}" launch --console com.example.vlckitprobe 2>&1 | tail -20 \
-        | tee "$EV/logs/10-launch.log"
-      sleep 20
-      "${X86SIM_BIN}" capture "$EV/logs/10-capture" 2>&1 | tail -3 || true
-    fi
-  else
-    echo "no bootable device" | tee "$EV/logs/10-runtime-skipped.log"
+  # Local media fixtures into the app's Documents (VLC indexes this folder).
+  CONT=$("${X[@]}" --phone "$DEV" get_app_container "$BUNDLE" data 2>/dev/null | tail -1)
+  record app_container "${CONT:-unknown}"
+  if [[ -n "${CONT:-}" && -d "$CONT" && -d "$EV/fixtures" ]]; then
+    mkdir -p "$CONT/Documents"
+    cp -f "$EV"/fixtures/*.mp4 "$EV"/fixtures/*.mkv "$EV"/fixtures/*.webm \
+          "$EV"/fixtures/*.flac "$EV"/fixtures/*.mp3 "$EV"/fixtures/*.srt \
+          "$CONT/Documents/" 2>/dev/null || true
+    ls -l "$CONT/Documents" | tee "$EV/logs/13c-fixtures.log"
+    record fixtures_copied "$(ls "$CONT/Documents" 2>/dev/null | wc -l)"
   fi
-else
-  echo "x86sim unavailable" | tee "$EV/logs/10-runtime-skipped.log"
+
+  measure 13d-launch "$WK" -- timeout 120 "${X[@]}" --phone "$DEV" launch "$BUNDLE" \
+    2>&1 | tee "$EV/logs/13d-launch.console.log"
+  record launch_rc "$(rc_of 13d-launch)"
+  sleep 20
+
+  {
+    echo "== app-state =="; "${X[@]}" --phone "$DEV" app-state "$BUNDLE" 2>&1 | head -20
+    echo "== crash/log excerpt =="; timeout 60 "${X[@]}" --phone "$DEV" logs "$BUNDLE" 2>&1 | tail -40
+  } 2>&1 | tee "$EV/logs/13e-state.log"
+
+  {
+    echo "== snapshot (launch) =="
+    timeout 90 "${X[@]}" --phone "$DEV" snapshot 2>&1 | head -80
+  } 2>&1 | tee "$EV/logs/13f-snapshot-launch.log"
+  timeout 60 "${X[@]}" --phone "$DEV" screenshot "$EV/devices/01-launch.png" 2>&1 | tail -2 || true
+
+  # --- Phase D: navigate the real UI ------------------------------------------------
+  tap_ui() { # tap_ui <label-or-id> <step-name>
+    local target=$1 name=$2
+    {
+      echo "== tap $target =="
+      timeout 90 "${X[@]}" --phone "$DEV" tap "$target" 2>&1 | tail -6
+      sleep 4
+      timeout 90 "${X[@]}" --phone "$DEV" snapshot 2>&1 | head -60
+    } > "$EV/logs/$name.log" 2>&1 || true
+    timeout 60 "${X[@]}" --phone "$DEV" screenshot "$EV/devices/$name.png" 2>&1 | tail -1 || true
+  }
+
+  tap_ui "Video" 13g-tab-video
+  tap_ui "id:mediaCell" 13h-open-media
+  sleep 8
+  timeout 60 "${X[@]}" --phone "$DEV" screenshot "$EV/devices/13i-playing.png" 2>&1 | tail -1 || true
+  {
+    echo "== app-state while playing =="; "${X[@]}" --phone "$DEV" app-state "$BUNDLE" 2>&1 | head -15
+    echo "== playback-related log lines =="
+    timeout 60 "${X[@]}" --phone "$DEV" logs "$BUNDLE" 2>&1 \
+      | grep -iE "vlc|vout|audio|decoder|video|error|fail" | tail -40
+  } 2>&1 | tee "$EV/logs/13j-playback.log"
+
+  # 10 s recording of the running app: evidence that a video output other than black exists.
+  timeout 90 "${X[@]}" --phone "$DEV" io recordVideo --secs 10 "$EV/devices/13k-playback.mp4" \
+    2>&1 | tail -3 || true
+
+  # --- Phase C lifecycle: home, relaunch, state -------------------------------------
+  {
+    echo "== home =="; timeout 60 "${X[@]}" --phone "$DEV" key home 2>&1 | tail -3 || true
+    sleep 5
+    echo "== relaunch =="; timeout 90 "${X[@]}" --phone "$DEV" launch "$BUNDLE" 2>&1 | tail -3 || true
+    sleep 10
+    echo "== app-state after relaunch =="; "${X[@]}" --phone "$DEV" app-state "$BUNDLE" 2>&1 | head -15
+  } 2>&1 | tee "$EV/logs/13l-lifecycle.log"
+  timeout 60 "${X[@]}" --phone "$DEV" screenshot "$EV/devices/13m-relaunch.png" 2>&1 | tail -1 || true
+
+  # UI settings tab + audio tab smoke checks (F-01 surface coverage)
+  tap_ui "Settings" 13n-tab-settings
+  tap_ui "Audio" 13o-tab-audio
 fi
 
 # =============================================================================
