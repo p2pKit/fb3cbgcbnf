@@ -14,10 +14,28 @@ cd "$app"
 # shellcheck disable=SC1091
 source "$here/pin.env"
 
-if [[ $(git rev-parse HEAD) != "$SOURCE_COMMIT" ]]; then
-  echo "::error::app checkout is not at the pinned revision $SOURCE_COMMIT" >&2
-  exit 1
+head_commit=$(git rev-parse HEAD)
+if [[ $head_commit != "$SOURCE_COMMIT" ]]; then
+  # The qualification branch descends from the pinned revision and may contain ONLY the
+  # documented, owner-authorized edits. Anything else is a hard failure.
+  git merge-base --is-ancestor "$SOURCE_COMMIT" HEAD || {
+    echo "::error::app checkout does not descend from the pinned revision $SOURCE_COMMIT" >&2
+    exit 1
+  }
+  allowed=$(printf '%s\n' \
+    "gradle/libs.versions.toml" \
+    "iosApp/iosApp/AppDelegate.swift" \
+    ".github/workflows/qualify-ios-linux-campaign.yml" | sort)
+  changed=$(git diff --name-only "$SOURCE_COMMIT" HEAD | sort)
+  unexpected=$(comm -23 <(printf '%s\n' "$changed") <(printf '%s\n' "$allowed"))
+  if [[ -n $unexpected ]]; then
+    echo "::error::unexpected application changes on the qualification branch:" >&2
+    printf '%s\n' "$unexpected" >&2
+    exit 1
+  fi
+  printf 'branch_delta=%s\n' "$(printf '%s' "$changed" | tr '\n' ' ')" >&2
 fi
+printf 'head_commit=%s\n' "$head_commit" >&2
 if [[ -n $(git status --porcelain) ]]; then
   echo "::error::app checkout is dirty before manifest application" >&2
   exit 1

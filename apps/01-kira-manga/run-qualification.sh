@@ -56,7 +56,7 @@ step "environment (paths only)"
 step "pinned tool identities"
 {
   "$XTOOL_BIN" --version || true
-  "$X86SIM_BIN" --version || true
+  "$X86SIM_BIN" help 2>&1 | head -3 || true
   "$LLVM_HOME/bin/clang" --version | head -2
   swift --version
 } 2>&1 | tee "$evidence/build/tool-versions.txt"
@@ -72,7 +72,7 @@ printf 'app_repo=%s\napp_ref=%s\napp_commit=%s\n' kira-manga/kira-app "$app_ref"
 [[ $app_sha == "$app_commit_expected"* ]] || printf '::warning::branch head %s != expected %s\n' "$app_sha" "$app_commit_expected"
 
 step "apply the external manifest (tracked tree must stay identical)"
-bash "$app_dir/manifest/apply-manifest.sh" "$app" "$CAMPAIGN_DIR" | tee "$evidence/build/manifest-apply.txt"
+bash "$app_dir/manifest/apply-manifest.sh" "$app" "$CAMPAIGN_DIR" 2>&1 | tee "$evidence/build/manifest-apply.txt"
 git -C "$app" status --porcelain --untracked-files=no | tee "$evidence/build/tracked-tree.txt"
 [[ -z $(cat "$evidence/build/tracked-tree.txt") ]] || die "tracked application files changed"
 
@@ -89,6 +89,7 @@ export KOTLIN_LINUX_APPLE
 export XTOOL_KONAN_TARGET=ios_simulator_arm64
 export IOS_MIN
 export APPLE_TOOLCHAIN="$work/apple-toolchain"
+export PLATFORM_ROOT="$platform_root"
 export LD64_LLD="$SWIFT_SDK_BUNDLE/toolset/bin/orig/ld64.lld"
 export SDKROOT="$SDKROOT_SIM"
 export XTOOL_NATIVE_TOOL="$KOTLIN_LINUX_APPLE/scripts/native-tool"
