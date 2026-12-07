@@ -872,6 +872,22 @@ else
   record launch_screenshot "$(ls "$EV/devices" 2>/dev/null | tr '\n' ' ')"
 
   # --- Phase D: navigate the real UI ------------------------------------------------
+  ensure_media_visible() { # make sure a media cell is on screen (folders may need entering)
+    local attempt
+    for attempt in 1 2 3 4; do
+      if timeout 60 "${X[@]}" --phone "$DEV" snapshot 2>/dev/null | grep -q "id:mediaCell"; then
+        echo "media cell visible (attempt $attempt)" | tee -a "$EV/logs/13h-media-retry.log"
+        return 0
+      fi
+      # VLC groups local files in folders ("Documents", "Local Files"); try to enter them.
+      timeout 30 "${X[@]}" --phone "$DEV" tap "Documents" >/dev/null 2>&1 || true
+      sleep 3
+      timeout 30 "${X[@]}" --phone "$DEV" tap "Local Files" >/dev/null 2>&1 || true
+      sleep 5
+    done
+    return 1
+  }
+
   tap_ui() { # tap_ui <label-or-id> <step-name>
     local target=$1 name=$2
     {
@@ -885,6 +901,7 @@ else
 
   if [[ "$RUNTIME_KIND" == "app" ]]; then
   tap_ui "Video" 13g-tab-video
+  ensure_media_visible || true
   tap_ui "id:mediaCell" 13h-open-media
   sleep 8
   dismiss_system_ui 13i-dismiss
