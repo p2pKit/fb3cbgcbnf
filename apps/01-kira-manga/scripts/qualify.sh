@@ -137,6 +137,7 @@ if [[ ${REFRESH_LOCKS:-0} == 1 ]]; then
     --dependency-verification=strict \
     --write-locks --write-verification-metadata sha256 \
     -PkiraUseMavenLocal=false -Pandroid.builder.sdkDownload=false \
+    -Pkotlin.disableSwiftPMImport=true -PkiraQualificationNoCrashlytics=true \
     -Pkotlin.compiler.execution.strategy=in-process \
     ":composeApp:compileKotlinIosSimulatorArm64" \
     ":composeApp:iosSimulatorArm64AggregateResources" \

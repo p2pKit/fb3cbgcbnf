@@ -88,7 +88,13 @@ jobs:
             exit 1
           }
           changed=$(git diff --name-only "$APP_COMMIT" HEAD | sort)
-          allowed=$(printf '%s\n' gradle/libs.versions.toml iosApp/iosApp/AppDelegate.swift \
+          allowed=$(printf '%s\n' \
+            gradle/libs.versions.toml \
+            iosApp/iosApp/AppDelegate.swift \
+            composeApp/build.gradle.kts \
+            composeApp/src/iosCrashlytics/kotlin/me/manga/kira/crash/CrashSetup.kt \
+            composeApp/src/iosNoCrashlytics/kotlin/me/manga/kira/crash/CrashSetup.kt \
+            composeApp/src/iosMain/kotlin/me/manga/kira/crash/CrashSetup.kt \
             .github/workflows/qualify-ios-linux-campaign.yml | sort)
           unexpected=$(comm -23 <(printf '%s\n' "$changed") <(printf '%s\n' "$allowed"))
           if [[ -n "$unexpected" ]]; then

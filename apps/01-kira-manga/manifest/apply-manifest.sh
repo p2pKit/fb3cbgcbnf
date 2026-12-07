@@ -25,6 +25,10 @@ if [[ $head_commit != "$SOURCE_COMMIT" ]]; then
   allowed=$(printf '%s\n' \
     "gradle/libs.versions.toml" \
     "iosApp/iosApp/AppDelegate.swift" \
+    "composeApp/build.gradle.kts" \
+    "composeApp/src/iosCrashlytics/kotlin/me/manga/kira/crash/CrashSetup.kt" \
+    "composeApp/src/iosNoCrashlytics/kotlin/me/manga/kira/crash/CrashSetup.kt" \
+    "composeApp/src/iosMain/kotlin/me/manga/kira/crash/CrashSetup.kt" \
     ".github/workflows/qualify-ios-linux-campaign.yml" | sort)
   changed=$(git diff --name-only "$SOURCE_COMMIT" HEAD | sort)
   unexpected=$(comm -23 <(printf '%s\n' "$changed") <(printf '%s\n' "$allowed"))

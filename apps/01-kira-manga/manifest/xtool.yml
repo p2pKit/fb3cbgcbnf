@@ -72,6 +72,9 @@ frameworks:
     bundleID: "me.manga.kira.debug.ComposeApp"
     gradleArgs:
       - "-Pkotlin.disableSwiftPMImport=true"
+      # Drop CrashKiOS (links the Firebase Crashlytics binary) for this SwiftPM-less host; Debug
+      # behaviour is unchanged (the Swift host only calls it under #if !DEBUG).
+      - "-PkiraQualificationNoCrashlytics=true"
       - "--dependency-verification=strict"
       - "--no-configuration-cache"
       - "-PkiraUseMavenLocal=false"
