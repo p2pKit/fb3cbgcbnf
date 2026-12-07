@@ -236,6 +236,8 @@ host:
     - "-v"
     - "-enable-upcoming-feature"
     - "NonisolatedNonsendingByDefault"
+  extraLinkerFlags:
+    - "-all_load"
 frameworks:
   - producer: prebuilt
     name: "RSCore"

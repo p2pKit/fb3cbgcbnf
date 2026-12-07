@@ -148,6 +148,8 @@ def manifest(device: bool) -> str:
         '    - "-v"',
         '    - "-enable-upcoming-feature"',
         '    - "NonisolatedNonsendingByDefault"',
+        "  extraLinkerFlags:",
+        '    - "-all_load"',
         frameworks_block(device),
     ]
     return "\n".join(lines) + "\n"
