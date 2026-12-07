@@ -454,6 +454,39 @@ runtime_phase() {
   [[ -n "${X86SIM_BIN:-}" ]] || { record SKIP "runtime: phases C-E" "x86sim not provisioned"; return 0; }
   [[ -f "$X86SIM_CI_SH" ]] || { record FAIL "runtime: x86sim-ci.sh" "$X86SIM_CI_SH missing"; return 0; }
 
+  # C0 — can this host boot a device at all? x86sim needs Apple's own simulator parts
+  # (SimulatorHID, CoreSimulatorBridge, com.apple.CoreSimulator.bridge.plist) taken from an
+  # Xcode.xip; the campaign runner installs only the iOS SDK from the slimmed store.
+  STEP=runtime-preflight
+  say "x86sim device capability"
+  "$X86SIM_BIN" check > "$RT/x86sim-check.txt" 2>&1 || true
+  "$X86SIM_BIN" check --json > "$RT/x86sim-check.json" 2>&1 || true
+  {
+    echo "applesim dir: ${XDG_DATA_HOME:-$HOME/.local/share}/x86sim/applesim"
+    ls -la "${XDG_DATA_HOME:-$HOME/.local/share}/x86sim/applesim" 2>/dev/null || echo "(absent)"
+    echo "XCODE_APP_DIR: ${XCODE_APP_DIR:-<unset>}"
+    for f in \
+      "Library/Frameworks/SimulatorHID.framework/SimulatorHID" \
+      "usr/libexec/CoreSimulatorBridge" \
+      "Library/LaunchDaemons/com.apple.CoreSimulator.bridge.plist"; do
+      for root in \
+        "${XCODE_APP_DIR:-/nonexistent}/Contents/Developer/PrivateFrameworks/CoreSimulator.framework/Versions/A/Resources" \
+        "${XCODE_APP_DIR:-/nonexistent}/Contents/Developer/Platforms/iPhoneOS.platform/Library/Developer/CoreSimulator/Profiles/Runtimes"; do
+        [[ -e "$root/$f" ]] && echo "FOUND $root/$f" || echo "missing $root/$f"
+      done
+    done
+    echo "--- CoreSimulator.framework in the decrypted Xcode ---"
+    find "${XCODE_APP_DIR:-/nonexistent}" -maxdepth 6 -name 'CoreSimulator.framework' -o -maxdepth 6 -name 'SimulatorHID.framework' 2>/dev/null | head -10
+  } > "$RT/applesim-probe.txt" 2>&1
+  if grep -q "^ok .*Apple's simulator parts\|Apple's simulator parts.*ready" "$RT/x86sim-check.txt" 2>/dev/null; then
+    record PASS "runtime: Apple simulator parts present" "x86sim check ok"
+  else
+    record FAIL "runtime: Apple simulator parts present (x86sim check)" \
+      "$(grep -m1 -i "simulator parts" "$RT/x86sim-check.txt" | cut -c1-160)"
+    record SKIP "runtime: phases C-E" "no device can boot without SimulatorHID/CoreSimulatorBridge; see runtime/applesim-probe.txt"
+    return 0
+  fi
+
   export X86SIM_CI_RUNTIME="$RUNTIME_BUILD"
   export X86SIM_CI_FIDELITY=fast
   export X86SIM_CI_MODEL="${X86SIM_CI_MODEL:-iPhone 17 Pro}"
