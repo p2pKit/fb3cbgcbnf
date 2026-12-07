@@ -233,6 +233,7 @@ host:
     - ".nnw-stage/frameworks"
     - "-I"
     - ".nnw-stage/modules"
+    - "-v"
     - "-enable-upcoming-feature"
     - "NonisolatedNonsendingByDefault"
 frameworks:

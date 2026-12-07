@@ -282,6 +282,10 @@ done < <(find "$probe_app" "$probe/out" "$probe/.build" -maxdepth 6 -type d -nam
 	printf 'frameworks=%s\n' "$(find "$stage/frameworks" -maxdepth 1 -name '*.framework' -printf '%f\n' | sort | tr '\n' ' ')"
 	printf 'resources=%s\n' "$(find "$res" -maxdepth 1 -printf '%f\n' | sort | tr '\n' ' ')"
 	printf 'modules=%s\n' "$(find "$stage/modules" -maxdepth 1 -printf '%f\n' | sort | tr '\n' ' ')"
+	for name in RSCore Account RSParser; do
+		llvm-nm -gU "$stage/frameworks/$name.framework/$name" > "$stage/logs/$name-symbols.txt" 2>&1 || true
+		llvm-otool -L "$stage/frameworks/$name.framework/$name" > "$stage/logs/$name-dylibs.txt" 2>&1 || true
+	done
 	printf 'probe_app=%s\n' "$probe_app"
 } > "$stage/logs/stage.txt"
 cat "$stage/logs/stage.txt"
