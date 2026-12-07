@@ -347,6 +347,9 @@ if [ -d "$OM_DIR/xcode/omim.xcworkspace" ]; then
   fi
 fi
 say "xcodebuild Debug app: ${BUILT_APP:-none}"
+grep -nE "CompileMetalFile|unable to spawn process 'metal'|BUILD (SUCCEEDED|FAILED)" \
+  "$EVIDENCE_DIR/xcodebuild-debug.log" "$EVIDENCE_DIR/xcodebuild-release.log" \
+  > "$EVIDENCE_DIR/xcodebuild-metal-failure.txt" 2>/dev/null || true
 
 section "8. Phases C-E (only if a real Organic Maps .app was produced)"
 APP_PATH="$BUILT_APP"
@@ -356,49 +359,67 @@ if [ -z "${APP_PATH:-}" ]; then
 fi
 echo "candidate_app=${APP_PATH:-none}" | tee "$EVIDENCE_DIR/runtime.txt" >> "$LOG"
 if [ -n "${APP_PATH:-}" ] && [ -n "${X86SIM_BIN:-}" ]; then
-  # Fetch the runtime lazily so a build-blocked run does not pay for it.
-  if ! "${X86SIM_BIN}" runtime list 2>/dev/null | grep -q '24B8117'; then
-    CAPTURE_TIMEOUT=1800 run_capture "x86sim runtime fetch" "$EVIDENCE_DIR/runtime-fetch.log" \
-      "${X86SIM_BIN}" runtime fetch 24B8117
+  CI_SCRIPT="${GITHUB_WORKSPACE:-}/.deps/x86sim/ci/x86sim-ci.sh"
+  DEV=""
+  if [ -f "$CI_SCRIPT" ]; then
+    # Use x86sim's CI helper: prepares Darling, the 24B8117 runtime, the
+    # pre-translated image and a base device, then boots one from the pool.
+    export X86SIM_CI_DIR="$WORK_DIR/x86sim-ci"
+    export X86SIM_DATA="$WORK_DIR/x86sim-data"
+    export X86SIM_CACHE="$WORK_DIR/x86sim-cache"
+    export X86SIM_CI_FIDELITY=fast
+    export X86SIM_CI_BOOT_SECS=1800
+    mkdir -p "$X86SIM_CI_DIR/bin"
+    ln -sf "$X86SIM_BIN" "$X86SIM_CI_DIR/bin/x86sim"
+    CAPTURE_TIMEOUT=3600 run_capture "x86sim prepare (runtime + base device)" "$EVIDENCE_DIR/x86sim-prepare.log" \
+      bash "$CI_SCRIPT" prepare
+    CAPTURE_TIMEOUT=2400 run_capture "x86sim boot pool device" "$EVIDENCE_DIR/x86sim-boot.log" \
+      bash "$CI_SCRIPT" boot 1
+    DEV=$("$X86SIM_BIN" pool take --pool ci 2>/dev/null | tail -1) || true
+    if [ -z "${DEV:-}" ]; then
+      DEV=$("$X86SIM_BIN" pool list 2>/dev/null | awk 'NR==1{print $1}') || true
+    fi
+  else
+    say "Phases C-E: x86sim CI helper not found at $CI_SCRIPT"
   fi
-  CAPTURE_TIMEOUT=900 run_capture "device create" "$EVIDENCE_DIR/device.txt" \
-    "${X86SIM_BIN}" device create --model "iPhone 17 Pro" om10
-  "${X86SIM_BIN}" start om10 --wait 600 > "$EVIDENCE_DIR/device-start.txt" 2>&1 || \
-    "${X86SIM_BIN}" boot om10 >> "$EVIDENCE_DIR/device-start.txt" 2>&1 || true
-  "${X86SIM_BIN}" --phone om10 fidelity fast > "$EVIDENCE_DIR/fidelity-1x.txt" 2>&1 || true
-  CAPTURE_TIMEOUT=600 run_capture "install app (1x)" "$EVIDENCE_DIR/install-1x.txt" \
-    "${X86SIM_BIN}" --phone om10 install "$APP_PATH"
-  "${X86SIM_BIN}" --phone om10 location set 48.8584,2.2945 > "$EVIDENCE_DIR/location.txt" 2>&1 || true
-  CAPTURE_TIMEOUT=180 run_capture "launch (1x)" "$EVIDENCE_DIR/launch-1x.txt" \
-    "${X86SIM_BIN}" --phone om10 launch app.organicmaps.debug
-  sleep 25
-  "${X86SIM_BIN}" --phone om10 screenshot "$EVIDENCE_DIR/1x-map.png" > /dev/null 2>&1 || true
-  "${X86SIM_BIN}" --phone om10 app-state app.organicmaps.debug > "$EVIDENCE_DIR/1x-app-state.txt" 2>&1 || true
-  "${X86SIM_BIN}" --phone om10 logs app.organicmaps.debug > "$EVIDENCE_DIR/1x-app.log" 2>&1 || true
-  {
-    "${X86SIM_BIN}" --phone om10 tap 200 400 2>&1 || true
-    "${X86SIM_BIN}" --phone om10 swipe 200 600 200 300 2>&1 || true
-    "${X86SIM_BIN}" --phone om10 pinch 200 400 320 520 2>&1 || true
-  } > "$EVIDENCE_DIR/gestures.txt" 2>&1
-  "${X86SIM_BIN}" --phone om10 screenshot "$EVIDENCE_DIR/1x-after-gestures.png" > /dev/null 2>&1 || true
-  "${X86SIM_BIN}" --phone om10 terminate app.organicmaps.debug > /dev/null 2>&1 || true
-  "${X86SIM_BIN}" --phone om10 fidelity high > "$EVIDENCE_DIR/fidelity-2x.txt" 2>&1 || true
-  "${X86SIM_BIN}" --phone om10 launch app.organicmaps.debug >> "$EVIDENCE_DIR/launch-1x.txt" 2>&1 || true
-  sleep 25
-  "${X86SIM_BIN}" --phone om10 screenshot "$EVIDENCE_DIR/2x-map.png" > /dev/null 2>&1 || true
-  "${X86SIM_BIN}" --phone om10 app-state app.organicmaps.debug > "$EVIDENCE_DIR/2x-app-state.txt" 2>&1 || true
-  "${X86SIM_BIN}" --phone om10 terminate app.organicmaps.debug > /dev/null 2>&1 || true
+  echo "device=${DEV:-none}" | tee -a "$EVIDENCE_DIR/runtime.txt" >> "$LOG"
+  if [ -n "${DEV:-}" ]; then
+    "${X86SIM_BIN}" --phone "$DEV" fidelity fast > "$EVIDENCE_DIR/fidelity-1x.txt" 2>&1 || true
+    CAPTURE_TIMEOUT=600 run_capture "install app (1x)" "$EVIDENCE_DIR/install-1x.txt" \
+      "${X86SIM_BIN}" --phone "$DEV" install "$APP_PATH"
+    "${X86SIM_BIN}" --phone "$DEV" location set 48.8584,2.2945 > "$EVIDENCE_DIR/location.txt" 2>&1 || true
+    CAPTURE_TIMEOUT=180 run_capture "launch (1x)" "$EVIDENCE_DIR/launch-1x.txt" \
+      "${X86SIM_BIN}" --phone "$DEV" launch app.organicmaps.debug
+    sleep 25
+    "${X86SIM_BIN}" --phone "$DEV" screenshot "$EVIDENCE_DIR/1x-map.png" > /dev/null 2>&1 || true
+    "${X86SIM_BIN}" --phone "$DEV" app-state app.organicmaps.debug > "$EVIDENCE_DIR/1x-app-state.txt" 2>&1 || true
+    "${X86SIM_BIN}" --phone "$DEV" logs app.organicmaps.debug > "$EVIDENCE_DIR/1x-app.log" 2>&1 || true
+    {
+      "${X86SIM_BIN}" --phone "$DEV" tap 200 400 2>&1 || true
+      "${X86SIM_BIN}" --phone "$DEV" swipe 200 600 200 300 2>&1 || true
+      "${X86SIM_BIN}" --phone "$DEV" pinch 200 400 320 520 2>&1 || true
+    } > "$EVIDENCE_DIR/gestures.txt" 2>&1
+    "${X86SIM_BIN}" --phone "$DEV" screenshot "$EVIDENCE_DIR/1x-after-gestures.png" > /dev/null 2>&1 || true
+    "${X86SIM_BIN}" --phone "$DEV" terminate app.organicmaps.debug > /dev/null 2>&1 || true
+    "${X86SIM_BIN}" --phone "$DEV" fidelity high > "$EVIDENCE_DIR/fidelity-2x.txt" 2>&1 || true
+    "${X86SIM_BIN}" --phone "$DEV" launch app.organicmaps.debug >> "$EVIDENCE_DIR/launch-1x.txt" 2>&1 || true
+    sleep 25
+    "${X86SIM_BIN}" --phone "$DEV" screenshot "$EVIDENCE_DIR/2x-map.png" > /dev/null 2>&1 || true
+    "${X86SIM_BIN}" --phone "$DEV" app-state app.organicmaps.debug > "$EVIDENCE_DIR/2x-app-state.txt" 2>&1 || true
+    "${X86SIM_BIN}" --phone "$DEV" terminate app.organicmaps.debug > /dev/null 2>&1 || true
+  fi
 else
   say "Phases C-E NOT-RUN: candidate_app=${APP_PATH:-none}"
 fi
 
 section "9. Classification"
 SPM_OK=no; [ -n "${SPM_APP:-}" ] && SPM_OK=yes
-OM_APP_OK=no; [ -n "$(find "$OM_DIR" -maxdepth 6 -name '*.app' -type d 2>/dev/null | head -1)" ] && OM_APP_OK=yes
+OM_APP_OK=no; [ -n "${BUILT_APP:-}" ] && OM_APP_OK=yes
 METAL_IN_STORE=no; [ -n "${metal_bin:-}" ] && METAL_IN_STORE=yes
 NATIVE_OK=no; grep -q '\[link_exit=0\]' "$EVIDENCE_DIR/native-probe.txt" 2>/dev/null && NATIVE_OK=yes
-XCODE_DEBUG_OK=no; [ -s "$EVIDENCE_DIR/xcodebuild-debug-apps.txt" ] && [ -n "$(head -1 "$EVIDENCE_DIR/xcodebuild-debug-apps.txt")" ] && XCODE_DEBUG_OK=yes
-XCODE_RELEASE_OK=no; [ -s "$EVIDENCE_DIR/xcodebuild-release-apps.txt" ] && [ -n "$(head -1 "$EVIDENCE_DIR/xcodebuild-release-apps.txt")" ] && XCODE_RELEASE_OK=yes
+XCODE_DEBUG_OK=no; grep -q '\[exit=0\]' "$EVIDENCE_DIR/xcodebuild-debug.log" 2>/dev/null && XCODE_DEBUG_OK=yes
+XCODE_RELEASE_OK=no; grep -q '\[exit=0\]' "$EVIDENCE_DIR/xcodebuild-release.log" 2>/dev/null && XCODE_RELEASE_OK=yes
+XCODE_APP=no; [ -n "$(head -1 "$EVIDENCE_DIR/xcodebuild-debug-apps.txt" 2>/dev/null)" ] && XCODE_APP=yes
 CMAKE_OK=no; grep -q '\[build_exit=0\]' "$EVIDENCE_DIR/cmake-probe.txt" 2>/dev/null && CMAKE_OK=yes
 WORKSPACE_FLAG=no; grep -q "Unknown option '--workspace'" "$EVIDENCE_DIR/om-workspace-attempt.log" 2>/dev/null && WORKSPACE_FLAG=unsupported
 PHASE_CE=NOT-RUN
@@ -408,7 +429,7 @@ if [ -n "$APP_PATH" ] && [ "${FETCH_IOS_RUNTIME:-false}" = "true" ]; then PHASE_
   echo
   echo "- revision: \`$(cat "$EVIDENCE_DIR/app-revision.txt" 2>/dev/null | tail -1)\`"
   echo "- xtool SwiftPM probe: **$SPM_OK**"
-  echo "- Organic Maps \`.app\` produced: **$OM_APP_OK**"
+  echo "- Organic Maps build: **$([ "$XCODE_DEBUG_OK" = yes ] && echo SUCCEEDED || echo FAILED)**; app present: **$XCODE_APP**"
   echo "- \`metal\` binary in Xcode store: **$METAL_IN_STORE**"
   echo
   echo "| Stage | Result | Evidence |"
@@ -417,7 +438,7 @@ if [ -n "$APP_PATH" ] && [ "${FETCH_IOS_RUNTIME:-false}" = "true" ]; then PHASE_
   echo "| 43-project workspace | $([ "$OM_APP_OK" = yes ] && echo PASS || echo BLOCKED) | \`om-workspace-attempt.log\`, \`om-scheme-attempt.log\` |"
   echo "| Metal toolchain | $([ "$METAL_IN_STORE" = yes ] && echo PRESENT-IN-STORE || echo ABSENT) | \`metal-probe.txt\`, \`metal-exec-attempt.txt\` |"
   echo "| Workspace/scheme flags | ${WORKSPACE_FLAG:-see log} | \`om-workspace-attempt.log\` |"
-  echo "| xcodebuild -workspace Debug | $([ "$XCODE_DEBUG_OK" = yes ] && echo PASS || echo FAILED) | \`xcodebuild-debug.log\` |"
+  echo "| xcodebuild -workspace Debug | $([ "$XCODE_DEBUG_OK" = yes ] && echo PASS || echo FAILED) (app=$XCODE_APP) | \`xcodebuild-debug.log\` |"
   echo "| xcodebuild -workspace Release | $([ "$XCODE_RELEASE_OK" = yes ] && echo PASS || echo NOT-RUN/FAILED) | \`xcodebuild-release.log\` |"
   echo "| Native C++23/ObjC++ | $([ "$NATIVE_OK" = yes ] && echo PASS || echo FAILED) | \`native-probe.txt\` |"
   echo "| CMake iOS cross-compile | $([ "$CMAKE_OK" = yes ] && echo PASS || echo FAILED) | \`cmake-probe.txt\` |"
