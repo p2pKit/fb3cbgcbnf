@@ -126,6 +126,20 @@ if [[ -n "${X86SIM_BIN:-}" ]]; then
       XCODEBUILD="$(command -v xcodebuild)"
       log "xcodebuild: $("$XCODEBUILD" -version 2>&1 | tr '\n' ' ')"
       "$XCODEBUILD" -version >> "$EVIDENCE_DIR/logs/xcodebuild-version.log" 2>&1 || true
+      # Point every SDK ibtool shim at the pinned x86sim binary.  xtool's SDK
+      # installer may leave an older baked shim behind; XTOOL_IBTOOL is the
+      # documented override, and the direct wrapper makes the choice explicit
+      # in the log (no app/toolchain source is modified).
+      export XTOOL_IBTOOL="$xsim"
+      for platform in iPhoneSimulator iPhoneOS; do
+        ib="$SWIFT_SDK_BUNDLE/Developer/Platforms/$platform.platform/Developer/usr/bin/ibtool"
+        if [[ -d "$(dirname "$ib")" ]]; then
+          printf '#!/bin/sh\nexec "%s" tool ibtool "$@"\n' "$xsim" > "$ib"
+          chmod 755 "$ib"
+          log "ibtool shim $platform -> $xsim tool ibtool"
+        fi
+      done
+      "$xsim" tool ibtool --version > "$EVIDENCE_DIR/logs/ibtool-version.log" 2>&1 || true
     else
       log "swiftbuild installed but xcodebuild is not on PATH"
     fi
