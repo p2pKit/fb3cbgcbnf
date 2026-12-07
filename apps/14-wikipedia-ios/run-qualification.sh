@@ -54,6 +54,14 @@ log "platform identity"
   if [[ -n "${SWIFT_SDK_BUNDLE:-}" && -f "$SWIFT_SDK_BUNDLE/swift-sdk.json" ]]; then
     jq -r '.targetTriples | keys[] | "triple=" + .' "$SWIFT_SDK_BUNDLE/swift-sdk.json"
   fi
+  echo "--- host tools on PATH ---"
+  for tool in ibtool actool momc swiftc clang ld64.lld dsymutil; do
+    printf '%s=%s\n' "$tool" "$(command -v "$tool" 2>/dev/null || echo absent)"
+  done
+  echo "--- Swift SDK toolset/bin ---"
+  ls -la "${SWIFT_SDK_BUNDLE:-/nonexistent}/toolset/bin" 2>/dev/null | head -40 || true
+  echo "--- ACTOOL_BIN / X86SIM_BIN ---"
+  printf 'ACTOOL_BIN=%s\nX86SIM_BIN=%s\n' "${ACTOOL_BIN:-unset}" "${X86SIM_BIN:-unset}"
 } > "$EVIDENCE_DIR/platform-identity.txt" 2>&1
 cat "$EVIDENCE_DIR/platform-identity.txt"
 
