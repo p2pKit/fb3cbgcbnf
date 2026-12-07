@@ -315,17 +315,32 @@ else
     # the real gate.
     PREPARE_STATE=$(journal_status "runtime:$fid:prepare")
 
-    # `x86sim-ci.sh boot` writes devices=/device=/pool= to $GITHUB_OUTPUT; read that instead of
-    # scraping stdout, which also carries ::group:: progress lines.
+    # `x86sim-ci.sh boot` writes devices=/device=/pool= to $GITHUB_OUTPUT and prints the names, but
+    # it checks pool readiness immediately after `pool up`, which can race a slow CPU-only boot
+    # ("no device of pool ci reached its home screen"). Treat its exit as advisory and poll the pool
+    # for a ready phone ourselves.
     local boot_out names device
     boot_out="$WORK_DIR/boot-output-$fid"; : > "$boot_out"
-    names=$(GITHUB_OUTPUT="$boot_out" bash "$CI_SCRIPT" boot 1 2>/dev/null | tail -1)
+    GITHUB_OUTPUT="$boot_out" bash "$CI_SCRIPT" boot 1 > "$LOGS/boot-$fid.log" 2>&1 || true
+    names=$(tail -1 "$LOGS/boot-$fid.log")
     device=$(sed -n 's/^device=//p' "$boot_out" | head -1)
     [[ -n "$device" ]] || device=$(sed -n 's/^devices=//p' "$boot_out" | head -1 | cut -d, -f1)
-    [[ -n "$device" ]] || device=${names%%,*}
+    if [[ -z "$device" ]]; then
+      for _ in $(seq 1 48); do   # up to 8 minutes of readiness polling
+        device=$("$X86SIM_BIN" pool status --pool "${X86SIM_CI_POOL:-ci}" --json 2>/dev/null \
+          | python3 -c 'import json,sys
+try:
+    d=json.load(sys.stdin)
+except Exception:
+    sys.exit(1)
+print(next((m["phone"] for m in d.get("members",[]) if m.get("ready")), ""))' 2>/dev/null || true)
+        [[ -n "$device" ]] && break
+        sleep 10
+      done
+    fi
     if [[ -z "$device" || ! "$device" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]]; then
-      why=$(grep -E "^fail |setup needed" "$LOGS/runtime_${fid}_prepare.log" 2>/dev/null | head -2 | tr '\n' ' ')
-      journal "runtime:$fid:boot" "failed" 0 "" "no valid device name (prepare=$PREPARE_STATE; boot stdout: ${names:0:120}; ${why})"
+      why=$(grep -E "^fail |setup needed|no device of pool|die" "$LOGS/runtime_${fid}_prepare.log" "$LOGS/boot-$fid.log" 2>/dev/null | head -3 | tr '\n' ' ')
+      journal "runtime:$fid:boot" "failed" 0 "" "no ready device (prepare=$PREPARE_STATE; boot: ${names:0:140}; ${why})"
       return 0
     fi
     printf '%s\n' "$device" > "$WORK_DIR/device-$fid.txt"
