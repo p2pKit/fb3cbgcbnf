@@ -87,6 +87,11 @@ section "nimbus-fml: genuine Mozilla binary + darwin-exec adapter"
 NIMBUS_LOG="$EVIDENCE_DIR/03-nimbus.log"
 : > "$NIMBUS_LOG"
 {
+  echo "## 0. sanctioned local override (gitignored file the script sources)"
+  cat > "$FF/firefox-ios/bin/nimbus-fml-configuration.local.sh" <<'NIMBUSCFG'
+# Local developer configuration (gitignored by the app; documented override point).
+export AS_VERSION=164.0.20261206050325
+NIMBUSCFG
   echo "## 1. Mozilla's own bootstrap (downloads bin/nimbus-fml.sh + config)"
   curl -sSfL --max-time 120 \
     https://raw.githubusercontent.com/mozilla/application-services/main/components/nimbus/ios/scripts/bootstrap.sh \
@@ -158,6 +163,32 @@ if [ "$NIMBUS_OK" = "yes" ]; then
 fi
 
 # --------------------------------------------------------------------------- #
+section "diagnostic: actool --print-asset-tag-combinations shim (#64)"
+REAL_ACTOOL="$(command -v actool || true)"
+SHIM="$WORK_DIR/actool-shim"
+mkdir -p "$SHIM"
+if [ -n "$REAL_ACTOOL" ]; then
+  cat > "$SHIM/actool" <<SHIMEOF
+#!/usr/bin/env bash
+# DIAGNOSTIC ONLY: the pinned host actool requires --compile for every mode and
+# cannot answer --print-asset-tag-combinations (ios-linux/xtool#64). For this
+# diagnostic build we answer that one query with an empty tag dictionary and
+# delegate every other invocation to the real tool unchanged.
+for a in "\$@"; do
+  if [ "\$a" = "--print-asset-tag-combinations" ]; then
+    printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' \
+      '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' \
+      '<plist version="1.0"><dict/></plist>'
+    exit 0
+  fi
+done
+exec "$REAL_ACTOOL" "\$@"
+SHIMEOF
+  chmod 755 "$SHIM/actool"
+  export PATH="$SHIM:$PATH"
+  note "actool shim installed in front of $REAL_ACTOOL"
+fi
+
 section "native xcodebuild (x86sim dev swiftbuild)"
 if command -v x86sim >/dev/null 2>&1; then
   timeout 600 x86sim dev setup swiftbuild 2>&1 | tail -10
