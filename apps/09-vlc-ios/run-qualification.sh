@@ -618,10 +618,25 @@ if [[ -x "${X86SIM_BIN:-}" ]]; then
     record app_case_accommodation "not-needed"
   fi
 
+  # Does the pinned toolchain provide Apple's genstrings (used by VLC's
+  # 'Generate Localized Strings' phase)? Record it either way; if present, put it on PATH
+  # for the build (an environment accommodation, no source change).
+  GENSTRINGS=$(find "${SWIFT_SDK_BUNDLE:-/nonexistent}" "${XCODE_APP_DIR:-/nonexistent}" \
+      /usr/lib/llvm-20 -maxdepth 8 -name genstrings -type f 2>/dev/null | head -1)
+  record genstrings_path "${GENSTRINGS:-absent}"
+  {
+    echo "command -v genstrings: $(command -v genstrings || echo absent)"
+    echo "search result: ${GENSTRINGS:-absent}"
+  } 2>&1 | tee "$EV/logs/12c4-genstrings.log"
+  XCB_ENV=(env XCODE_SCHEME=VLC-iOS-no-watch)
+  if [[ -n "${GENSTRINGS:-}" ]]; then
+    XCB_ENV+=(PATH="$(dirname "$GENSTRINGS"):$PATH")
+  fi
+
   # VLC ships VLC-iOS-no-watch precisely to avoid the watchOS SDK; the pinned slim SDK store
   # contains only iPhoneOS/iPhoneSimulator, and ENABLE_DEBUG_DYLIB=NO avoids the app-extension
   # debug-dylib linker gap (ios-linux/xtool#18).
-  measure 12d-xcodebuild-build "$WK/vlc-build" -- env XCODE_SCHEME=VLC-iOS-no-watch \
+  measure 12d-xcodebuild-build "$WK/vlc-build" -- "${XCB_ENV[@]}" \
     "$X86SIM_BIN" tool xcodebuild -workspace VLC.xcworkspace -scheme VLC-iOS-no-watch \
     -configuration Debug -sdk iphonesimulator -destination "generic/platform=iOS Simulator" \
     ENABLE_DEBUG_DYLIB=NO CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
