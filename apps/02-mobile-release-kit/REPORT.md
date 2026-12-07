@@ -188,55 +188,17 @@ See §5.1 for the executed Ubuntu results. Summary of what is testable where:
 | XCUITest `MRKNormalAppUIUITests` | **No** | needs `xcodebuild` + a macOS UI session |
 | Installed-app / `.pkg` / notarization / Vault / Keychain journeys (119 rows in `handover/BEHAVIOR-LEDGER.md`) | **No** | need a Mac with admin prompts and a signed installer |
 
-## 6. Platform-input probes P08–P10 — `BLOCKED`
+## 6. Platform-input probes P08–P10 — executed via the centralized runner
 
-### 6.1 Exact prerequisite
-
-`p2pKit/fb3cbgcbnf` currently has **no repository secrets**:
-
-```
-$ gh secret list -R p2pKit/fb3cbgcbnf
-(empty)
-
-$ gh variable list -R p2pKit/fb3cbgcbnf
-QUALIFICATION_COMPONENT_REGISTRY_REF  ghcr.io/ios-linux/qualification-xcode-27.2-27b52-arm64@sha256:af4642ca…b74c
-```
-
-The current token is a member of `ios-linux` but has no `read:packages`; every private
-package endpoint returns HTTP 403 (`.../qualification-xcode-27.2-27b52-arm64/manifests/af4642ca…`
-→ `403`, and `gh api orgs/ios-linux/packages/...` → "You need at least read:packages scope").
-Both the encrypted store **and** the pinned `xtool` image are private, so neither can be
-fetched.
-
-To unblock, provision in `p2pKit/fb3cbgcbnf`:
-
-| Kind | Name | Purpose |
-| --- | --- | --- |
-| secret | `QUALIFICATION_COMPONENT_AGE_IDENTITY` | age identity that decrypts `qualification-xcode-27.2-27b52-arm64` |
-| secret | `IOS_LINUX_GHCR_TOKEN` | token with `read:packages` on org `ios-linux` (xtool, x86sim, Xcode store) |
-| variable | `QUALIFICATION_COMPONENT_REGISTRY_REF` | already present and pinned |
-
-`xcode-store-audit` is gated on `needs.preflight.outputs.platform_inputs == 'true'` and was
-**skipped**, not failed.
-
-### 6.2 What the gated job will answer (authored, not yet executed)
-
-- **P08** — receive + decrypt the store, read only its internal `manifest.json` metadata and
-  the sealed archive's **member names** (never contents), and report:
-  distinct `Contents/Developer/Platforms/*.platform` directories, the count of
-  `MacOSX.platform` entries, `MacOSX<version>.sdk` entries, `iPhoneOS`/`iPhoneSimulator` SDK
-  entries, `XCTRunner.app` entries, and the archive entry total.
-  This closes the open baseline question: *is `MacOSX.platform` present in the pinned
-  encrypted Xcode 27.2 store?*
-- **P09** — provision pinned `xtool`, `xtool sdk install --slim`, then print the keys of
-  `swift-sdk.json → targetTriples` (names only) to show exactly which Apple triples the
-  store yields.
-- **P10** — build a minimal SwiftPM probe (created in `RUNNER_TEMP`, never in the app tree)
-  with `xtool dev build --triple arm64-apple-macosx26.0` and record the outcome. Static audit
-  predicts a rejection (`Unsupported Apple destination triple`) or an iOS-shaped bundle.
-
-Extraction is disk-guarded (`≥ 24 GB` free) and followed by an `if: always()` wipe of all
-decrypted material, so no proprietary SDK byte is ever printed, uploaded or committed.
+The two platform secrets are intentionally **not** stored in `p2pKit/fb3cbgcbnf`
+(`BASELINE.md` §3). Phase B therefore runs through the authorized central workflow
+`campaign-14app-runner.yml` in `ios-linux/ios-linux-qualification` (`main`), which
+holds `QUALIFICATION_COMPONENT_AGE_IDENTITY`, `QUALIFICATION_COMPONENT_REGISTRY_REF`
+and a same-org `packages: read` token, provisions pinned `xtool` `4af76c88` and
+Swift 6.4.3 / LLVM 20, decrypts the pinned Xcode 27.2 (27B52) store with
+`extract_macos_sdk=true` (so `MacOSX.platform`/`MacOSX*.sdk` are **kept** if the
+sealed package contains them), unsets every secret, and then runs
+`apps/02-mobile-release-kit/run-qualification.sh`.
 
 ## 7. Ubuntu-vs-macOS capability boundary (final)
 

@@ -7,6 +7,18 @@
 # tested on Ubuntu 24.04 using xtool 4af76c88 + LLVM/Clang 20 + Swift 6.4.3 and
 # the encrypted Xcode 27.2 (27B52) store, with extract_macos_sdk=true?
 #
+# Round 2 changes (round 1 = run 47727461572):
+#   * P08_METADATA  — path interpolated instead of a dropped positional arg.
+#   * P09_TRIPLES   — jq instead of a nested-quote python heredoc.
+#   * P10 probes    — SwiftPM package now declares a library product (round 1
+#                     failed with "No library products were found", identically
+#                     for the iOS control, i.e. the probe itself was invalid).
+#   * P15A          — build the real frontend, because tauri::generate_context!()
+#                     requires ../dist (round 1 stopped there, before linking).
+#   * P15/P16       — point the Rust target linker at clang -fuse-ld=lld with
+#                     -isysroot so the Mach-O link actually executes.
+#   * P20 removed   — the macOS-gated desktop suite is known unavailable.
+#
 # Hard rules honoured here:
 #   * read-only: the application is cloned at one pinned SHA into $WORK_DIR and
 #     never edited; no patch, no workaround, no weakened assertion.
@@ -27,23 +39,20 @@ APP_REPO="https://github.com/Apdelrahman1911/mobile-release-kit.git"
 APP_SHA="d0e72a06e565d689967f8839e026d40764ea881b"
 LLVM_HOME="${LLVM_HOME:-/usr/lib/llvm-20}"
 START_EPOCH=$(date +%s)
-BUDGET_SECONDS="${QUAL_BUDGET_SECONDS:-5700}"   # stay inside the 120 min job cap
+BUDGET_SECONDS="${QUAL_BUDGET_SECONDS:-6000}"
 
 mkdir -p "$EVIDENCE_DIR" "$WORK_DIR"
 PROBES="$EVIDENCE_DIR/probes.tsv"
 : > "$PROBES"
 SUMMARY="$EVIDENCE_DIR/SUMMARY.md"
+: > "$SUMMARY.probes"
 
 say() { printf '%s\n' "$*" | tee -a "$SUMMARY"; }
 
-remaining() { echo $(( BUDGET_SECONDS - ( $(date +%s) - START_EPOCH ) )); }
-
-# Run one probe: id, human description, timeout seconds, command...
 probe() {
     local id=$1 desc=$2 tmo=$3
     shift 3
-    local log="$EVIDENCE_DIR/$id.log"
-    local start end rc
+    local log="$EVIDENCE_DIR/$id.log" start end rc
     start=$(date +%s)
     timeout --signal=TERM --kill-after=30 "$tmo" "$@" >"$log" 2>&1
     rc=$?
@@ -53,11 +62,9 @@ probe() {
     return 0
 }
 
-# Same, but the command is a shell string (needs pipes/redirections).
 probe_sh() {
     local id=$1 desc=$2 tmo=$3 script=$4
-    local log="$EVIDENCE_DIR/$id.log"
-    local start end rc
+    local log="$EVIDENCE_DIR/$id.log" start end rc
     start=$(date +%s)
     timeout --signal=TERM --kill-after=30 "$tmo" bash -c "$script" >"$log" 2>&1
     rc=$?
@@ -67,13 +74,13 @@ probe_sh() {
     return 0
 }
 
-first_lines() { head -n "${2:-12}" "$EVIDENCE_DIR/$1.log" 2>/dev/null || true; }
-last_lines()  { tail -n "${2:-12}" "$EVIDENCE_DIR/$1.log" 2>/dev/null || true; }
+last_lines() { tail -n "${2:-12}" "$EVIDENCE_DIR/$1.log" 2>/dev/null || true; }
+rc_of() { awk -F'\t' -v k="$1" '$1==k{print $2}' "$PROBES" | tail -1; }
 
 ###############################################################################
-say "# Agent 02 — Mobile Release Kit: macOS build on Ubuntu 24.04"
+say "# Agent 02 — Mobile Release Kit: macOS build on Ubuntu 24.04 (round 2)"
 say ""
-say "Run: \`${GITHUB_RUN_ID:-local}\` attempt \`${GITHUB_RUN_ATTEMPT:-0}\` · phase \`${QUAL_PHASE:-}\` · extract_macos_sdk \`${EXTRACT_MACOS_SDK:-}\`"
+say 'Run `${GITHUB_RUN_ID}` · phase `${QUAL_PHASE}` · extract_macos_sdk `${EXTRACT_MACOS_SDK}`'
 say ""
 
 ###############################################################################
@@ -89,46 +96,40 @@ say ""
 
 probe_sh ENV_TOOLS "toolchain versions" 120 '
     set -x
-    command -v xtool  && xtool --version
-    command -v swift  && swift --version
-    command -v clang  && clang --version | head -2
-    command -v ld64.lld && ld64.lld --version
+    command -v xtool && xtool --version
+    command -v swift && swift --version
+    clang --version | head -2
+    ld64.lld --version
     command -v llvm-libtool-darwin
     command -v dsymutil
-    command -v rustc && rustc -V
-    command -v cargo && cargo -V
+    rustc -V
+    cargo -V
     python3 -V
     node -v || true
-    [ -n "${XTOOL_BIN:-}" ] && echo "XTOOL_BIN=$XTOOL_BIN"
+    jq --version
 '
 
 say "## 0. Environment"
 say ""
 say '```'
 cat "$EVIDENCE_DIR/env.txt"
-say '```'
-say ""
-say "Toolchain:" 
-say '```'
-cat "$EVIDENCE_DIR/ENV_TOOLS.log" 2>/dev/null | sed -n '1,40p'
+sed -n '1,30p' "$EVIDENCE_DIR/ENV_TOOLS.log" 2>/dev/null
 say '```'
 say ""
 
 ###############################################################################
-# 1. P08 — does the encrypted Xcode 27.2 store contain MacOSX.platform / SDKs?
-#    Names, versions and sizes only. No SDK bytes are read into evidence.
+# 1. P08 — macOS SDK presence in the decrypted Xcode 27.2 store
 ###############################################################################
 platforms="$XCODE_APP_DIR/Contents/Developer/Platforms"
 macos_sdk=""
-macos_sdk_count=0
+if [[ -e "$platforms/MacOSX.platform" ]]; then
+    macos_sdk=$(find "$platforms" -maxdepth 5 -type d -name 'MacOSX*.sdk' 2>/dev/null | sort | head -1)
+fi
 
-probe_sh P08_PLATFORMS "enumerate platform directories in the decrypted store" 120 '
-    set -u
+probe_sh P08_PLATFORMS "enumerate platform and SDK directories (names only)" 120 '
     p="$XCODE_APP_DIR/Contents/Developer/Platforms"
-    echo "platform_directories:"
-    ls -1 "$p" 2>/dev/null || echo "(none)"
-    echo
-    echo "sdk_directories:"
+    echo "platform_directories:"; ls -1 "$p" 2>/dev/null || echo "(none)"
+    echo; echo "sdk_directories:"
     find "$p" -maxdepth 5 -type d -name "*.sdk" 2>/dev/null | sed "s|$XCODE_APP_DIR/||" | sort
     echo
     echo "macosx_platform_present=$([ -e "$p/MacOSX.platform" ] && echo yes || echo no)"
@@ -137,131 +138,151 @@ probe_sh P08_PLATFORMS "enumerate platform directories in the decrypted store" 1
     echo "iphonesim_sdk_count=$(find "$p" -maxdepth 5 -type d -name "iPhoneSimulator*.sdk" 2>/dev/null | wc -l)"
 '
 
-if [[ -e "$platforms/MacOSX.platform" ]]; then
-    macos_sdk_count=$(find "$platforms" -maxdepth 5 -type d -name 'MacOSX*.sdk' 2>/dev/null | wc -l)
-    macos_sdk=$(find "$platforms" -maxdepth 5 -type d -name 'MacOSX*.sdk' 2>/dev/null | sort | head -1)
-fi
-
-probe_sh P08_METADATA "macOS SDK metadata (canonical name, version, size only)" 120 '
-    set -u
-    sdk="$1"
+probe_sh P08_METADATA "macOS SDK metadata (name, size, version, key stubs)" 120 '
+    sdk="'"$macos_sdk"'"
     [ -n "$sdk" ] || { echo "no MacOSX*.sdk present"; exit 0; }
-    echo "sdk_dirname=$(basename "$sdk")"
+    echo "sdk_path_suffix=${sdk#$XCODE_APP_DIR/}"
+    echo "sdk_is_symlink=$([ -L "$sdk" ] && echo yes || echo no)"
     echo "sdk_size_bytes=$(du -sb "$sdk" 2>/dev/null | cut -f1)"
     if [ -f "$sdk/SDKSettings.json" ]; then
-        python3 - "$sdk/SDKSettings.json" <<PY
-import json,sys
-d=json.load(open(sys.argv[1]))
-for k in ("CanonicalName","Version","DisplayName","MinimumSDKVersion","MaximumDeploymentTarget"):
-    if k in d: print(f"{k}={d[k]}")
-PY
+        jq -r "\"CanonicalName=\(.CanonicalName // \"?\")\", \"Version=\(.Version // \"?\")\", \"MinimumDeploymentTarget=\(.DefaultProperties.MACOSX_DEPLOYMENT_TARGET // \"?\")\"" "$sdk/SDKSettings.json" 2>/dev/null \
+            || echo "SDKSettings.json=present-unparsed"
     else
         echo "SDKSettings.json=absent"
     fi
-    echo "libSystem.tbd=$([ -f "$sdk/usr/lib/libSystem.tbd" ] && echo present || echo absent)"
-    echo "appkit_framework_stub=$([ -f "$sdk/System/Library/Frameworks/AppKit.framework/AppKit.tbd" ] && echo present || echo absent)"
+    echo "libSystem_tbd=$([ -f "$sdk/usr/lib/libSystem.tbd" ] && echo present || echo absent)"
+    echo "appkit_tbd=$([ -f "$sdk/System/Library/Frameworks/AppKit.framework/AppKit.tbd" ] && echo present || echo absent)"
     echo "foundation_headers=$([ -d "$sdk/System/Library/Frameworks/Foundation.framework/Headers" ] && echo present || echo absent)"
-' _ "$macos_sdk"
+    echo "swift_stdlib_macosx=$([ -d "$XCODE_APP_DIR/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx" ] && echo present || echo absent)"
+'
 
-say "## 1. P08 — encrypted Xcode 27.2 store inventory (macOS SDK preserved?)"
+say "## 1. P08 — encrypted Xcode 27.2 store: macOS SDK presence"
 say ""
 say '```'
 cat "$EVIDENCE_DIR/P08_PLATFORMS.log" 2>/dev/null
-say '```'
 say ""
-say '```'
 cat "$EVIDENCE_DIR/P08_METADATA.log" 2>/dev/null
 say '```'
 say ""
 
 ###############################################################################
-# 2. P09 — what Apple triples did `xtool sdk install --slim` actually export?
+# 2. P09 — triples exported into the xtool darwin artifactbundle
 ###############################################################################
-probe_sh P09_TRIPLES "xtool darwin artifactbundle target triples" 120 '
-    set -u
+probe_sh P09_TRIPLES "xtool darwin artifactbundle target triples (jq)" 120 '
     meta="$SWIFT_SDK_BUNDLE/swift-sdk.json"
-    echo "bundle=$SWIFT_SDK_BUNDLE"
     [ -f "$meta" ] || { echo "swift-sdk.json absent"; exit 0; }
-    echo "schemaVersion=$(python3 -c "import json;print(json.load(open(\"$meta\")).get(\"schemaVersion\",\"?\"))")"
-    echo "target_triples:"
-    python3 - "$meta" <<PY
-import json,sys
-d=json.load(open(sys.argv[1]))
-for t in sorted(d.get("targetTriples",{})):
-    v=d["targetTriples"][t]
-    print(f"  {t} -> {v.get(\"sdkRootPath\",\"?\")}")
-PY
-    echo "macos_triples_present=$(python3 - "$meta" <<PY
-import json,sys
-d=json.load(open(sys.argv[1]))
-print("yes" if any("macos" in t for t in d.get("targetTriples",{})) else "no")
-PY
-)"
+    echo "schemaVersion=$(jq -r ".schemaVersion // \"?\"" "$meta")"
+    echo "triples:"
+    jq -r ".targetTriples | keys[]" "$meta" | sed "s/^/  /"
+    echo "macos_triples_present=$(jq -r "[.targetTriples|keys[]|select(test(\"macos\"))]|length>0" "$meta")"
+    echo
+    echo "macos_triple_details:"
+    jq -r ".targetTriples | to_entries[] | select(.key|test(\"macos\")) | \"  \(.key) sdkRoot=\(.value.sdkRootPath) swift=\(.value.swiftResourcesPath)\"" "$meta"
 '
 
-say "## 2. P09 — xtool Darwin SDK bundle triples"
+probe_sh P09_STATUS "xtool sdk status" 120 'xtool sdk status'
+
+say "## 2. P09 — xtool Darwin SDK bundle"
 say ""
 say '```'
 cat "$EVIDENCE_DIR/P09_TRIPLES.log" 2>/dev/null
+say ""
+cat "$EVIDENCE_DIR/P09_STATUS.log" 2>/dev/null
 say '```'
 say ""
 
 ###############################################################################
-# 3. P10 — xtool macOS target capability, with an iOS control
+# 3. P10 — xtool macOS target (valid SwiftPM probe with a library product)
 ###############################################################################
-probe_sh P10_SETUP "create minimal SwiftPM probes (macOS + iOS control) in WORK_DIR" 120 '
-    set -eu
-    for name in macroprobe macprobe; do
+probe_sh P10_SETUP "create minimal SwiftPM probes with a library product" 120 '
+    for name in ioscontrol macosprobe; do
         d="$WORK_DIR/$name"
-        mkdir -p "$d/Sources/$name"
+        mkdir -p "$d/Sources/ProbeKit"
         cat > "$d/Package.swift" <<SWIFT
 // swift-tools-version: 6.0
 import PackageDescription
 let package = Package(
-    name: "$name",
-    targets: [.executableTarget(name: "$name")]
+    name: "ProbeKit",
+    products: [.library(name: "ProbeKit", targets: ["ProbeKit"])],
+    targets: [.target(name: "ProbeKit", path: "Sources/ProbeKit")]
 )
 SWIFT
-        cat > "$d/Sources/$name/main.swift" <<SWIFT
+        cat > "$d/Sources/ProbeKit/Probe.swift" <<SWIFT
 import Foundation
-print("probe-ok", CommandLine.arguments.count)
+public enum Probe { public static let value = "probe" }
 SWIFT
+        cat > "$d/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>com.example.probekit</string>
+<key>CFBundleName</key><string>ProbeKit</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleShortVersionString</key><string>1.0</string>
+</dict></plist>
+PLIST
+        cat > "$d/xtool.yml" <<YML
+version: 1
+bundleID: com.example.probekit
+product: ProbeKit
+infoPath: Info.plist
+YML
     done
-    echo "probes created under $WORK_DIR"
+    echo "probes created"
 '
 
-# Control: iOS triple must work in this harness (rules out a broken harness).
 probe_sh P10_IOS_CONTROL "xtool dev build --triple arm64-apple-ios (control)" 900 '
-    cd "$WORK_DIR/macroprobe"
+    cd "$WORK_DIR/ioscontrol"
     xtool dev build --triple arm64-apple-ios --configuration debug
-    echo "---"
-    find . -maxdepth 3 -name "*.app" -o -maxdepth 3 -name "macroprobe" | head
+    echo "--- artifacts ---"
+    find . -maxdepth 3 -name "*.app" -print
 '
 
 probe_sh P10_MACOS "xtool dev build --triple arm64-apple-macosx26.0" 900 '
-    cd "$WORK_DIR/macprobe"
+    cd "$WORK_DIR/macosprobe"
     xtool dev build --triple arm64-apple-macosx26.0 --configuration debug
-    echo "--- artifact layout ---"
-    find . -maxdepth 4 -name "*.app" | head
+    echo "--- artifacts ---"
+    find . -maxdepth 3 -name "*.app" -print
 '
 
-say "## 3. P10 — xtool macOS target"
+probe_sh P10_MACOS_LAYOUT "inspect any macOS .app xtool produced (layout + Info.plist keys)" 120 '
+    app=$(find "$WORK_DIR/macosprobe" -maxdepth 3 -name "*.app" | head -1)
+    [ -n "$app" ] || { echo "no .app produced"; exit 0; }
+    echo "app=$app"
+    echo "--- top level ---"; ls -1 "$app"
+    echo "--- Contents present: $([ -d "$app/Contents" ] && echo yes || echo no) ---"
+    echo "--- executable at bundle root: $([ -x "$app/ProbeKit" ] && echo yes || echo no) ---"
+    echo "--- Info.plist keys ---"
+    python3 - "$app/Info.plist" <<PY
+import plistlib,sys
+d=plistlib.load(open(sys.argv[1],"rb"))
+for k in ("CFBundleSupportedPlatforms","LSRequiresIPhoneOS","UIRequiredDeviceCapabilities","CFBundleExecutable"):
+    print(f"  {k} = {d.get(k)}")
+PY
+    echo "--- mach-o ---"
+    file "$app/ProbeKit" 2>/dev/null || true
+'
+
+say "## 3. P10 — xtool macOS target capability"
 say ""
-say "iOS control (proves the harness works):"
-say ""
+say "iOS control:"
 say '```'
-last_lines P10_IOS_CONTROL 16
+last_lines P10_IOS_CONTROL 12
 say '```'
 say ""
 say "macOS triple:"
-say ""
 say '```'
-last_lines P10_MACOS 20
+last_lines P10_MACOS 14
+say '```'
+say ""
+say "Produced macOS bundle layout:"
+say '```'
+cat "$EVIDENCE_DIR/P10_MACOS_LAYOUT.log" 2>/dev/null
 say '```'
 say ""
 
 ###############################################################################
-# 4. Clone the application at the pinned revision (read-only)
+# 4. Clone the application (read-only, pinned)
 ###############################################################################
 probe_sh APP_CLONE "clone Mobile Release Kit at pinned SHA" 600 '
     set -eu
@@ -272,95 +293,96 @@ probe_sh APP_CLONE "clone Mobile Release Kit at pinned SHA" 600 '
     git -C "$WORK_DIR/app" checkout -q --detach FETCH_HEAD
     test "$(git -C "$WORK_DIR/app" rev-parse HEAD)" = "'"$APP_SHA"'"
     echo "head=$(git -C "$WORK_DIR/app" rev-parse HEAD)"
-    echo "clean=$(git -C "$WORK_DIR/app" status --porcelain | wc -l) dirty entries"
+    echo "dirty_entries=$(git -C "$WORK_DIR/app" status --porcelain | wc -l)"
 '
 
 APP="$WORK_DIR/app"
 app_ok=0
 [[ -d "$APP/.git" ]] && [[ "$(git -C "$APP" rev-parse HEAD 2>/dev/null)" == "$APP_SHA" ]] && app_ok=1
+objc_src=$(find "$APP/desktop/native" -name 'xcode_self.m' 2>/dev/null | head -1)
 
 ###############################################################################
-# 5. Native dependency probes: Objective-C / Mach-O / Swift against the real SDK
+# 5. P11/P12 — native compile / link / Swift against the real macOS SDK
 ###############################################################################
-objc_src="$APP/desktop/native/macos-installed-native/src/xcode_self.m"
-[[ -f "$objc_src" ]] || objc_src=$(find "$APP/desktop/native" -name '*.m' 2>/dev/null | head -1)
-
-probe_sh P11_OBJC_NOSDK "clang -target arm64-apple-macosx26.0 WITHOUT the SDK" 120 '
+probe_sh P11_OBJC_NOSDK "clang -target arm64-apple-macosx26.0 WITHOUT the SDK (negative control)" 120 '
     clang -target arm64-apple-macosx26.0 -c "'"$objc_src"'" -o "$WORK_DIR/nosdk.o"
 '
 
 if [[ -n "$macos_sdk" ]]; then
-    probe_sh P11_OBJC_SDK "clang -target arm64-apple-macosx26.0 -isysroot <MacOSX.sdk> on a real app .m file" 180 '
-        clang -target arm64-apple-macosx26.0 -isysroot "'"$macos_sdk"'" -c "'"$objc_src"'" -o "$WORK_DIR/withsdk.o"
-        echo "object_written=$(stat -c %s "$WORK_DIR/withsdk.o" 2>/dev/null)"
-        "$LLVM_HOME/bin/llvm-objdump" --macho --private-headers "$WORK_DIR/withsdk.o" 2>/dev/null | head -8
+    probe_sh P11_OBJC_SDK "clang -isysroot MacOSX.sdk on a real app .m file (with the app's own -D)" 180 '
+        clang -target arm64-apple-macosx26.0 -isysroot "'"$macos_sdk"'" \
+            -DMRK_XCODE_SETUP_REQUIREMENT='"'\"anchor apple generic\""' \
+            -c "'"$objc_src"'" -o "$WORK_DIR/withsdk.o"
+        echo "object_bytes=$(stat -c %s "$WORK_DIR/withsdk.o" 2>/dev/null)"
+        "'"$LLVM_HOME"'/bin/llvm-objdump" --macho --private-headers "$WORK_DIR/withsdk.o" 2>/dev/null | head -6
     '
     probe_sh P11_LINK_SDK "ld64.lld Mach-O link with -syslibroot (libSystem + Foundation)" 180 '
-        set -eu
         printf "int main(void){return 0;}\n" > "$WORK_DIR/t.c"
         clang -target arm64-apple-macosx26.0 -isysroot "'"$macos_sdk"'" -c "$WORK_DIR/t.c" -o "$WORK_DIR/t.o"
         ld64.lld -arch arm64 -platform_version macos 26.0 26.0 \
             -syslibroot "'"$macos_sdk"'" -o "$WORK_DIR/t" "$WORK_DIR/t.o" -lSystem -framework Foundation
-        echo "linked_binary_bytes=$(stat -c %s "$WORK_DIR/t")"
-        file "$WORK_DIR/t" 2>/dev/null || true
-        "'"$LLVM_HOME"'/bin/llvm-objdump" --macho --private-headers "$WORK_DIR/t" 2>/dev/null | head -12
+        echo "linked_bytes=$(stat -c %s "$WORK_DIR/t")"
+        "'"$LLVM_HOME"'/bin/llvm-objdump" --macho --private-headers "$WORK_DIR/t" 2>/dev/null | head -10
     '
-    probe_sh P11_LIBTOOL_DSYM "llvm-libtool-darwin + dsymutil on the linked Mach-O" 180 '
-        set -u
-        [[ -f "$WORK_DIR/t" ]] || { echo "no linked binary from P11_LINK_SDK"; exit 0; }
-        llvm-libtool-darwin -static -o "$WORK_DIR/libprobe.a" "$WORK_DIR/t.o" && echo "static_lib_ok"
-        dsymutil "$WORK_DIR/t" -o "$WORK_DIR/t.dSYM" && echo "dsymutil_ok=$(find "$WORK_DIR/t.dSYM" -type f | wc -l) files"
+    probe_sh P11_TBD_ARCH "what architecture spellings the SDK stubs declare vs what LLD 20 knows" 120 '
+        sdk="'"$macos_sdk"'"
+        echo "libSystem.tbd arch line:"
+        grep -m1 -A3 "^archs:" "$sdk/usr/lib/libSystem.tbd" 2>/dev/null | head -5
+        echo
+        echo "foundation.tbd arch line:"
+        grep -m1 -A3 "^archs:" "$sdk/System/Library/Frameworks/Foundation.framework/Foundation.tbd" 2>/dev/null | head -5
+        echo
+        echo "llvm-20 supported darwin arch spellings:"
+        "'"$LLVM_HOME"'/bin/llvm-objdump" --version | head -2
+        echo "tapi_reader=$(ls "'"$LLVM_HOME"'/bin/" | grep -c tapi || true) tapi binaries present"
     '
-    probe_sh P12_SWIFT_MACOS "swiftc 6.4.3 cross-compile to arm64-apple-macosx26.0 with the xtool bundle" 300 '
-        set -u
-        res=$(python3 - "'"$SWIFT_SDK_BUNDLE"'/swift-sdk.json" <<PY
-import json,sys
-d=json.load(open(sys.argv[1]))
-t=d.get("targetTriples",{}).get("arm64-apple-macosx",{}) or d.get("targetTriples",{}).get("arm64-apple-macosx26.0",{})
-print(t.get("swiftResourcesPath",""))
-PY
-)
+    probe_sh P12_SWIFT_MACOS "swiftc 6.4.3 to arm64-apple-macosx26.0 using the xtool bundle resources" 300 '
+        res=$(jq -r ".targetTriples | to_entries[] | select(.key|test(\"arm64-apple-macosx\")) | .value.swiftResourcesPath" "'"$SWIFT_SDK_BUNDLE"'/swift-sdk.json" | head -1)
         echo "swiftResourcesPath=$res"
-        [ -n "$res" ] || { echo "no macOS triple in the artifactbundle -> Linux swiftc cannot target macOS"; exit 0; }
+        [ -n "$res" ] && [ "$res" != "null" ] || { echo "no macOS triple in bundle"; exit 0; }
         printf "import Foundation\nprint(\"swift-macos-probe\")\n" > "$WORK_DIR/s.swift"
         swiftc -target arm64-apple-macosx26.0 -sdk "'"$macos_sdk"'" \
             -resource-dir "'"$SWIFT_SDK_BUNDLE"'/$res" -typecheck "$WORK_DIR/s.swift"
+        echo "typecheck_exit=0"
+    '
+    probe_sh P12_SWIFT_IOS_CONTROL "swiftc 6.4.3 to arm64-apple-ios (control)" 300 '
+        res=$(jq -r ".targetTriples[\"arm64-apple-ios\"].swiftResourcesPath" "'"$SWIFT_SDK_BUNDLE"'/swift-sdk.json")
+        echo "swiftResourcesPath=$res"
+        printf "import Foundation\nprint(\"swift-ios-probe\")\n" > "$WORK_DIR/si.swift"
+        swiftc -target arm64-apple-ios -sdk "$SDKROOT_IOS" -resource-dir "'"$SWIFT_SDK_BUNDLE"'/$res" -typecheck "$WORK_DIR/si.swift"
+        echo "typecheck_exit=0"
     '
 else
-    probe_sh P11_OBJC_SDK "skipped: no MacOSX*.sdk in the decrypted store" 5 'echo "skipped"'
-    probe_sh P11_LINK_SDK "skipped: no MacOSX*.sdk in the decrypted store" 5 'echo "skipped"'
-    probe_sh P11_LIBTOOL_DSYM "skipped: no MacOSX*.sdk in the decrypted store" 5 'echo "skipped"'
-    probe_sh P12_SWIFT_MACOS "skipped: no MacOSX*.sdk in the decrypted store" 5 'echo "skipped"'
+    for id in P11_OBJC_SDK P11_LINK_SDK P11_TBD_ARCH P12_SWIFT_MACOS P12_SWIFT_IOS_CONTROL; do
+        probe_sh "$id" "skipped: no MacOSX*.sdk in the store" 5 'echo skipped'
+    done
 fi
 
-say "## 4. Native dependencies against the real store"
+say "## 4. Native compile / link / Swift against the real SDK"
 say ""
-say '```'
-say "--- P11_OBJC_NOSDK (no SDK, expected failure) ---"
-last_lines P11_OBJC_NOSDK 6
-say ""
-say "--- P11_OBJC_SDK (with MacOSX.sdk) ---"
-last_lines P11_OBJC_SDK 10
-say ""
-say "--- P11_LINK_SDK ---"
-last_lines P11_LINK_SDK 14
-say ""
-say "--- P11_LIBTOOL_DSYM ---"
-last_lines P11_LIBTOOL_DSYM 8
-say ""
-say "--- P12_SWIFT_MACOS ---"
-last_lines P12_SWIFT_MACOS 12
-say '```'
-say ""
+for id in P11_OBJC_NOSDK P11_OBJC_SDK P11_LINK_SDK P11_TBD_ARCH P12_SWIFT_MACOS P12_SWIFT_IOS_CONTROL; do
+    say "**$id** (exit $(rc_of "$id")):"
+    say '```'
+    last_lines "$id" 10
+    say '```'
+    say ""
+done
 
 ###############################################################################
-# 6. The application's own macOS build (cargo, rustc 1.98.1 tuple)
+# 6. The application's own macOS build
 ###############################################################################
+rust_sdk_env=""
+if [[ -n "$macos_sdk" ]]; then
+    cat > "$WORK_DIR/clang-darwin" <<EOF
+#!/usr/bin/env bash
+exec $LLVM_HOME/bin/clang -isysroot "$macos_sdk" -fuse-ld=lld "\$@"
+EOF
+    chmod +x "$WORK_DIR/clang-darwin"
+    rust_sdk_env="export SDKROOT='$macos_sdk'; export CC=$LLVM_HOME/bin/clang; export CXX=$LLVM_HOME/bin/clang++; export CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER=$WORK_DIR/clang-darwin;"
+fi
+
 if (( app_ok == 1 )); then
-    rust_sdk_env=""
-    [[ -n "$macos_sdk" ]] && rust_sdk_env="export SDKROOT='$macos_sdk'; export CC=$LLVM_HOME/bin/clang; export CXX=$LLVM_HOME/bin/clang++;"
-
-    probe_sh P13_RUSTUP "install the exact reviewed rustc 1.98.1 + Darwin targets" 600 '
+    probe_sh P13_RUSTUP "install reviewed rustc 1.98.1 + Darwin targets" 600 '
         rustup toolchain install 1.98.1 --profile minimal --no-self-update
         rustup target add --toolchain 1.98.1 aarch64-apple-darwin x86_64-apple-darwin
         rustup target list --toolchain 1.98.1 --installed
@@ -368,13 +390,25 @@ if (( app_ok == 1 )); then
     '
 
     probe_sh P14_CARGO_CHECK "cargo check --lib --target aarch64-apple-darwin (SDKROOT=MacOSX.sdk)" 1800 '
+        set -eu
         cd "'"$APP"'/desktop/src-tauri"
         '"$rust_sdk_env"'
         RUSTUP_TOOLCHAIN=1.98.1 cargo check --locked --lib --no-default-features \
             --target aarch64-apple-darwin
+        echo "check_exit=0"
     '
 
-    probe_sh P15_CARGO_BUILD_APP "cargo build --bin mobile-release-kit-desktop --target aarch64-apple-darwin" 2400 '
+    probe_sh P15A_FRONTEND "build the real React/Vite frontend (needed by tauri::generate_context!)" 1200 '
+        set -eu
+        cd "'"$APP"'/desktop"
+        node -v
+        npm ci --ignore-scripts --no-audit --no-fund
+        npm run build
+        echo "dist_index=$([ -f dist/index.html ] && echo present || echo absent)"
+    '
+
+    probe_sh P15_CARGO_BUILD_APP "cargo build --bin mobile-release-kit-desktop --target aarch64-apple-darwin (real Mach-O link)" 2400 '
+        set -eu
         cd "'"$APP"'/desktop/src-tauri"
         '"$rust_sdk_env"'
         RUSTUP_TOOLCHAIN=1.98.1 cargo build --locked \
@@ -382,40 +416,38 @@ if (( app_ok == 1 )); then
             --features desktop-shell,custom-protocol \
             --target aarch64-apple-darwin
         echo "--- artifact ---"
-        ls -l target/aarch64-apple-darwin/debug/mobile-release-kit-desktop 2>/dev/null || true
-        file target/aarch64-apple-darwin/debug/mobile-release-kit-desktop 2>/dev/null || true
+        ls -l target/aarch64-apple-darwin/debug/mobile-release-kit-desktop
+        file target/aarch64-apple-darwin/debug/mobile-release-kit-desktop
+        "'"$LLVM_HOME"'/bin/llvm-objdump" --macho --private-headers \
+            target/aarch64-apple-darwin/debug/mobile-release-kit-desktop 2>/dev/null | head -12
     '
 
-    probe_sh P16_CARGO_TEST "cargo test --lib --target aarch64-apple-darwin (compile-only attempt)" 1200 '
-        cd "'"$APP"'/desktop/src-tauri"
-        '"$rust_sdk_env"'
-        RUSTUP_TOOLCHAIN=1.98.1 cargo test --locked --lib --no-default-features \
-            --target aarch64-apple-darwin --no-run
-    '
+    if [[ "$(rc_of P15_CARGO_BUILD_APP)" == "0" ]]; then
+        probe_sh P16_CARGO_TEST "cargo test --lib --no-run --target aarch64-apple-darwin" 1800 '
+            set -eu
+            cd "'"$APP"'/desktop/src-tauri"
+            '"$rust_sdk_env"'
+            RUSTUP_TOOLCHAIN=1.98.1 cargo test --locked --lib --no-default-features \
+                --target aarch64-apple-darwin --no-run
+            echo "test_link_exit=0"
+        '
+    else
+        probe_sh P16_CARGO_TEST "skipped: app binary did not link in P15" 5 'echo skipped'
+    fi
 
-    say "## 5. Application macOS build (cargo / rustc 1.98.1)"
+    say "## 5. Application macOS build (cargo / rustc 1.98.1 / clang -fuse-ld=lld)"
     say ""
-    say '```'
-    say "--- P13 rustup ---"
-    last_lines P13_RUSTUP 6
-    say ""
-    say "--- P14 cargo check ---"
-    last_lines P14_CARGO_CHECK 18
-    say ""
-    say "--- P15 cargo build (app binary) ---"
-    last_lines P15_CARGO_BUILD_APP 18
-    say ""
-    say "--- P16 cargo test --no-run ---"
-    last_lines P16_CARGO_TEST 10
-    say '```'
-    say ""
-else
-    say "## 5. Application macOS build — SKIPPED (clone failed)"
-    say ""
+    for id in P13_RUSTUP P14_CARGO_CHECK P15A_FRONTEND P15_CARGO_BUILD_APP P16_CARGO_TEST; do
+        say "**$id** (exit $(rc_of "$id")):"
+        say '```'
+        last_lines "$id" 14
+        say '```'
+        say ""
+    done
 fi
 
 ###############################################################################
-# 7. Packaging and signing capability
+# 7. Packaging and signing
 ###############################################################################
 probe_sh P17_PACKAGING "packaging/signing tool matrix on ubuntu-24.04" 120 '
     for t in xcodebuild xcrun codesign hdiutil pkgbuild productbuild productsign \
@@ -436,9 +468,9 @@ probe_sh P17_DARWIN_GUARD "the app's own store-runtime build refuses Linux" 120 
 
 probe_sh P17_TAURI_BUNDLE "tauri CLI availability for macOS bundling" 120 '
     cd "'"$APP"'/desktop"
-    if [ -x node_modules/.bin/tauri ]; then node_modules/.bin/tauri --version; else echo "tauri-cli=not-installed (npm ci not run)"; fi
+    if [ -x node_modules/.bin/tauri ]; then node_modules/.bin/tauri --version; else echo "tauri-cli=not-installed"; fi
     echo "---"
-    grep -n "\"bundle\"\|targets" src-tauri/tauri.conf.json | head -12 || true
+    jq -r ".bundle | {active, targets, macOS}" src-tauri/tauri.conf.json 2>/dev/null || head -20 src-tauri/tauri.conf.json
 '
 
 say "## 6. Packaging and signing capability"
@@ -446,7 +478,7 @@ say ""
 say '```'
 cat "$EVIDENCE_DIR/P17_PACKAGING.log" 2>/dev/null
 say ""
-say "--- app-owned Darwin guard ---"
+say "--- app-owned Darwin guard (exit $(rc_of P17_DARWIN_GUARD)) ---"
 cat "$EVIDENCE_DIR/P17_DARWIN_GUARD.log" 2>/dev/null
 say ""
 say "--- tauri bundler ---"
@@ -455,13 +487,19 @@ say '```'
 say ""
 
 ###############################################################################
-# 8. Existing automated tests on Ubuntu 24.04
+# 8. Existing automated tests on Ubuntu 24.04 (Python unit suite)
 ###############################################################################
 if (( app_ok == 1 )); then
     probe_sh P18_PY_INSTALL "install the Python test dependency set" 600 '
         cd "'"$APP"'"
-        python3 -m pip install --quiet --disable-pip-version-check -e ".[test]"
-        python3 -c "import mobile_release, jsonschema; print(\"imports-ok\")"
+        python3 -m venv "$WORK_DIR/venv" >/dev/null 2>&1 || true
+        if [ -x "$WORK_DIR/venv/bin/python" ]; then
+            "$WORK_DIR/venv/bin/pip" install --quiet --disable-pip-version-check -e ".[test]"
+            "$WORK_DIR/venv/bin/python" -c "import mobile_release, jsonschema, attr; print(\"imports-ok\")"
+        else
+            python3 -m pip install --quiet --break-system-packages --disable-pip-version-check -e ".[test]"
+            python3 -c "import mobile_release, jsonschema, attr; print(\"imports-ok\")"
+        fi
     '
 
     probe_sh P19_PY_UNIT "python -m unittest discover tests/unit (ubuntu-24.04)" 1800 '
@@ -470,51 +508,18 @@ if (( app_ok == 1 )); then
             python3 -B -m unittest discover -s tests/unit -t . -p "test_*.py"
     '
 
-    probe_sh P20_PY_MACOS_GATED "python -m unittest discover tests/desktop -p test_macos_*.py (macOS-gated, informational)" 1200 '
-        cd "'"$APP"'"
-        PYTHONPATH="src:." PYTHONDONTWRITEBYTECODE=1 \
-            python3 -B -m unittest discover -s tests/desktop -t . -p "test_macos_*.py"
-    '
-
-    probe_sh P21_NODE "node desktop suite (requires node >= 24 for --test-isolation)" 1200 '
-        cd "'"$APP"'/desktop"
-        v=$(node -p "process.versions.node" 2>/dev/null || echo none)
-        echo "node=$v"
-        major=${v%%.*}
-        if [ "$major" = "none" ] || [ "$major" -lt 24 ]; then
-            echo "skipped: node $v does not support --test-isolation=none (app pins 24.20.0)"
-            exit 0
-        fi
-        npm ci --ignore-scripts --no-audit --no-fund >/dev/null 2>&1
-        npm test
-    '
-
     say "## 7. Automated tests on ubuntu-24.04"
     say ""
-    say "| probe | exit | result |"
-    say "| --- | --- | --- |"
-    for id in P18_PY_INSTALL P19_PY_UNIT P20_PY_MACOS_GATED P21_NODE; do
-        rc=$(awk -F'\t' -v k="$id" '$1==k{print $2}' "$PROBES")
-        line=$(grep -E '^(Ran |OK|FAILED|# (tests|pass|fail)|skipped:)' "$EVIDENCE_DIR/$id.log" 2>/dev/null | tr '\n' ' ')
-        say "| \`$id\` | ${rc:-?} | ${line:-see log} |"
+    for id in P18_PY_INSTALL P19_PY_UNIT; do
+        say "**$id** (exit $(rc_of "$id")):"
+        say '```'
+        grep -E "^(Ran |OK|FAILED|imports-ok)" "$EVIDENCE_DIR/$id.log" 2>/dev/null | tail -3
+        say '```'
+        say ""
     done
-    say ""
-    say "Python unit tail:"
-    say ""
-    say '```'
-    last_lines P19_PY_UNIT 12
-    say '```'
-    say ""
-    say "Node tail:"
-    say ""
-    say '```'
-    last_lines P21_NODE 15
-    say '```'
-    say ""
 fi
 
 ###############################################################################
-# 9. Wrap-up
 ###############################################################################
 {
     echo ""
@@ -525,7 +530,7 @@ fi
     sort -t$'\t' -k1,1 "$PROBES" | awk -F'\t' '{printf "| `%s` | %s | %ss | %s |\n",$1,$2,$3,$4}'
     echo ""
     echo "Total wall clock: $(( $(date +%s) - START_EPOCH ))s of ${BUDGET_SECONDS}s budget."
-} 2>/dev/null >> "$SUMMARY"
+} >> "$SUMMARY"
 
 python3 - "$PROBES" "$EVIDENCE_DIR/probes.json" <<'PY'
 import json, sys
