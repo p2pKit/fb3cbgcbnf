@@ -15,15 +15,17 @@ free GitHub-hosted `ubuntu-24.04` only.
 | Dimension | Verdict | One-line basis |
 |---|---|---|
 | **Build (existing app configuration)** | **BLOCKED** | As-shipped, the app cannot be compiled for an Apple target on a case-sensitive Linux filesystem: `common/src/iOSMain` is invisible to Kotlin's `iosMain` source set, and Kotlin/Native disables Apple **binary linking** on `linux-x86_64`. |
-| **Build (external manifest + labelled shim)** | **BLOCKED at link** | With `src/iOSMain` surfaced externally (no app change), Kotlin compilation and the entire Swift Export code graph succeed; `linkSwiftExportBinaryDebugStaticIosSimulatorArm64` is `SKIPPED` because the pinned Kotlin release has no Linux-host Apple link backend. No `.app` is produced. |
+| **Build (external manifest + patched backend)** | **BLOCKED at packaging** | With `kotlin-linux-apple` for Kotlin 2.5.0-Beta2 and case-insensitive source mapping, compilation **and** `linkSwiftExportBinaryDebugStaticIosSimulatorArm64` succeed (`libSwiftExportBinary.a` is produced). The remaining gap is Swift Export **packaging**: nothing assembles the generated Swift modules for the host, and `embedSwiftExportForXcode` expects an unproduced `MergedLibraries/.../libShared.a`. No `.app` is produced. |
 | **Runtime (install / launch / lifecycle)** | **NOT EXECUTED** | No simulator `.app` exists, so there is nothing to install. No platform claim is made. |
 | **Feature (list, detail, ISS/map, tabs, offline)** | **NOT EXECUTED on iOS** | Same reason. The shared Kotlin/Compose layer *was* exercised on Linux/JVM: 13 tests, 0 failures. |
 | **Overall** | **BLOCKED — capability gap for Kotlin 2.5.0-Beta2 on a Linux host, plus an app-side filesystem portability defect** | Two independent, reproduced causes; neither is an `xtool` / `x86sim` defect. |
 
-The platform capability gap is tracked as
-[`ios-linux/xtool#17`](https://github.com/ios-linux/xtool/issues/17); the app-side
-case-sensitivity defect is not a platform issue and is documented here instead (see
-[Issue filing](#issue-filing)).
+The platform gaps are tracked as
+[`ios-linux/xtool#17`](https://github.com/ios-linux/xtool/issues/17) (Kotlin 2.5 Apple
+linking — **fixed** by the integration at `553eb29`) and
+[`ios-linux/xtool#41`](https://github.com/ios-linux/xtool/issues/41) (Swift Export packaging
+on Linux — open). The app-side case-sensitivity defect is not a platform issue and is
+documented here instead (see [Issue filing](#issue-filing)).
 
 ---
 
@@ -232,7 +234,8 @@ repositories are never used for qualification findings.
 
 | Finding | Disposition |
 |---|---|
-| Apple **Swift Export static-binary linking skipped** on Linux + `kotlin-linux-apple` covers only Kotlin 2.4.x | Filed: [`ios-linux/xtool#17`](https://github.com/ios-linux/xtool/issues/17) — platform capability gap (tracking), with the exact Gradle tasks, the `kotlin-linux-apple` version gates and the run links. Duplicate check: the only open issues were #15 (Metal shaders) and #16 (`.xcodeproj` multi-target). |
+| Apple Swift Export static-binary linking skipped on Linux; `kotlin-linux-apple` covered only Kotlin 2.4.x | Filed: [`ios-linux/xtool#17`](https://github.com/ios-linux/xtool/issues/17). **Resolved** in the integration at `553eb29`: the link task now executes and produces `libSwiftExportBinary.a`. |
+| Swift Export **packaging** missing on Linux: `embedSwiftExportForXcode` expects `MergedLibraries/<platform>/<config>/libShared.a` that no task produces, and no step assembles the generated Swift modules (`Common`, `KotlinRuntimeSupport`, `KotlinCoroutineSupport`) for the host | Filed: [`ios-linux/xtool#41`](https://github.com/ios-linux/xtool/issues/41) — with the exact task graph, artifact paths and the three `swiftc`/module-map requirements discovered while reproducing. Duplicate check against all open `ios-linux/xtool` issues at filing time. |
 | `src/iOSMain` not compiled on Linux | **Not filed.** Application-side: a directory name that only resolves on a case-insensitive filesystem. Reproducible with any Kotlin version, independent of `xtool`, `x86sim`, `metal2vulkan` and `ui-test-actions`. It is documented in this report and in the app-side note on the issue. |
 | `:ios-export:tasks --all` + configure-on-demand failure | **Not filed.** Harness/task-listing artefact of KGP + `tasks --all`; ordinary task graphs are unaffected. |
 | `kotlin-native-nuget 0.10.0` "newer than tested" warning | **Not filed.** Informational plugin warning; no failure observed. |

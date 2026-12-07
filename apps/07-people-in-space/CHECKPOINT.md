@@ -38,24 +38,15 @@ tests). Its build/runtime lanes are now opt-in (`run_in_repo_build_lanes`) and o
 default, because the central runner is the sanctioned path and a push would otherwise
 duplicate a full build attempt.
 
-## Blockers, in order of appearance
+## Progress against the blockers
 
-1. **App-side, filesystem portability.** `common/src/iOSMain` is invisible to Kotlin's
-   `iosMain` source set on a case-sensitive filesystem, so `:common:compileKotlinIosSimulatorArm64`
-   fails with three "expect declaration … has no actual declaration" errors. Reproduced on the
-   central runner (`47727389184`). Not fixed here: renaming an application source directory is
-   an application change.
-2. **Platform, compiler backend.** With the source set surfaced by an external init script,
-   Kotlin compilation and the whole Swift Export code graph succeed, but
-   `linkSwiftExportBinaryDebugStaticIosSimulatorArm64` and
-   `mergeIosSimulatorDebugSwiftExportLibraries` are `SKIPPED` — Apple **binary linking** is
-   disabled on a Linux host. Lifting that requires the `kotlin-linux-apple` patched
-   `native-utils`, which supports only Kotlin 2.4.10/2.4.20/2.4.21; the app pins
-   **2.5.0-Beta2**. Reproduced in `47729481141`.
+| # | Blocker | State |
+|---|---|---|
+| 1 | App-side: `common/src/iOSMain` invisible to Kotlin's `iosMain` source set on case-sensitive filesystems | **Open (app-side).** The pinned integration now maps it externally (`XTOOL_CASE_INSENSITIVE_SOURCESETS=1` + `repos.init.gradle`), so builds proceed without touching the app; the shipped configuration is still Linux-hostile. |
+| 2 | Platform: Apple binary linking disabled on Linux for Kotlin 2.5.0-Beta2 | **Resolved** in `integrations/kotlin-linux-apple` at `553eb29`. `:common:compileKotlinIosSimulatorArm64` and `:ios-export:linkSwiftExportBinaryDebugStaticIosSimulatorArm64` both execute and succeed, producing `libSwiftExportBinary.a`. |
+| 3 | Platform: Swift Export **packaging** on Linux | **Open.** `embedSwiftExportForXcode` fails on `copyDebugSPMIntermediates` (missing `MergedLibraries/iosSimulator/Debug/libShared.a`; the merge task is never scheduled), and no step assembles the generated Swift modules the host imports. Tracked as [`ios-linux/xtool#41`](https://github.com/ios-linux/xtool/issues/41). |
 
-Both are recorded with logs in the report. The platform half is tracked as
-[`ios-linux/xtool#17`](https://github.com/ios-linux/xtool/issues/17); the app-side half is not
-a platform issue and is documented in `REPORT.md` §7.
+Current build stage: **blocked at Swift Export packaging**, i.e. after a successful Kotlin/Native link. No `.app` exists, so Phases C–E remain unexecuted.
 
 ## What Phase A verified mechanically
 
