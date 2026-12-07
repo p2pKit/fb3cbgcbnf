@@ -173,6 +173,8 @@ def main() -> int:
     parser.add_argument("--evidence-dir", required=True)
     parser.add_argument("--x86sim", default=os.environ.get("X86SIM_BIN", "x86sim"))
     parser.add_argument("--device", default=os.environ.get("UI_TEST_DEVICE", "nc-qual"))
+    parser.add_argument("--mode", default=os.environ.get("QUAL_MODE", "both"),
+                        help="1x/2x/both marker; the runtime script captures both separately")
     parser.add_argument("--server-stop-cmd", default="")
     parser.add_argument("--server-start-cmd", default="")
     args = parser.parse_args()
