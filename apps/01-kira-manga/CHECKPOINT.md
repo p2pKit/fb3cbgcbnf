@@ -51,7 +51,9 @@ Checks performed, in order:
 4. `gh api orgs/ios-linux/packages/...` → `403 … need at least read:packages`; token scopes are
    `gist, read:org, repo, workflow`. The pinned images therefore cannot be pulled from this account,
    and the age identity for the Xcode store cannot be reconstructed.
-5. Re-checked after authoring/pushing (see `REPORT.md` §9): still absent.
+5. Re-checked after authoring/pushing at 2026-12-07T00:54:00Z (`REPORT.md` §9.5): still absent —
+   `kira-manga/kira-app` has 14 non-platform secrets and 3 app variables, `p2pKit/fb3cbgcbnf` has 0
+   secrets. Branch `qualify/ios-linux-campaign` exists at `a31d68a1`.
 
 Build commands were **not** dispatched: without the age identity the store cannot be decrypted and
 without the GHCR token `xtool`/`x86sim` cannot be pulled, so every lane would abort at provisioning.

@@ -211,3 +211,26 @@ framework into the harness host → bundle verification → x86sim create/boot/i
   without one must keep those rows `simulator-prerequisite-missing`, not `failed`.
 - The app declares no license; artifacts are retained 14 days in CI only and contain no third-party
   page content, secrets or signing material.
+
+### 9.5 Post-push credential re-check (final)
+
+Performed at **2026-12-07T00:54:00Z**, after both branches were pushed:
+
+```
+kira-manga/kira-app  secrets   -> APP_STORE_CONNECT_ISSUER_ID, APP_STORE_CONNECT_KEY_ID,
+  APP_STORE_CONNECT_PRIVATE_KEY_BASE64, BETA_REVIEW_CONTACT_{EMAIL,FIRST_NAME,LAST_NAME,PHONE},
+  GOOGLE_SERVICE_INFO_PLIST, IOS_CERTIFICATE_BASE64, IOS_CERTIFICATE_PASSWORD,
+  IOS_PROVISIONING_PROFILE_BASE64, IOS_PROVISIONING_PROFILE_SPECIFIER,
+  KIRA_PACKAGES_READ_TOKEN, TESTFLIGHT_FEEDBACK_EMAIL
+  => QUALIFICATION_COMPONENT_AGE_IDENTITY: ABSENT
+  => IOS_LINUX_GHCR_TOKEN: ABSENT
+kira-manga/kira-app  variables -> ANDROID_BUILD_NUMBER_OFFSET, KIRA_SOURCE_CONFIG_BASE_URL,
+  KIRA_SOURCE_CONFIG_PINNED_KEYS
+  => QUALIFICATION_COMPONENT_REGISTRY_REF: ABSENT
+p2pKit/fb3cbgcbnf    secrets   -> total_count 0
+kira-manga/kira-app  branch qualify/ios-linux-campaign -> a31d68a1ccb2eaeea3a29d52a78179d3980f5192
+```
+
+Result: **unchanged — Phase B/C/D/E remain BLOCKED.** No workflow was dispatched, because a run
+without the age identity and GHCR token aborts at provisioning and would produce no qualification
+signal. The lane is ready to execute the moment §9.1 item 1 (and ideally item 2) is satisfied.
