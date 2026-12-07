@@ -1,6 +1,9 @@
 # External xtool manifest (Option A "original host" schema, version 2) for
 # Firefox for iOS at 8b3f186d830e52ffa9f2582f00f427d9dff06450.
 #
+# Paths assume this file sits next to a clone directory named `firefox-ios`
+# (the repository root); the app project itself lives at firefox-ios/firefox-ios/.
+#
 # This file is a QUALIFICATION ARTIFACT. It is written and consumed outside the
 # application checkout (the workflow copies it to a scratch directory and runs
 # `xtool build` there); the application source tree is never modified.
@@ -54,24 +57,24 @@ host:
   # to this manifest's directory. Static-library targets (Shared, Storage,
   # Account, Sync) and the browser engine package are folders of the same tree.
   sources:
-    - ../firefox-ios/Client/**/*.swift
-    - ../firefox-ios/Shared/**/*.swift
-    - ../firefox-ios/Storage/**/*.swift
-    - ../firefox-ios/Account/**/*.swift
-    - ../firefox-ios/Sync/**/*.swift
-    - ../firefox-ios/Providers/**/*.swift
-    - ../firefox-ios/RustFxA/**/*.swift
-    - ../firefox-ios/Client/**/*.m
+    - ../firefox-ios/firefox-ios/Client/**/*.swift
+    - ../firefox-ios/firefox-ios/Shared/**/*.swift
+    - ../firefox-ios/firefox-ios/Storage/**/*.swift
+    - ../firefox-ios/firefox-ios/Account/**/*.swift
+    - ../firefox-ios/firefox-ios/Sync/**/*.swift
+    - ../firefox-ios/firefox-ios/Providers/**/*.swift
+    - ../firefox-ios/firefox-ios/RustFxA/**/*.swift
+    - ../firefox-ios/firefox-ios/Client/**/*.m
 
   assetCatalogs:
-    - ../firefox-ios/Client/Assets/Images.xcassets
-    - ../firefox-ios/Client/Assets/AppIcons.xcassets
+    - ../firefox-ios/firefox-ios/Client/Assets/Images.xcassets
+    - ../firefox-ios/firefox-ios/Client/Assets/AppIcons.xcassets
 
   storyboards:
-    - ../firefox-ios/Client/Application/LaunchScreen.xib
+    - ../firefox-ios/firefox-ios/Client/Application/LaunchScreen.xib
 
-  infoPath: ../firefox-ios/Client/Info.plist
-  entitlementsPath: ../firefox-ios/Client/Entitlements/FennecApplication.entitlements
+  infoPath: ../firefox-ios/firefox-ios/Client/Info.plist
+  entitlementsPath: ../firefox-ios/firefox-ios/Client/Entitlements/FennecApplication.entitlements
 
   marketingVersion: "163.0"
   buildVersion: "1"

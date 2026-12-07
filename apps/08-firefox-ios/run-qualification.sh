@@ -278,6 +278,76 @@ section "strip-bitcode tooling probe"
 cat "$EVIDENCE_DIR/01c-strip-bitcode.md"
 
 # --------------------------------------------------------------------------- #
+# 1d. native xcodebuild from x86sim dev toolchain (real .xcodeproj build)
+# --------------------------------------------------------------------------- #
+section "native xcodebuild toolchain"
+{
+  echo "# native xcodebuild"
+  echo
+  if command -v x86sim >/dev/null 2>&1; then
+    timeout 600 x86sim dev setup swiftbuild 2>&1 | tail -25
+    echo "setup_exit=$?"
+    export PATH="$HOME/.local/share/x86sim-dev/bin:$PATH"
+    echo
+    echo "which xcodebuild: $(command -v xcodebuild || echo absent)"
+    xcodebuild -version 2>&1 | head -5
+    echo
+    echo "tools:"
+    for t in xcodebuild actool ibtool momc swiftc clang; do
+      printf '%-12s %s\n' "$t" "$(command -v "$t" || echo absent)"
+    done
+  else
+    echo "x86sim not on PATH in this dispatch"
+  fi
+} > "$EVIDENCE_DIR/01d-native-xcodebuild.md" 2>&1
+cat "$EVIDENCE_DIR/01d-native-xcodebuild.md"
+
+if command -v xcodebuild >/dev/null 2>&1; then
+  section "node user scripts for the real project"
+  BUDGET_REMAINING=$(remaining)
+  record_attempt "01e-project-npm-ci" 600 "$FF" npm ci --no-audit --no-fund
+  BUDGET_REMAINING=$(remaining)
+  record_attempt "01f-project-npm-build" 600 "$FF" npm run build
+
+  section "resolve the project's SwiftPM graph"
+  BUDGET_REMAINING=$(remaining)
+  record_attempt "01g-project-resolve-packages" 1500 "$FF" \
+    xcodebuild -resolvePackageDependencies \
+      -project firefox-ios/Client.xcodeproj -scheme Fennec
+
+  section "native Debug simulator build (Fennec)"
+  BUDGET_REMAINING=$(remaining)
+  record_attempt "01h-project-xcodebuild-debug" 2700 "$FF" \
+    xcodebuild -project firefox-ios/Client.xcodeproj -scheme Fennec \
+      -configuration Debug -sdk iphonesimulator \
+      -destination "generic/platform=iOS Simulator" \
+      ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
+      CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY= \
+      ENABLE_DEBUG_DYLIB=NO \
+      COMPILER_INDEX_STORE_ENABLE=NO \
+      build
+
+  APP_DEBUG=$(find "$FF" -maxdepth 8 -type d -name 'Client.app' -path '*Debug-iphonesimulator*' -print -quit 2>/dev/null)
+  if [ -n "$APP_DEBUG" ]; then
+    note "native build produced $APP_DEBUG"
+    BUDGET_REMAINING=$(remaining)
+    record_attempt "01i-project-xcodebuild-release" 2700 "$FF" \
+      xcodebuild -project firefox-ios/Client.xcodeproj -scheme Fennec \
+        -configuration Release -sdk iphonesimulator \
+        -destination "generic/platform=iOS Simulator" \
+        ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
+        CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY= \
+        COMPILER_INDEX_STORE_ENABLE=NO \
+        build
+  else
+    note "no Client.app from the Debug native build; skipping Release"
+  fi
+else
+  note "native xcodebuild unavailable; real-project build not attempted"
+  echo "native xcodebuild unavailable in this dispatch" > "$EVIDENCE_DIR/01h-project-xcodebuild-debug.log"
+fi
+
+# --------------------------------------------------------------------------- #
 # 2. Attempt A — the application's own build entry point
 # --------------------------------------------------------------------------- #
 BUDGET_REMAINING=$(remaining)
@@ -324,7 +394,7 @@ mkdir -p "$SCHEMA_DIR"
 # xtool.yml v2 rejects globs ("Original host source file not found"), so
 # enumerate the same source membership the Client target owns, one path each.
 python3 - "$APP_DIR/xtool.yml" "$SCHEMA_DIR/xtool.yml" "$FF" <<'ENUM_EOF'
-import pathlib, sys
+import os, pathlib, sys
 src, dst, ff = sys.argv[1], sys.argv[2], pathlib.Path(sys.argv[3])
 lines = pathlib.Path(src).read_text().splitlines()
 start = next(i for i, l in enumerate(lines) if l.strip() == "sources:")
@@ -339,7 +409,7 @@ for root in roots:
         continue
     for f in sorted(d.rglob("*")):
         if f.suffix in (".swift", ".m") and f.is_file():
-            files.append("../firefox-ios/" + str(f.relative_to(ff / "firefox-ios")))
+            files.append(os.path.relpath(f, start=os.path.dirname(dst)))
 block = ["  sources:"] + ["    - " + f for f in files]
 out = lines[:start] + block + lines[end:]
 pathlib.Path(dst).write_text("\n".join(out) + "\n")
@@ -557,7 +627,7 @@ else
 
   # 15: Swift-only control for the v2 host build
   mkdir -p "$R/swift"
-  cat > "$R/swift/Main.swift" <<'SW_EOF'
+  cat > "$R/swift/main.swift" <<'SW_EOF'
 import Foundation
 print("repro ok")
 SW_EOF
@@ -570,7 +640,7 @@ host:
   executableName: ReproSwift
   deploymentTarget: "15.0"
   sources:
-    - Main.swift
+    - main.swift
   linkedFrameworks:
     - Foundation
 YML_SW
@@ -607,7 +677,7 @@ YML_M
 
   # 17: relative path resolution — parent-relative vs same-directory
   mkdir -p "$R/rel/a" "$R/rel/b" "$R/rel/a2"
-  cat > "$R/rel/b/File.swift" <<'SW2_EOF'
+  cat > "$R/rel/b/main.swift" <<'SW2_EOF'
 import Foundation
 print("relative ok")
 SW2_EOF
@@ -620,13 +690,13 @@ host:
   executableName: ReproRel
   deploymentTarget: "15.0"
   sources:
-    - ../b/File.swift
+    - ../b/main.swift
 YML_R1
   BUDGET_REMAINING=$(remaining)
   record_attempt "17a-repro-relative-parent" 240 "$R/rel/a" \
     xtool dev build -c debug --triple "$SIM_TRIPLE"
 
-  cp "$R/rel/b/File.swift" "$R/rel/a2/File.swift"
+  cp "$R/rel/b/main.swift" "$R/rel/a2/main.swift"
   cat > "$R/rel/a2/xtool.yml" <<'YML_R2'
 version: 2
 bundleID: com.example.reprorel2
@@ -636,7 +706,7 @@ host:
   executableName: ReproRel2
   deploymentTarget: "15.0"
   sources:
-    - File.swift
+    - main.swift
 YML_R2
   BUDGET_REMAINING=$(remaining)
   record_attempt "17b-repro-relative-samedir" 240 "$R/rel/a2" \
