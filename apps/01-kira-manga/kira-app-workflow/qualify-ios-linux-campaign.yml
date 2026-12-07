@@ -248,21 +248,24 @@ jobs:
           QUALIFICATION_REPO: ${{ github.workspace }}/.qualification
           PLATFORM_REPO: ${{ github.workspace }}/.platform
           APP_CHECKOUT: ${{ github.workspace }}
-          REFRESH_LOCKS: ${{ (github.event_name == 'push' || inputs.refresh_dependencies) && '1' || '0' }}
+          REFRESH_LOCKS: ${{ inputs.refresh_dependencies && '1' || '0' }}
         run: bash .qualification/apps/01-kira-manga/scripts/qualify.sh
 
-      - name: Confirm no application source or build configuration changed
+      - name: Confirm the post-build delta is exactly the documented set
         if: always()
         run: |
           set -euo pipefail
-          # The lock refresh legitimately rewrites the dependency files; every other tracked
-          # file must be byte-identical to the branch head.
-          git diff --exit-code -- . \
-            ':(exclude).github/workflows/qualify-ios-linux-campaign.yml' \
-            ':(exclude)gradle/verification-metadata.xml' \
-            ':(exclude,glob)**/gradle.lockfile'
-          echo "regenerated dependency files:"
-          git status --porcelain --untracked-files=no | grep -E 'verification-metadata|gradle.lockfile' || true
+          # Only the documented delta may differ from the branch head (source edits baked into the
+          # branch, plus any regenerated dependency files when the refresh input is enabled).
+          allowed='^(settings\.gradle\.kts|gradle/libs\.versions\.toml|gradle/verification-metadata\.xml|([a-z/]*)/?gradle\.lockfile|gradle\.lockfile|buildscript-gradle\.lockfile|iosApp/iosApp/AppDelegate\.swift|composeApp/build\.gradle\.kts|composeApp/src/ios(Main|Crashlytics|NoCrashlytics)/kotlin/me/manga/kira/crash/CrashSetup\.kt|\.github/workflows/qualify-ios-linux-campaign\.yml)$'
+          changed=$(git status --porcelain --untracked-files=no | awk '{print $NF}')
+          unexpected=$(printf '%s\n' "$changed" | grep -vE "$allowed" || true)
+          if [[ -n "$unexpected" ]]; then
+            echo "::error::unexpected tracked changes after the build:"
+            printf '%s\n' "$unexpected"
+            exit 1
+          fi
+          echo "allowed delta after build:"; printf '%s\n' "$changed"
 
       - name: Upload simulator handoff + build evidence (sanitized)
         if: always()

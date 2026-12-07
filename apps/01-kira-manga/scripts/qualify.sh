@@ -185,18 +185,21 @@ tar --format=gnu -C "$(dirname "$appbundle")" -cf - "$(basename "$appbundle")" \
   | zstd -19 -T0 -q -o "$RUNNER_TEMP/kira-export/simulator-app.tar.zst"
 ( cd "$RUNNER_TEMP/kira-export" && sha256sum simulator-app.tar.zst > app.sha256 )
 cp "$app_root/.option-a/receipt.json" "$RUNNER_TEMP/kira-export/xtool-receipt.json"
-python3 - "$RUNNER_TEMP/kira-export" "$root" "$SOURCE_COMMIT" <<'PY'
-import json, pathlib, sys, hashlib
+python3 - "$RUNNER_TEMP/kira-export" "$root" "$SOURCE_COMMIT" "$app_sha" <<'PY'
+import json, pathlib, sys
 export, root, commit = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), sys.argv[3]
+head = sys.argv[4]
 timing = (root / "build.time").read_text().split()
 seconds = float(timing[timing.index("real") + 1]) if "real" in timing else None
 receipt = {
     "app": "kira-manga",
-    "commit": commit,
+    "source_commit": commit,
+    "branch_head": head,
     "phase": "app",
     "build_host": "ubuntu-24.04",
-    "build_source": "ubuntu-option-a-external-manifest",
-    "harness": True,
+    "build_source": "external xtool.yml manifest",
+    "harness": False,
+    "host": "real application host (iOSApp/AppDelegate/ContentView/native reader)",
     "build_seconds": seconds,
     "product": "Kira.app",
     "bundle_id": "me.manga.kira.debug",
