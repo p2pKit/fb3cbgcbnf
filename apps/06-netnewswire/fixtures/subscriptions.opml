@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opml version="2.0">
+  <head>
+    <title>NetNewsWire qualification subscriptions</title>
+    <dateCreated>Mon, 07 Dec 2026 00:00:00 GMT</dateCreated>
+  </head>
+  <body>
+    <outline text="Qualification" title="Qualification">
+      <outline type="rss" text="Local HTTP Feed" title="Local HTTP Feed" xmlUrl="http://127.0.0.1:8080/feed.xml"/>
+      <outline type="rss" text="Local Atom Feed" title="Local Atom Feed" xmlUrl="http://127.0.0.1:8080/atom.xml"/>
+    </outline>
+  </body>
+</opml>

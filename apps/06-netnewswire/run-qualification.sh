@@ -1,0 +1,170 @@
+#!/usr/bin/env bash
+# Entry point for ios-linux/ios-linux-qualification campaign-14app-runner.yml.
+#
+# The central runner has already provisioned xtool, x86sim, actool,
+# ui-test-actions, the pinned Xcode 27.2 slim SDK, and removed all secrets.
+# This script only consumes those exports and the campaign checkout.
+#
+# Phases: QUAL_PHASE=build | runtime | all ; QUAL_MODE=1x | 2x | both
+set -euo pipefail
+
+: "${CAMPAIGN_DIR:?}" "${APP_DIR:?}" "${WORK_DIR:?}" "${EVIDENCE_DIR:?}" "${UITA_DIR:?}"
+QUAL_PHASE=${QUAL_PHASE:-all}
+QUAL_MODE=${QUAL_MODE:-both}
+NNW_COMMIT=${NNW_COMMIT:-70d7fd2ff0be060d0dee5cc2a1caade89ada8827}
+NNW_REPOSITORY=${NNW_REPOSITORY:-https://github.com/Ranchero-Software/NetNewsWire.git}
+IOS_RUNTIME=${QUALIFICATION_IOS_BUILD:-24B8117}
+EVIDENCE_DIR=$(realpath -e -- "$EVIDENCE_DIR")
+mkdir -p "$EVIDENCE_DIR"/{logs,build,runtime}
+
+export PATH="${LLVM_HOME:-/usr/lib/llvm-20}/bin:$PATH"
+export PYTHONDONTWRITEBYTECODE=1
+export X86SIM_DATA=${X86SIM_DATA:-/mnt/x86sim/data}
+export X86SIM_CACHE=${X86SIM_CACHE:-/mnt/x86sim/cache}
+export X86SIM_NO_AUTO_AOT=${X86SIM_NO_AUTO_AOT:-1}
+export X86SIM_OS_LOG=${X86SIM_OS_LOG:-none}
+export LP_NUM_THREADS=${LP_NUM_THREADS:-2}
+mkdir -p "$X86SIM_DATA" "$X86SIM_CACHE"
+
+phase_start=$(date +%s)
+say() { printf '\n===== %s =====\n' "$*"; }
+
+say "environment"
+{
+	printf 'netnewswire_commit=%s\n' "$NNW_COMMIT"
+	printf 'phase=%s\nmode=%s\n' "$QUAL_PHASE" "$QUAL_MODE"
+	printf 'runner=ubuntu-24.04 %s\n' "$(uname -m)"
+	printf 'cpu=%s\n' "$(nproc)"
+	printf 'mem_kb=%s\n' "$(awk '/MemTotal/{print $2}' /proc/meminfo)"
+	printf 'disk_free_kb=%s\n' "$(df -Pk "$WORK_DIR" | awk 'NR==2{print $4}')"
+	printf 'xtool=%s\n' "$(command -v xtool)"
+	printf 'xtool_bin=%s\n' "${XTOOL_BIN:-}"
+	printf 'x86sim=%s\n' "$(command -v x86sim)"
+	printf 'actool=%s\n' "$(command -v actool)"
+	printf 'uita=%s\n' "$UITA_DIR"
+	printf 'sdkroot_sim=%s\n' "${SDKROOT_SIM:-}"
+	printf 'sdkroot_ios=%s\n' "${SDKROOT_IOS:-}"
+	xtool --version 2>&1 | head -n2 || true
+	swift --version 2>&1 | head -n2 || true
+	clang --version 2>&1 | head -n1 || true
+	x86sim version 2>&1 | head -n2 || true
+	command -v llvm-install-name-tool || true
+	command -v llvm-otool || true
+	command -v dsymutil || true
+} | tee "$EVIDENCE_DIR/environment.txt"
+
+nnw="$WORK_DIR/netnewswire"
+if [[ ! -d "$nnw/.git" ]]; then
+	say "clone NetNewsWire $NNW_COMMIT"
+	git init -q "$nnw"
+	git -C "$nnw" remote add origin "$NNW_REPOSITORY"
+	git -C "$nnw" fetch -q --depth 1 origin "$NNW_COMMIT"
+	git -C "$nnw" checkout -q --detach FETCH_HEAD
+fi
+actual=$(git -C "$nnw" rev-parse HEAD)
+[[ "$actual" == "$NNW_COMMIT" ]] || { echo "checkout is $actual, expected $NNW_COMMIT" >&2; exit 3; }
+git -C "$nnw" status --porcelain --untracked-files=no > "$EVIDENCE_DIR/git-status.txt"
+
+say "prepare read-only source and probe"
+bash "$APP_DIR/scripts/prepare-source.sh" --source "$nnw" --probe "$APP_DIR/probe" \
+	2>&1 | tee "$EVIDENCE_DIR/logs/prepare.log"
+
+build_variant() {
+	local configuration=$1 triple=$2 manifest=$3 name=$4 ipa=$5
+	local started=$SECONDS
+	say "build $name"
+	bash "$APP_DIR/scripts/build-modules.sh" --source "$nnw" \
+		--configuration "$configuration" --triple "$triple" \
+		>"$EVIDENCE_DIR/logs/$name-modules.log" 2>&1 || {
+		cp "$EVIDENCE_DIR/logs/$name-modules.log" "$EVIDENCE_DIR/logs/$name-modules-failure.log" || true
+		return 1
+	}
+	local args=(--source "$nnw" --manifest "$manifest" --configuration "$configuration"
+		--triple "$triple" --evidence "$EVIDENCE_DIR/build" --name "$name")
+	[[ "$ipa" == true ]] && args+=(--ipa)
+	bash "$APP_DIR/scripts/build-app.sh" "${args[@]}" \
+		>"$EVIDENCE_DIR/logs/$name-app.log" 2>&1 || {
+		cp "$EVIDENCE_DIR/logs/$name-app.log" "$EVIDENCE_DIR/logs/$name-app-failure.log" || true
+		return 1
+	}
+	printf 'variant=%s status=success seconds=%s\n' "$name" "$((SECONDS - started))" \
+		>> "$EVIDENCE_DIR/build/timings.txt"
+}
+
+# The work directory is ephemeral, so every phase run performs the build; a
+# runtime-only dispatch still needs its .app.
+build_status=success
+if ! build_variant debug arm64-apple-ios-simulator "$APP_DIR/xtool.yml" debug-sim false; then
+	build_status=failed
+fi
+if [[ "$build_status" == success ]]; then
+	if ! build_variant release arm64-apple-ios-simulator "$APP_DIR/xtool.yml" release-sim false; then
+		build_status=failed
+	fi
+fi
+if [[ "$build_status" == success ]]; then
+	if ! build_variant release arm64-apple-ios "$APP_DIR/xtool-device.yml" release-device true; then
+		build_status=failed
+	fi
+fi
+printf 'build_status=%s\n' "$build_status" > "$EVIDENCE_DIR/build/status.txt"
+
+if [[ "$build_status" != success ]]; then
+	echo "build failed; stopping before runtime" >&2
+	printf 'overall_status=build-failed\n' > "$EVIDENCE_DIR/status.txt"
+	exit 1
+fi
+
+run_mode() {
+	local mode=$1 fidelity=$2 device="nnw-$mode"
+	local app="$EVIDENCE_DIR/build/release-sim/NetNewsWire.app"
+	local out="$EVIDENCE_DIR/runtime/$mode"
+	mkdir -p "$out"
+	[[ -d "$app" ]] || { echo "missing simulator app for $mode" >&2; return 1; }
+
+	say "runtime $mode ($fidelity)"
+	if ! find "$X86SIM_DATA/runtimes" -maxdepth 1 -type d -name "*-$IOS_RUNTIME-*" 2>/dev/null | grep -q .; then
+		echo "runtime $IOS_RUNTIME is not present; fetching into $X86SIM_DATA"
+		x86sim runtime fetch "$IOS_RUNTIME" 2>&1 | tee "$out/runtime-fetch.log"
+	fi
+
+	x86sim device delete "$device" --stop >/dev/null 2>&1 || true
+	x86sim device create --model "iPhone 17 Pro" "$device" 2>&1 | tee "$out/device-create.log"
+	x86sim fidelity "$device" "$fidelity" 2>&1 | tee "$out/device-fidelity.log"
+	x86sim start "$device" --wait 180 2>&1 | tee "$out/device-start.log"
+	x86sim --phone "$device" wait home 900 2>&1 | tee "$out/device-home.log"
+
+	set +e
+	NNW_APP="$app" NNW_EVIDENCE="$out" NNW_MODE="$mode" NNW_DEVICE="$device" \
+		NNW_DURATION=420 NNW_STABILITY_CYCLES=10 NNW_RECORD_VIDEO=1 NNW_VIDEO_SECS=15 \
+		X86SIM_DATA="$X86SIM_DATA" X86SIM_CACHE="$X86SIM_CACHE" \
+		bash "$APP_DIR/scripts/run-simulator-suite.sh" 2>&1 | tee "$out/suite.log"
+	local suite_status=${PIPESTATUS[0]}
+	set -e
+
+	x86sim stop "$device" >/dev/null 2>&1 || true
+	x86sim device delete "$device" --stop >/dev/null 2>&1 || true
+	printf 'mode=%s suite_status=%s\n' "$mode" "$suite_status" >> "$EVIDENCE_DIR/runtime/status.txt"
+	return "$suite_status"
+}
+
+runtime_status=not-run
+if [[ "$QUAL_PHASE" == runtime || "$QUAL_PHASE" == all ]]; then
+	runtime_status=success
+	case "$QUAL_MODE" in
+		1x) run_mode 1x fast || runtime_status=failed ;;
+		2x) run_mode 2x high || runtime_status=failed ;;
+		both)
+			run_mode 1x fast || runtime_status=failed
+			run_mode 2x high || runtime_status=failed
+			;;
+		*) echo "bad QUAL_MODE: $QUAL_MODE" >&2; exit 2 ;;
+	esac
+fi
+
+printf 'build_status=%s\nruntime_status=%s\nphase=%s\nmode=%s\n' \
+	"$build_status" "$runtime_status" "$QUAL_PHASE" "$QUAL_MODE" > "$EVIDENCE_DIR/status.txt"
+printf 'total_seconds=%s\n' "$(( $(date +%s) - phase_start ))" >> "$EVIDENCE_DIR/status.txt"
+cat "$EVIDENCE_DIR/status.txt"
+
+[[ "$runtime_status" != failed ]]

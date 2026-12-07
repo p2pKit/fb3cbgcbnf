@@ -1,0 +1,445 @@
+name: Qualify 06 NetNewsWire
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - agent-06-netnewswire
+    paths:
+      - 'apps/06-netnewswire/**'
+      - '.github/workflows/qualify-06-netnewswire.yml'
+
+permissions:
+  contents: read
+  packages: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  NETNEWSWIRE_COMMIT: 70d7fd2ff0be060d0dee5cc2a1caade89ada8827
+  NETNEWSWIRE_REPOSITORY: https://github.com/Ranchero-Software/NetNewsWire.git
+  XTOOL_IMAGE: ghcr.io/ios-linux/qualification-xtool-ci@sha256:e9eaeab04f49fa45c46b7910070188e0c0c53434b5cf6ceed425fdd1ceef4986
+  XTOOL_SOURCE_REF: 4af76c8807293861beb9fe948b781477ec3d35bf
+  X86SIM_IMAGE: ghcr.io/ios-linux/qualification-x86sim-ci@sha256:2cd682e3532d7c21f5faffdb31a145eac6675aa6723c2478936f03e57c27cd0f
+  X86SIM_SOURCE_REF: 0b82626e615b3f3547b6d52e8d2c9a41e78e8391
+  UITA_REF: eb4aa1116513de6228b23a599782a7a2c2e16f41
+  QUALIFICATION_IOS_BUILD: '24B8117'
+  PYTHONDONTWRITEBYTECODE: '1'
+
+jobs:
+  preflight:
+    name: Credential preflight
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+      missing: ${{ steps.check.outputs.missing }}
+    steps:
+      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
+        with:
+          persist-credentials: false
+
+      - name: Check the pinned platform prerequisites
+        id: check
+        env:
+          AGE_IDENTITY: ${{ secrets.QUALIFICATION_COMPONENT_AGE_IDENTITY }}
+          GHCR_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+          REGISTRY_REF: ${{ vars.QUALIFICATION_COMPONENT_REGISTRY_REF }}
+        run: |
+          missing=()
+          [[ -n "$AGE_IDENTITY" ]] || missing+=("secret QUALIFICATION_COMPONENT_AGE_IDENTITY")
+          [[ -n "$GHCR_TOKEN" ]] || missing+=("secret IOS_LINUX_GHCR_TOKEN")
+          if [[ "$REGISTRY_REF" != "ghcr.io/ios-linux/qualification-xcode-27.2-27b52-arm64@sha256:af4642caeb1be13b762374ab3b22caf4a01fc36baa21480a323e694ac162b74c" ]]; then
+            missing+=("variable QUALIFICATION_COMPONENT_REGISTRY_REF at the pinned digest")
+          fi
+          mkdir -p "$RUNNER_TEMP/preflight"
+          if ((${#missing[@]})); then
+            {
+              echo "ready=false"
+              printf 'missing=%s\n' "$(IFS=';'; echo "${missing[*]}")"
+            } >> "$GITHUB_OUTPUT"
+            {
+              echo "# NetNewsWire qualification is blocked before build"
+              echo
+              echo "The pinned platform artifacts cannot be fetched because these repository"
+              echo "credentials are absent:"
+              echo
+              printf -- '- %s\n' "${missing[@]}"
+              echo
+              echo "No build, simulator, or feature result is claimed until they exist."
+            } >> "$GITHUB_STEP_SUMMARY"
+            printf '%s\n' "${missing[@]}" > "$RUNNER_TEMP/preflight/missing.txt"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            echo "missing=" >> "$GITHUB_OUTPUT"
+            echo "All pinned platform credentials are present." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          printf 'netnewswire_commit=%s\n' "$NETNEWSWIRE_COMMIT" > "$RUNNER_TEMP/preflight/pin.txt"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nnw-preflight
+          path: ${{ runner.temp }}/preflight
+          if-no-files-found: error
+
+  static:
+    name: Phase A artifact validation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
+        with:
+          persist-credentials: false
+
+      - name: Validate manifests, sources, scripts, and fixtures
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          root = Path("apps/06-netnewswire")
+          listed = [line.strip() for line in (root / "sources-ios.txt").read_text().splitlines() if line.strip()]
+          assert len(listed) == 163
+          assert "iOS/AppDelegate.swift" in listed
+          assert "Shared/Article Rendering/WebViewConfiguration.swift" in listed
+          assert not any(p.endswith("ShareExtension/ShareViewController.swift") for p in listed)
+          print("source list checks passed")
+          PY
+          ruby -ryaml -e '
+            %w[xtool.yml xtool-device.yml].each do |name|
+              d = YAML.load_file("apps/06-netnewswire/#{name}")
+              raise name unless d["version"] == 2
+              raise "#{name} sources" unless d["host"]["sources"].size == 163
+              raise "#{name} frameworks" unless d["frameworks"].size == 21
+              raise "#{name} imports" unless d["host"]["linkedFrameworks"].include?("WebKit")
+            end
+            puts "yaml ok"
+          '
+          python3 -m py_compile \
+            apps/06-netnewswire/fixtures/rss-server.py \
+            apps/06-netnewswire/uitests/run_uitests.py \
+            apps/06-netnewswire/scripts/generate-manifests.py
+          for script in apps/06-netnewswire/scripts/*.sh; do bash -n "$script"; done
+          test -s apps/06-netnewswire/fixtures/subscriptions.opml
+          grep -q "NNW-WEBKIT-OK-2026" apps/06-netnewswire/fixtures/rss-server.py
+
+      - name: Validate the workflow structure
+        run: |
+          ruby -ryaml -e 'w=YAML.load_file(".github/workflows/qualify-06-netnewswire.yml"); %w[preflight static build simulator summary].each { |j| raise j unless w["jobs"][j] }; puts "workflow ok"'
+
+  build:
+    name: Phase B build qualification
+    needs: preflight
+    if: needs.preflight.outputs.ready == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+
+      - uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128
+        with:
+          version: 1.4.0
+
+      - name: Install runner dependencies
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
+            jq unzip zip zstd ruby ffmpeg python3-pil libimobiledevice-utils
+
+      - name: Check out the pinned simulator and UI Test Actions sources
+        uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
+        with:
+          repository: ios-linux/x86sim
+          ref: ${{ env.X86SIM_SOURCE_REF }}
+          path: .deps/x86sim
+          sparse-checkout: |
+            ci
+            tools/dev/actool
+          persist-credentials: false
+
+      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
+        with:
+          repository: ui-test-actions/ui-test-actions
+          ref: ${{ env.UITA_REF }}
+          path: .deps/ui-test-actions
+          persist-credentials: false
+
+      - name: Install the pinned Linux toolchains
+        run: |
+          bash shared/setup/swift-linux.sh
+          bash shared/setup/darwin-llvm.sh
+
+      - name: Provision pinned xtool and x86sim
+        env:
+          GH_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+        run: bash shared/provision-baseline.sh full
+
+      - name: Receive and install the pinned Xcode 27.2 SDK
+        timeout-minutes: 40
+        env:
+          PACKAGE_REGISTRY_REF: ${{ vars.QUALIFICATION_COMPONENT_REGISTRY_REF }}
+          PACKAGE_AGE_IDENTITY: ${{ secrets.QUALIFICATION_COMPONENT_AGE_IDENTITY }}
+          GH_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          store="$RUNNER_TEMP/xcode-store"
+          bash shared/setup/receive-xcode-registry.sh "$store"
+          cd "$store"
+          unzip -q artifact.zip
+          rm -f artifact.zip
+          xcode=
+          if [[ -d Xcode.app ]]; then
+            xcode="$store/Xcode.app"
+          elif [[ -f xcode-sdk-input.tar.zst ]]; then
+            mkdir -p Xcode.app
+            tar --warning=no-unknown-keyword --no-same-owner --zstd -xf xcode-sdk-input.tar.zst -C Xcode.app
+            xcode="$store/Xcode.app"
+          elif [[ -d darwin.artifactbundle || -f darwin.xtoolsdk ]]; then
+            xcode="$store/$(ls -d darwin.* | head -n1)"
+          else
+            echo "::error::The pinned component store has no recognized Xcode/SDK layout"
+            find . -maxdepth 2 -type f -printf '%P\n' | head -20
+            exit 1
+          fi
+          echo "sdk_input=$xcode" >> "$GITHUB_ENV"
+          xtool sdk install --slim "$xcode" 2>&1 | tee "$RUNNER_TEMP/xtool-sdk-install.log"
+          xtool sdk status 2>&1 | tee "$RUNNER_TEMP/xtool-sdk-status.txt" || true
+
+      - name: Check out NetNewsWire at the pinned commit
+        run: |
+          set -euo pipefail
+          git init -q nnw
+          git -C nnw remote add origin "$NETNEWSWIRE_REPOSITORY"
+          git -C nnw fetch -q --depth 1 origin "$NETNEWSWIRE_COMMIT"
+          git -C nnw checkout -q --detach FETCH_HEAD
+          test "$(git -C nnw rev-parse HEAD)" = "$NETNEWSWIRE_COMMIT"
+          git -C nnw submodule status || true
+
+      - name: Prepare the read-only checkout and the module probe
+        run: |
+          bash apps/06-netnewswire/scripts/prepare-source.sh \
+            --source nnw --probe apps/06-netnewswire/probe
+
+      - name: Build Debug simulator app
+        run: |
+          bash apps/06-netnewswire/scripts/build-modules.sh \
+            --source nnw --configuration debug --triple arm64-apple-ios-simulator
+          bash apps/06-netnewswire/scripts/build-app.sh \
+            --source nnw --manifest apps/06-netnewswire/xtool.yml \
+            --configuration debug --triple arm64-apple-ios-simulator \
+            --evidence "$RUNNER_TEMP/evidence" --name debug-sim
+
+      - name: Build Release simulator app
+        run: |
+          bash apps/06-netnewswire/scripts/build-modules.sh \
+            --source nnw --configuration release --triple arm64-apple-ios-simulator
+          bash apps/06-netnewswire/scripts/build-app.sh \
+            --source nnw --manifest apps/06-netnewswire/xtool.yml \
+            --configuration release --triple arm64-apple-ios-simulator \
+            --evidence "$RUNNER_TEMP/evidence" --name release-sim
+
+      - name: Build Release device app, unsigned IPA, and dSYM
+        run: |
+          bash apps/06-netnewswire/scripts/build-modules.sh \
+            --source nnw --configuration release --triple arm64-apple-ios
+          bash apps/06-netnewswire/scripts/build-app.sh \
+            --source nnw --manifest apps/06-netnewswire/xtool-device.yml \
+            --configuration release --triple arm64-apple-ios \
+            --evidence "$RUNNER_TEMP/evidence" --name release-device --ipa
+
+      - name: Attempt module unit-test compilation
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          status=0
+          for package in nnw/Modules/*; do
+            name=$(basename "$package")
+            echo "== $name =="
+            if ! swift build --package-path "$package" --build-tests \
+              --configuration debug --triple arm64-apple-ios-simulator \
+              --toolset "$(dirname "$(xtool sdk status 2>/dev/null | awk '/Path:/{print $2; exit}')")/toolset-swb.json" \
+              >"$RUNNER_TEMP/evidence/module-test-build-$name.log" 2>&1; then
+              status=1
+            fi
+          done
+          echo "module_test_build_status=$status" | tee "$RUNNER_TEMP/evidence/module-test-build.txt"
+          echo "XCTest bundles are not executable on Linux; see apps/06-netnewswire/REPORT.md." | tee -a "$RUNNER_TEMP/evidence/module-test-build.txt"
+          exit 0
+
+      - name: Collect build evidence
+        if: always()
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/evidence"
+          mkdir -p "$evidence"
+          {
+            echo "netnewswire_commit=$NETNEWSWIRE_COMMIT"
+            echo "xtool_image=$XTOOL_IMAGE"
+            echo "xtool_source_ref=$XTOOL_SOURCE_REF"
+            echo "x86sim_image=$X86SIM_IMAGE"
+            echo "x86sim_source_ref=$X86SIM_SOURCE_REF"
+            echo "uita_ref=$UITA_REF"
+            echo "ios_runtime=$QUALIFICATION_IOS_BUILD"
+            echo "runner=ubuntu-24.04"
+            echo "runner_arch=$(uname -m)"
+            echo "runner_cpu=$(nproc)"
+            echo "runner_mem_kb=$(awk '/MemTotal/{print $2}' /proc/meminfo)"
+          } > "$evidence/platform.txt"
+          cp "$RUNNER_TEMP/xtool-sdk-status.txt" "$evidence/" 2>/dev/null || true
+          cp "$RUNNER_TEMP/xtool-sdk-install.log" "$evidence/" 2>/dev/null || true
+          tar -C "$RUNNER_TEMP/evidence/release-sim" -cf "$RUNNER_TEMP/evidence/nnw-sim-app.tar" NetNewsWire.app
+          ls -lh "$RUNNER_TEMP/evidence"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: nnw-build-evidence
+          path: ${{ runner.temp }}/evidence
+          if-no-files-found: warn
+          retention-days: 14
+
+  simulator:
+    name: Phase C/D/E ${{ matrix.mode }}
+    needs: [preflight, build]
+    if: needs.preflight.outputs.ready == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ['1x', '2x']
+    steps:
+      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+
+      - name: Download the qualified simulator app
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: nnw-build-evidence
+          path: ${{ runner.temp }}/nnw-build
+
+      - name: Install runner dependencies
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
+            jq unzip zip ffmpeg mesa-vulkan-drivers python3-pil
+
+      - uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128
+        with:
+          version: 1.4.0
+
+      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
+        with:
+          repository: ios-linux/x86sim
+          ref: ${{ env.X86SIM_SOURCE_REF }}
+          path: .deps/x86sim
+          sparse-checkout: |
+            ci
+            tools/dev/actool
+          persist-credentials: false
+
+      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
+        with:
+          repository: ui-test-actions/ui-test-actions
+          ref: ${{ env.UITA_REF }}
+          path: .deps/ui-test-actions
+          persist-credentials: false
+
+      - name: Install the pinned Linux toolchains
+        run: |
+          bash shared/setup/swift-linux.sh
+          bash shared/setup/darwin-llvm.sh
+          bash shared/setup/x86sim-libimobiledevice.sh
+
+      - name: Provision pinned xtool and x86sim
+        env:
+          GH_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+        run: bash shared/provision-baseline.sh full
+
+      - name: Unpack the simulator app
+        run: |
+          mkdir -p "$RUNNER_TEMP/app"
+          tar -C "$RUNNER_TEMP/app" -xf "$RUNNER_TEMP/nnw-build/nnw-sim-app.tar"
+          test -d "$RUNNER_TEMP/app/NetNewsWire.app"
+
+      - name: Execute functional, lifecycle, stability, and performance suite
+        env:
+          NNW_APP: ${{ runner.temp }}/app/NetNewsWire.app
+          NNW_EVIDENCE: ${{ runner.temp }}/nnw-${{ matrix.mode }}-evidence
+          NNW_MODE: ${{ matrix.mode }}
+          NNW_DURATION: '420'
+          NNW_STABILITY_CYCLES: '10'
+          NNW_RECORD_VIDEO: '1'
+          NNW_VIDEO_SECS: '15'
+          X86SIM_DATA: /mnt/x86sim/data
+          X86SIM_CACHE: /mnt/x86sim/cache
+        run: |
+          bash apps/06-netnewswire/scripts/run-simulator-suite.sh
+
+      - name: Collect host limits and guest captures
+        if: always()
+        env:
+          X86SIM_DATA: /mnt/x86sim/data
+        run: |
+          evidence="$RUNNER_TEMP/nnw-${{ matrix.mode }}-evidence"
+          mkdir -p "$evidence/host"
+          x86sim limits --json > "$evidence/host/limits.json" 2>&1 || true
+          x86sim check --json > "$evidence/host/check.json" 2>&1 || true
+          {
+            echo "mode=${{ matrix.mode }}"
+            echo "runner_cpu=$(nproc)"
+            echo "runner_mem_kb=$(awk '/MemTotal/{print $2}' /proc/meminfo)"
+            echo "kernel=$(uname -r)"
+          } > "$evidence/host/host.txt"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: nnw-${{ matrix.mode }}-evidence
+          path: ${{ runner.temp }}/nnw-${{ matrix.mode }}-evidence
+          if-no-files-found: warn
+          retention-days: 14
+
+  summary:
+    name: Qualification status
+    needs: [preflight, static, build, simulator]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Summarize
+        run: |
+          ready='${{ needs.preflight.outputs.ready }}'
+          missing='${{ needs.preflight.outputs.missing }}'
+          mkdir -p "$RUNNER_TEMP/status"
+          if [[ "$ready" != "true" ]]; then
+            jq -n --arg missing "$missing" '{status:"blocked", reason:"pinned platform credentials absent", missing:($missing|split(";")), build:"not-run", runtime:"not-run", features:"not-run", performance:"not-run"}' \
+              > "$RUNNER_TEMP/status/qualification-status.json"
+            {
+              echo "## NetNewsWire 06 — BLOCKED"
+              echo
+              echo "Missing: \`$missing\`"
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            jq -n --arg build '${{ needs.build.result }}' --arg sim '${{ needs.simulator.result }}' \
+              '{status:"executed", build:$build, simulator:$sim}' > "$RUNNER_TEMP/status/qualification-status.json"
+          fi
+          cat "$RUNNER_TEMP/status/qualification-status.json" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nnw-qualification-status
+          path: ${{ runner.temp }}/status
+          if-no-files-found: error

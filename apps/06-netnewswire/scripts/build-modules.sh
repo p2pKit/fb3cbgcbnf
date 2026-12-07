@@ -1,0 +1,221 @@
+#!/usr/bin/env bash
+# Build the application's local SwiftPM modules for one iOS destination and
+# stage them, plus the bundle resources, in the layout consumed by xtool.yml.
+#
+#   build-modules.sh --source DIR --stage-name .nnw-stage \
+#                    --configuration debug|release \
+#                    --triple arm64-apple-ios-simulator|arm64-apple-ios
+#
+# The modules are built by the qualifier-owned NNWProbe package through xtool's
+# supported SwiftPM path. Nothing in Modules/ is edited.
+set -euo pipefail
+
+source_dir=
+stage_name=.nnw-stage
+configuration=debug
+triple=arm64-apple-ios-simulator
+while (($#)); do
+	case "$1" in
+		--source) source_dir=${2:?}; shift 2 ;;
+		--stage-name) stage_name=${2:?}; shift 2 ;;
+		--configuration) configuration=${2:?}; shift 2 ;;
+		--triple) triple=${2:?}; shift 2 ;;
+		*) echo "unknown argument: $1" >&2; exit 2 ;;
+	esac
+done
+[[ -n "$source_dir" ]]
+source_dir=$(realpath -e -- "$source_dir")
+probe="$source_dir/NNWQualification"
+stage="$source_dir/$stage_name"
+[[ -f "$probe/Package.swift" ]] || { echo "probe package missing at $probe" >&2; exit 3; }
+
+case "$configuration" in debug|release) ;; *) echo "bad configuration" >&2; exit 2 ;; esac
+case "$triple" in
+	arm64-apple-ios-simulator|arm64-apple-ios) ;;
+	*) echo "bad triple: $triple" >&2; exit 2 ;;
+esac
+
+echo "== building NetNewsWire module graph ($configuration / $triple) =="
+(
+	cd "$probe"
+	xtool dev build --configuration "$configuration" --triple "$triple"
+)
+
+probe_app="$probe/xtool/NNWProbe.app"
+[[ -d "$probe_app/Frameworks" ]] || { echo "probe app Frameworks missing at $probe_app" >&2; exit 4; }
+
+rm -rf -- "$stage"
+mkdir -p "$stage"/{frameworks,resources,logs}
+cp "$probe/xtool.yml" "$stage/logs/probe-xtool.yml"
+
+# ---------------------------------------------------------------------------
+# Locate one dynamic library per module product. xtool embeds dynamic library
+# products in the probe app's Frameworks directory.
+# ---------------------------------------------------------------------------
+declare -A lib_for=()
+for lib in "$probe_app"/Frameworks/lib*.dylib; do
+	[[ -f "$lib" ]] || continue
+	base=${lib##*/}
+	base=${base#lib}
+	base=${base%.dylib}
+	lib_for[$base]=$lib
+done
+
+# Fall back to the SwiftPM build tree if xtool did not embed a product.
+if ((${#lib_for[@]} == 0)); then
+	while IFS= read -r lib; do
+		base=${lib##*/}
+		base=${base#lib}
+		base=${base%.dylib}
+		lib_for[$base]=$lib
+	done < <(find "$probe/.build" "$probe/out" -type f -name 'lib*.dylib' 2>/dev/null | sort -u)
+fi
+
+for required in RSCore RSCoreObjC RSDatabase RSDatabaseObjC RSParser RSWeb Account Articles \
+	ArticlesDatabase ActivityLog CloudKitSync ErrorLog FeedFinder Secrets SyncDatabase \
+	NewsBlur RSTree HTMLMetadata ArticleExtractor Images NNWZipShim; do
+	[[ -n "${lib_for[$required]:-}" ]] || {
+		echo "missing built dynamic library for module '$required'" >&2
+		printf 'available: %s\n' "${!lib_for[*]}" >&2
+		exit 5
+	}
+done
+
+# ---------------------------------------------------------------------------
+# Wrap each dylib in a .framework with its Swift/Clang module, then rewrite the
+# install names so the host executable and the frameworks resolve each other
+# through @rpath/<Name>.framework/<Name>.
+# ---------------------------------------------------------------------------
+find_tool() {
+	for candidate in "$@"; do
+		if command -v "$candidate" >/dev/null 2>&1; then
+			command -v "$candidate"
+			return 0
+		fi
+	done
+	return 1
+}
+install_name_tool=$(find_tool llvm-install-name-tool-20 llvm-install-name-tool-19 llvm-install-name-tool) || {
+	echo "llvm-install-name-tool (LLVM 20) is required to stage frameworks" >&2
+	exit 6
+}
+otool=$(find_tool llvm-otool-20 llvm-otool-19 llvm-otool) || {
+	echo "llvm-otool (LLVM 20) is required to stage frameworks" >&2
+	exit 6
+}
+echo "install_name_tool=$install_name_tool" > "$stage/logs/tools.txt"
+"$install_name_tool" --version >> "$stage/logs/tools.txt" 2>&1 || true
+
+module_search_roots=("$probe/out" "$probe/.build")
+find_swiftmodule() {
+	local name=$1
+	find "${module_search_roots[@]}" -name "$name.swiftmodule" 2>/dev/null | head -n 1
+}
+
+declare -A framework_names=()
+for module in "${!lib_for[@]}"; do
+	framework=$module
+	# The Zip shim supplies NetNewsWire's direct `import Zip`.
+	[[ "$module" == NNWZipShim ]] && framework=Zip
+	framework_names[$framework]=1
+	lib=${lib_for[$module]}
+	fw="$stage/frameworks/$framework.framework"
+	mkdir -p "$fw/Modules" "$fw/Headers"
+	cp "$lib" "$fw/$framework"
+
+	case "$module" in
+		RSCoreObjC)
+			cp -R "$source_dir/Modules/RSCore/Sources/RSCoreObjC/." "$fw/Headers/"
+			umbrella=include/RSCore.h
+			;;
+		RSDatabaseObjC)
+			cp -R "$source_dir/Modules/RSDatabase/Sources/RSDatabaseObjC/." "$fw/Headers/"
+			umbrella=include/RSDatabaseObjC.h
+			;;
+		*)
+			umbrella="$framework.h"
+			printf '#pragma once\n' > "$fw/Headers/$framework.h"
+			;;
+	esac
+
+	swiftmodule=$(find_swiftmodule "$framework")
+	if [[ -z "$swiftmodule" && "$module" != RSCoreObjC && "$module" != RSDatabaseObjC ]]; then
+		echo "missing .swiftmodule for $framework" >&2
+		exit 7
+	fi
+	if [[ -n "$swiftmodule" ]]; then
+		cp -R "$swiftmodule" "$fw/Modules/"
+	fi
+
+	cat > "$fw/Modules/module.modulemap" <<EOF
+framework module $framework {
+  umbrella header "$umbrella"
+  export *
+  module * { export * }
+}
+EOF
+
+	cat > "$fw/Info.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key><string>com.ranchero.NetNewsWire.iOS-DEBUG.$framework</string>
+  <key>CFBundleName</key><string>$framework</string>
+  <key>CFBundleExecutable</key><string>$framework</string>
+  <key>CFBundlePackageType</key><string>FMWK</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>CFBundleShortVersionString</key><string>7.4</string>
+  <key>CFBundleVersion</key><string>7246</string>
+</dict>
+</plist>
+EOF
+done
+
+# Rewrite install names after every framework exists, so all -change targets
+# are known.
+for fw in "$stage"/frameworks/*.framework; do
+	framework=${fw##*/}
+	framework=${framework%.framework}
+	binary="$fw/$framework"
+	"$install_name_tool" -id "@rpath/$framework.framework/$framework" "$binary"
+	for dep in "${!framework_names[@]}"; do
+		for old in "@rpath/lib$dep.dylib" "@loader_path/lib$dep.dylib" "lib$dep.dylib"; do
+			if "$otool" -L "$binary" | grep -Fq -- "$old"; then
+				"$install_name_tool" -change "$old" "@rpath/$dep.framework/$dep" "$binary"
+			fi
+		done
+	done
+done
+
+# ---------------------------------------------------------------------------
+# Resources are flattened into the application bundle root exactly where the
+# Xcode synchronized groups put them. Theme packages stay as directories.
+# ---------------------------------------------------------------------------
+res="$stage/resources"
+cp -R "$source_dir"/Themes/*.nnwtheme "$res"/
+cp "$source_dir/Shared/Article Rendering/core.css" \
+	"$source_dir/Shared/Article Rendering/main.js" \
+	"$source_dir/Shared/Article Rendering/newsfoot.js" \
+	"$source_dir/Shared/Article Rendering/stylesheet.css" \
+	"$source_dir/Shared/Article Rendering/template.html" "$res"/
+cp "$source_dir"/Shared/Resources/* "$res"/
+cp "$source_dir/Shared/Importers/DefaultFeeds.opml" "$res"/
+cp "$source_dir"/Shared/*.xcstrings "$res"/
+cp "$source_dir/iOS/Resources/About.rtf" "$source_dir/iOS/Resources/Dedication.rtf" "$res"/
+
+# SwiftPM resource bundles (for example ActivityLog_ActivityLog.bundle).
+while IFS= read -r bundle; do
+	base=${bundle##*/}
+	[[ "$base" == *.bundle ]] || continue
+	cp -R "$bundle" "$res/"
+done < <(find "$probe_app" "$probe/out" "$probe/.build" -maxdepth 6 -type d -name '*_*.bundle' 2>/dev/null | sort -u)
+
+# Evidence of exactly what was staged.
+{
+	printf 'configuration=%s\ntriple=%s\n' "$configuration" "$triple"
+	printf 'frameworks=%s\n' "$(find "$stage/frameworks" -maxdepth 1 -name '*.framework' -printf '%f\n' | sort | tr '\n' ' ')"
+	printf 'resources=%s\n' "$(find "$res" -maxdepth 1 -printf '%f\n' | sort | tr '\n' ' ')"
+	printf 'probe_app=%s\n' "$probe_app"
+} > "$stage/logs/stage.txt"
+cat "$stage/logs/stage.txt"
