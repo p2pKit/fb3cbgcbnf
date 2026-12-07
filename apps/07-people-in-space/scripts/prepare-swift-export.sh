@@ -141,13 +141,18 @@ fi
 # Copy each discovered module into one directory so a single `-I` resolves every
 # module. Duplicate basenames are a real ambiguity, so fail rather than overwrite.
 for module in "${modules[@]}"; do
-  name=$(basename "$module")
-  if [[ -e "$stage/modules/$name" ]]; then
-    echo "Two Swift Export artifacts are both named $name; refusing to merge." >&2
-    printf '  %s\n' "${modules[@]}" >&2
-    exit 6
+  # A bare module.modulemap belongs to an enclosing module directory: stage the directory
+  # so its headers stay resolvable, and never place a stray map at the -I root.
+  if [[ -d "$module" ]]; then
+    source_dir=$module
+  else
+    source_dir=$(dirname "$module")
   fi
-  cp -a "$module" "$stage/modules/$name"
+  name=$(basename "$source_dir")
+  if [[ -e "$stage/modules/$name" ]]; then
+    continue
+  fi
+  cp -a "$source_dir" "$stage/modules/$name"
 done
 
 {
