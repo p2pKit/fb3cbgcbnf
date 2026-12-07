@@ -168,6 +168,15 @@
       ],
       "current_blocker": "actool: unsupported Icon Composer fill \"automatic\" (ios-linux/xtool#55)",
       "icon_fallback": "variant 1 (APPICON=AppIcon) invalid for extensions; variant 2 = empty appicon name + .icon exclusions"
+    },
+    "icon_composer_verification": {
+      "run": 47832372503,
+      "pin": "xtool 138ac0b76 / x86sim 506cdeb8a",
+      "default_build": "fails: unsupported Icon Composer fill \"automatic\"",
+      "actool_actually_used": "DerivedData/Build/Intermediates.noindex/SweetPad/Tools/3431e045868cd24b/actool",
+      "provisioned_actool": "$ACTOOL_BIN (x86sim/tools/dev/actool, patched)",
+      "finding": "the native fix is not in the binary xcodebuild executes",
+      "next_blocker_after_icon_fallback": "ios-linux/xtool#58 (AppIntents macro plugins), 576 macro errors"
     }
   },
   "positive_capabilities": [
