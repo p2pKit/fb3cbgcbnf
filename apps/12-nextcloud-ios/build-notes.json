@@ -1,0 +1,54 @@
+{
+  "configuration": "release",
+  "sources": 447,
+  "excluded_in_release": [
+    "Share/NCShareRecentFoldersStore.swift",
+    "Share/Model/NCShareViewModel+Accounts.swift",
+    "Share/Model/NCShareViewModel+Folders.swift",
+    "Share/Model/NCShareViewModel+Upload.swift",
+    "Share/Model/NCShareViewModel.swift",
+    "Share/NCShareLoaderItemProvider.swift",
+    "Share/NCShareSessionStore.swift",
+    "Share/View/NCShareAccountMenu.swift",
+    "Share/View/NCShareUploadConflictView.swift",
+    "Share/View/NCShareUploadButton.swift",
+    "Share/View/NCShareFilenameView.swift",
+    "Share/View/NCShareView.swift"
+  ],
+  "asset_catalogs": [
+    "Brand/Custom.xcassets",
+    "iOSClient/Images.xcassets"
+  ],
+  "storyboards": 26,
+  "strings": 98,
+  "stringsdict": 49,
+  "xibs": 25,
+  "icons": [
+    "AppIcon.icon"
+  ],
+  "root_resources": [
+    "GoogleService-Info.plist",
+    "Nextcloud Hub.png",
+    "Reasons to use Nextcloud.pdf",
+    "iOSClient/PrivacyInfo.xcprivacy",
+    "iOSClient/Settings/Acknowledgements.rtf",
+    "iOSClient/Utility/NYMnemonic/languages/english.txt",
+    "iOSClient/Viewer/NCViewerMedia/README.md"
+  ],
+  "unsupported": {
+    "intent_definitions": [
+      "Widget/Intent/Base.lproj/Intent.intentdefinition"
+    ],
+    "extension_targets": [
+      "Action Assistant",
+      "BackgroundUploadExtension",
+      "File Provider Extension",
+      "File Provider Extension UI",
+      "Notification Service Extension",
+      "Share",
+      "Widget",
+      "WidgetDashboardIntentHandler"
+    ],
+    "note": "xibs, stringsdict, .icon and .intentdefinition are declared but not compilable by xtool 4af76c88; see BUILD-AUDIT.md."
+  }
+}

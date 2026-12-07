@@ -1,0 +1,1173 @@
+{
+  "application": "nextcloud/ios",
+  "revision": "3171ade58735a5e376f155e5bdc874d65bc27ea1",
+  "commit_date": "2026-12-06T10:53:40+01:00",
+  "commit_subject": "docs: mention NextcloudKit and LucidBanner in README (#4529)",
+  "license": {
+    "spdx": "GPL-3.0-or-later",
+    "file": "LICENSE.txt",
+    "sha256": "589ed823e9a84c56feb95ac58e7cf384626b9cbf4fda2a907bc36e103de1bad2",
+    "app_store_exception": true,
+    "license_head": "GNU GENERAL PUBLIC LICENSE"
+  },
+  "project": {
+    "path": "Nextcloud.xcodeproj/project.pbxproj",
+    "sha256": "ba6d0abe9505fd6afd1f02c6db902aaa414e2f3d18a2ff6be46e80e84033540f",
+    "targets": [
+      {
+        "name": "Action Assistant",
+        "product_type": "com.apple.product-type.app-extension",
+        "sources": 10,
+        "source_kinds": {
+          "swift": 10
+        },
+        "resources": 2,
+        "entitlements": "$(SRCROOT)/Brand/Action_Assistant.entitlements",
+        "info_plist": "$(SRCROOT)/Brand/Action_Assistant.plist",
+        "deployment_target": "",
+        "swift_conditions": "$(inherited) EXTENSION"
+      },
+      {
+        "name": "BackgroundUploadExtension",
+        "product_type": "com.apple.product-type.extensionkit-extension",
+        "sources": 36,
+        "source_kinds": {
+          "swift": 36
+        },
+        "resources": 0,
+        "entitlements": "$(SRCROOT)/Brand/BackgroundUploadExtension.entitlements",
+        "info_plist": "$(SRCROOT)/Brand/BackgroundUploadExtension.plist",
+        "deployment_target": "27.0",
+        "swift_conditions": "$(inherited) EXTENSION EXTENSION_BACKGROUNDUPLOAD"
+      },
+      {
+        "name": "File Provider Extension",
+        "product_type": "com.apple.product-type.app-extension",
+        "sources": 33,
+        "source_kinds": {
+          "swift": 33
+        },
+        "resources": 2,
+        "entitlements": "$(SRCROOT)/Brand/File_Provider_Extension.entitlements",
+        "info_plist": "$(SRCROOT)/Brand/File_Provider_Extension.plist",
+        "deployment_target": "",
+        "swift_conditions": "$(inherited) EXTENSION EXTENSION_FILE_PROVIDER_EXTENSION"
+      },
+      {
+        "name": "File Provider Extension UI",
+        "product_type": "com.apple.product-type.app-extension",
+        "sources": 34,
+        "source_kinds": {
+          "swift": 34
+        },
+        "resources": 101,
+        "entitlements": "$(SRCROOT)/Brand/File_Provider_Extension_UI.entitlements",
+        "info_plist": "$(SRCROOT)/Brand/File_Provider_Extension_UI.plist",
+        "deployment_target": "",
+        "swift_conditions": "$(inherited) EXTENSION EXTENSION_FILE_PROVIDER_EXTENSION EXTENSION_FILE_PROVIDER_EXTENSION_UI"
+      },
+      {
+        "name": "Nextcloud",
+        "product_type": "com.apple.product-type.application",
+        "sources": 509,
+        "source_kinds": {
+          "intentdefinition": 1,
+          "m": 4,
+          "strings": 49,
+          "swift": 455
+        },
+        "resources": 208,
+        "entitlements": "$(SRCROOT)/Brand/iOSClient.entitlements",
+        "info_plist": "$(SRCROOT)/Brand/iOSClient.plist",
+        "deployment_target": "",
+        "swift_conditions": ""
+      },
+      {
+        "name": "NextcloudIntegrationTests",
+        "product_type": "com.apple.product-type.bundle.unit-test",
+        "sources": 1,
+        "source_kinds": {
+          "swift": 1
+        },
+        "resources": 0,
+        "entitlements": "",
+        "info_plist": "",
+        "deployment_target": "17.0",
+        "swift_conditions": ""
+      },
+      {
+        "name": "NextcloudUITests",
+        "product_type": "com.apple.product-type.bundle.ui-testing",
+        "sources": 14,
+        "source_kinds": {
+          "swift": 14
+        },
+        "resources": 0,
+        "entitlements": "",
+        "info_plist": "",
+        "deployment_target": "17.0",
+        "swift_conditions": ""
+      },
+      {
+        "name": "NextcloudUnitTests",
+        "product_type": "com.apple.product-type.bundle.unit-test",
+        "sources": 36,
+        "source_kinds": {
+          "swift": 36
+        },
+        "resources": 0,
+        "entitlements": "",
+        "info_plist": "",
+        "deployment_target": "17.0",
+        "swift_conditions": ""
+      },
+      {
+        "name": "Notification Service Extension",
+        "product_type": "com.apple.product-type.app-extension",
+        "sources": 54,
+        "source_kinds": {
+          "m": 1,
+          "swift": 53
+        },
+        "resources": 2,
+        "entitlements": "$(SRCROOT)/Brand/Notification_Service_Extension.entitlements",
+        "info_plist": "$(SRCROOT)/Brand/Notification_Service_Extension.plist",
+        "deployment_target": "",
+        "swift_conditions": "$(inherited) EXTENSION EXTENSION_NOTIFICATION_SERVICE"
+      },
+      {
+        "name": "Share",
+        "product_type": "com.apple.product-type.app-extension",
+        "sources": 101,
+        "source_kinds": {
+          "m": 1,
+          "swift": 100
+        },
+        "resources": 101,
+        "entitlements": "$(SRCROOT)/Brand/Share.entitlements",
+        "info_plist": "$(SRCROOT)/Brand/Share.plist",
+        "deployment_target": "",
+        "swift_conditions": "$(inherited) EXTENSION EXTENSION_SHARE"
+      },
+      {
+        "name": "Widget",
+        "product_type": "com.apple.product-type.app-extension",
+        "sources": 118,
+        "source_kinds": {
+          "intentdefinition": 1,
+          "m": 1,
+          "strings": 49,
+          "swift": 67
+        },
+        "resources": 100,
+        "entitlements": "$(SRCROOT)/Brand/Widget.entitlements",
+        "info_plist": "$(SRCROOT)/Brand/Widget.plist",
+        "deployment_target": "",
+        "swift_conditions": "$(inherited) EXTENSION EXTENSION_WIDGET"
+      },
+      {
+        "name": "WidgetDashboardIntentHandler",
+        "product_type": "com.apple.product-type.app-extension",
+        "sources": 105,
+        "source_kinds": {
+          "intentdefinition": 1,
+          "strings": 49,
+          "swift": 55
+        },
+        "resources": 1,
+        "entitlements": "$(SRCROOT)/Brand//WidgetDashboardIntentHandler.entitlements",
+        "info_plist": "$(SRCROOT)/Brand/WidgetDashboardIntentHandler.plist",
+        "deployment_target": "",
+        "swift_conditions": "$(inherited) EXTENSION EXTENSION_WIDGETDASHBOARDINTENTHANDLER"
+      }
+    ],
+    "shell_build_phases": 2,
+    "copy_files_phases": 13
+  },
+  "app_target": {
+    "name": "Nextcloud",
+    "swift_sources": 455,
+    "objc_sources": 4,
+    "intent_definitions": 1,
+    "localized_intent_strings": 49,
+    "resources": 208,
+    "app_icon_bundle": [
+      "AppIcon.icon"
+    ],
+    "excluded_in_release": [
+      "NCShareRecentFoldersStore.swift",
+      "$(inherited)",
+      "NCShareViewModel+Accounts.swift",
+      "NCShareViewModel+Folders.swift",
+      "NCShareViewModel+Upload.swift",
+      "NCShareViewModel.swift",
+      "NCShareLoaderItemProvider.swift",
+      "NCShareSessionStore.swift",
+      "NCShareAccountMenu.swift",
+      "NCShareUploadConflictView.swift",
+      "NCShareUploadButton.swift",
+      "NCShareFilenameView.swift",
+      "NCShareView.swift"
+    ]
+  },
+  "resources": {
+    "xibs": 25,
+    "storyboards": 28,
+    "strings": 263,
+    "stringsdict": 107,
+    "lproj": 158,
+    "xcassets": [
+      "Action Assistant/Images.xcassets",
+      "Brand/Custom.xcassets",
+      "iOSClient/Images.xcassets"
+    ]
+  },
+  "dependencies": {
+    "pins": [
+      {
+        "identity": "abseil-cpp-binary",
+        "location": "https://github.com/google/abseil-cpp-binary.git",
+        "version": "1.2025051202.0",
+        "revision": "26509120768c4add61cc1a63059f15f4fb49edb4",
+        "kind": "binary-xcframework"
+      },
+      {
+        "identity": "alamofire",
+        "location": "https://github.com/Alamofire/Alamofire",
+        "version": "5.12.2",
+        "revision": "bda9ed57d72988a3a2ada33d824583541f86eac6",
+        "kind": "build-from-source"
+      },
+      {
+        "identity": "app-check",
+        "location": "https://github.com/google/app-check.git",
+        "version": "12.1.0",
+        "revision": "b7c71458b70284cc0f5a87103f66f0b1d98b1873",
+        "kind": "binary-xcframework"
+      },
+      {
+        "identity": "codescanner",
+        "location": "https://github.com/twostraws/CodeScanner.git",
+        "version": "2.5.2",
+        "revision": "5e886430238944c7200fc9e10dbf2d9550dba865",
+        "kind": "build-from-source"
+      },
+      {
+        "identity": "dropdown",
+        "location": "https://github.com/AssistoLab/DropDown",
+        "version": null,
+        "revision": "2ab6f6ce19f0117d1a76ea043ef8f57722c65d16",
+        "kind": "build-from-source"
+      },
+      {
+        "identity": "easytipview",
+        "location": "https://github.com/marinofaggiana/EasyTipView",
+        "version": null,
+        "revision": "bb25a13c8fa5d65144c8e5b5d31237b80a001b07",
+        "kind": "build-from-source"
+      },
+      {
+        "identity": "firebase-ios-sdk",
+        "location": "https://github.com/firebase/firebase-ios-sdk",
+        "version": "13.2.0",
+        "revision": "efad2b784dfae43404dc1fcfdf272981b235e71f",
+        "kind": "build-from-source"
+      },
+      {
+        "identity": "google-ads-on-device-conversion-ios-sdk",
+        "location": "https://github.com/googleads/google-ads-on-device-conversion-ios-sdk",
+        "version": "3.8.0",
+        "revision": "665eb0eab22172138bf5b3ce6d75e62b82c2ab59",
+        "kind": "binary-xcframework"
+      },
+      {
+        "identity": "googleappmeasurement",
+        "location": "https://github.com/google/GoogleAppMeasurement.git",
+        "version": "13.2.0",
+        "revision": "abc3a85c786aa7077d93ab7f6709dfc9e1b6d557",
+        "kind": "binary-xcframework"
+      },
+      {
+        "identity": "googledatatransport",
+        "location": "https://github.com/google/GoogleDataTransport.git",
+        "version": "10.1.1",
+        "revision": "ba3358d3c3dbae8ef230b58a46b97ad65e84e974",
+        "kind": "binary-xcframework"
+      },
+      {
+        "identity": "googleutilities",
+        "location": "https://github.com/google/GoogleUtilities.git",
+        "version": "8.1.6",
+        "revision": "99383563de9881dab42b7e49b684f3a17eff7a8c",
+        "kind": "binary-xcframework"
+      },
+      {
+        "identity": "grdb.swift",
+        "location": "https://github.com/groue/GRDB.swift",
+        "version": "7.12.1",
+        "revision": "ba709ef3c4976c5bde0eea7e997d6a7e31ac1c8d",
+        "kind": "build-from-source"
+      },
+      {
+        "identity": "grpc-binary",
+        "location": "https://github.com/google/grpc-binary.git",
+        "version": "1.83.1",
+        "revision": "9d5e9f05670c9eab8d8c22731ddd5d4d9cf867a8",
+        "kind": "binary-xcframework"
+      },
+      {
+        "identity": "gtm-session-fetcher",
+        "location": "https://github.com/google/gtm-session-fetcher.git",
+        "version": "5.3.1",
+        "revision": "724a52eea6329b7e12d3ad8300d76ca9f3895fcc",
+        "kind": "build-from-source"
+      },
+      {
+        "identity": "gzipswift",
+        "location": "https://github.com/1024jp/GzipSwift",
+        "version": "7.0.0",
+        "revision": "41d37421fe2cbbfae4a5593dc29d12999fb73cd7",
+        "kind": "build-from-source"
+      },
+      {
+        "identity": "interop-ios-for-google-sdks",
+        "location": "https://github.com/google/interop-ios-for-google-sdks.git",
+        "version": "101.0.0",
+        "revision": "040d087ac2267d2ddd4cca36c757d1c6a05fdbfe",
+        "kind": "binary-xcframework"
+      },
+      {
+        "identity": "keychainaccess",
+        "location": "https://github.com/kishikawakatsumi/KeychainAccess",
+        "version": "4.2.2",
+        "revision": "84e546727d66f1adc5439debad16270d0fdd04e7",
+        "kind": "build-from-source"
+      },
+      {
+        "identity": "leveldb",
+        "location": "https://github.com/firebase/leveldb.git",
+        "version": "1.22.5",
+        "revision": "a0bc79961d7be727d258d33d5a6b2f1023270ba1",
+        "kind": "binary-xcframework"
+      },
+      {
+        "identity": "lucidbanner",
+        "location": "https://github.com/marinofaggiana/LucidBanner",
+        "version": "0.9.3",
+        "revision": "58c85eda6919f27381f2c15b3cfe1589cd52547d",
+        "kind": "build-from-source"
+      },
+      {
+        "identity": "mantis",
+        "location": "https://github.com/marinofaggiana/Mantis",
+        "version": "1.0.0",
+        "revision": "d145ce2403e0d94d4926eb8510bc4966fbf1bfca",
+        "kind": "build-from-source"
+      },
+      {
+        "identity": "markdownkit",
+        "location": "https://github.com/bmoliveira/MarkdownKit",
+        "version": "1.7.3",
+        "revision": "39ea7a3fc7e65bcafe55152592b834859be574a5",
+        "kind": "build-from-source"
+      },
+      {
+        "identity": "nanopb",
+        "location": "https://github.com/firebase/nanopb.git",
+        "version": "2.30910.1",
+        "revision": "3851d94a41890dea16dc3db34caf60e585cb4163",
+        "kind": "binary-xcframework"
+      },
+      {
+        "identity": "nextcloudkit",
+        "location": "https://github.com/nextcloud/NextcloudKit",
+        "version": null,
+        "revision": "7e0ff25fd744a6781c8668d50eef06af436fbf98",
+        "kind": "build-from-source"
+      },
+      {
+        "identity": "openssl-package",
+        "location": "https://github.com/krzyzanowskim/OpenSSL-Package",
+        "version": "3.6.5000",
+        "revision": "4ac3f9a68731cb3cf736a591814bad9a7a2008c8",
+        "kind": "binary-xcframework"
+      },
+      {
+        "identity": "popupview",
+        "location": "https://github.com/exyte/PopupView.git",
+        "version": "5.0.9",
+        "revision": "38fe3de1d9b455a77dd119794e2fa22bdea3ba7f",
+        "kind": "build-from-source"
+      },
+      {
+        "identity": "promises",
+        "location": "https://github.com/google/promises.git",
+        "version": "2.4.1",
+        "revision": "f4a19a3c313dc2616c70bb49d29a799fb16be837",
+        "kind": "binary-xcframework"
+      },
+      {
+        "identity": "realm-core",
+        "location": "https://github.com/realm/realm-core.git",
+        "version": "20.1.5",
+        "revision": "b4192c46305570577c4d08df790fddec5ab3aa04",
+        "kind": "build-from-source"
+      },
+      {
+        "identity": "realm-swift",
+        "location": "https://github.com/realm/realm-swift",
+        "version": "20.0.6",
+        "revision": "a40ced79265b644a896e393b0f3a37e7916e7de3",
+        "kind": "build-from-source"
+      },
+      {
+        "identity": "swift-collections",
+        "location": "https://github.com/apple/swift-collections.git",
+        "version": "1.7.7",
+        "revision": "1fafba0208bc3daf47ecd707fc41d2f40c4337e7",
+        "kind": "build-from-source"
+      },
+      {
+        "identity": "swifter",
+        "location": "https://github.com/httpswift/swifter.git",
+        "version": null,
+        "revision": "1e4f51c92d7ca486242d8bf0722b99de2c3531aa",
+        "kind": "build-from-source"
+      },
+      {
+        "identity": "swiftrichstring",
+        "location": "https://github.com/malcommac/SwiftRichString",
+        "version": "3.7.2",
+        "revision": "9bf4b5af6bb4386865636fc504d6c588c2b65040",
+        "kind": "build-from-source"
+      },
+      {
+        "identity": "swiftyjson",
+        "location": "https://github.com/SwiftyJSON/SwiftyJSON",
+        "version": "5.0.2",
+        "revision": "af76cf3ef710b6ca5f8c05f3a31307d44a3c5828",
+        "kind": "build-from-source"
+      },
+      {
+        "identity": "swiftyxmlparser",
+        "location": "https://github.com/yahoojapan/SwiftyXMLParser",
+        "version": "5.6.0",
+        "revision": "d7a1d23f04c86c1cd2e8f19247dd15d74e0ea8be",
+        "kind": "build-from-source"
+      },
+      {
+        "identity": "taglistview",
+        "location": "https://github.com/ElaWorkshop/TagListView",
+        "version": "1.4.1",
+        "revision": "b30b61826736f4d9ec04aef5df891f3914423f16",
+        "kind": "build-from-source"
+      },
+      {
+        "identity": "tlphotopicker",
+        "location": "https://github.com/tilltue/TLPhotoPicker",
+        "version": "2.2.1",
+        "revision": "bf441c101d15634ce62b7e9c2f31e9365de31021",
+        "kind": "build-from-source"
+      },
+      {
+        "identity": "vlckit-spm",
+        "location": "https://github.com/tylerjonesio/vlckit-spm",
+        "version": "3.6.0",
+        "revision": "e932bbd488872fdb74f6654d28c2f291eae03daf",
+        "kind": "binary-xcframework"
+      }
+    ],
+    "count": 36,
+    "build_from_source": 23,
+    "binary": 13,
+    "remote_references": 19
+  },
+  "features": {
+    "file_provider": [
+      "File Provider Extension/FileProviderData.swift",
+      "File Provider Extension/FileProviderDomain.swift",
+      "File Provider Extension/FileProviderEnumerator.swift",
+      "File Provider Extension/FileProviderExtension.swift",
+      "File Provider Extension/FileProviderUtility.swift",
+      "iOSClient/Settings/Advanced/NCSettingsAdvancedModel.swift"
+    ],
+    "document_picker": [
+      "iOSClient/Assistant/NCAssistantModel.swift",
+      "iOSClient/Main/Create/NCCreate.swift",
+      "iOSClient/Main/NCPickerViewController.swift",
+      "iOSClient/Settings/Settings/NCSettingsView.swift",
+      "iOSClient/Share/NCShareCommon.swift",
+      "iOSClient/Viewer/NCViewerDirectEditing/NCViewerDirectEditing.swift",
+      "iOSClient/Viewer/NCViewerRichdocuments/NCViewerRichdocuments.swift"
+    ],
+    "background_transfer": [
+      "File Provider Extension/FileProviderData.swift",
+      "File Provider Extension/FileProviderExtension.swift",
+      "iOSClient/AppDelegate.swift",
+      "iOSClient/Networking/NCAutoUpload.swift",
+      "iOSClient/Networking/NCNetworking+Download.swift",
+      "iOSClient/Networking/NCNetworking+Upload.swift",
+      "iOSClient/Networking/NCNetworking.swift",
+      "iOSClient/Networking/NCNetworkingProcess.swift"
+    ],
+    "background_tasks": [
+      "Brand/iOSClient.plist",
+      "iOSClient/AppDelegate.swift",
+      "iOSClient/Processor/AppDelegate+AppProcessing.swift",
+      "iOSClient/Refresh/AppDelegate+AppRefresh.swift"
+    ],
+    "webdav": [
+      "BackgroundUploadExtension/BackgroundUploadExtension+Results.swift",
+      "BackgroundUploadExtension/NCBackgroundUploadExtensionManager.swift",
+      "File Provider Extension/FileProviderData.swift",
+      "File Provider Extension/FileProviderEnumerator.swift",
+      "File Provider Extension/FileProviderExtension+Actions.swift",
+      "File Provider Extension/FileProviderExtension.swift",
+      "Share/Model/NCShareViewModel+Folders.swift",
+      "Share/Model/NCShareViewModel+Upload.swift",
+      "iOSClient/Data/NCManageDatabase+Account.swift",
+      "iOSClient/Groupfolders/NCGroupfolders.swift",
+      "iOSClient/Networking/E2EE/NCNetworkingE2EECreateFolder.swift",
+      "iOSClient/Networking/E2EE/NCNetworkingE2EEMarkFolder.swift",
+      "iOSClient/Networking/NCNetworking+Download.swift",
+      "iOSClient/Networking/NCNetworking+Recommendations.swift",
+      "iOSClient/Networking/NCNetworking+TransferDelegate.swift",
+      "iOSClient/Networking/NCNetworking+Upload.swift",
+      "iOSClient/Networking/NCNetworking+WebDAV.swift",
+      "iOSClient/Processor/NCMediaPlaceholderHydrationProcessor.swift",
+      "iOSClient/Settings/AutoUpload/NCAutoUploadModel.swift",
+      "iOSClient/Viewer/NCViewerQuickLook/NCViewerQuickLook.swift"
+    ],
+    "authentication": [
+      "iOSClient/Login/NCAccountSetupModel.swift",
+      "iOSClient/Networking/E2EE/NCEndToEndEncryption.m",
+      "iOSClient/Networking/NCNetworking.swift",
+      "iOSClient/Settings/NCPreferences.swift",
+      "iOSClient/Utility/PKCS12.swift"
+    ],
+    "offline": [
+      "BackgroundUploadExtension/NCManageDatabase.swift",
+      "File Provider Extension/FileProviderExtension.swift",
+      "File Provider Extension/NCManageDatabase.swift",
+      "iOSClient/Data/NCManageDatabase+Directory.swift",
+      "iOSClient/Data/NCManageDatabase+LocalFile.swift",
+      "iOSClient/Data/NCManageDatabase.swift",
+      "iOSClient/Main/Collection Common/Cell/NCCellMain.swift",
+      "iOSClient/Menu/NCContextMenuViewer.swift",
+      "iOSClient/Networking/NCService.swift",
+      "iOSClient/Offline/NCOffline.swift",
+      "iOSClient/Utility/NCUtilityFileSystem.swift"
+    ],
+    "preview": [
+      "iOSClient/Menu/NCContextMenuActions.swift",
+      "iOSClient/Menu/NCContextMenuViewer.swift",
+      "iOSClient/Scan document/NCUploadScanDocument.swift",
+      "iOSClient/Utility/NCUtility+Image.swift",
+      "iOSClient/Utility/NCUtility.swift",
+      "iOSClient/Viewer/NCViewer.swift",
+      "iOSClient/Viewer/NCViewerMedia/Content/Audio/NCAudioViewerContentView.swift",
+      "iOSClient/Viewer/NCViewerMedia/Content/Video/AVPlayer/NCVideoAVPlayerPresenter.swift",
+      "iOSClient/Viewer/NCViewerMedia/Content/Video/AVPlayer/NCVideoAVPlayerViewController.swift",
+      "iOSClient/Viewer/NCViewerMedia/Content/Video/AVPlayer/NCVideoViewerContentView+AVPlayer.swift",
+      "iOSClient/Viewer/NCViewerMedia/Content/Video/Controls/NCVideoAVPlayerViewControls.swift",
+      "iOSClient/Viewer/NCViewerMedia/Content/Video/Controls/NCVideoVLCViewControls.swift",
+      "iOSClient/Viewer/NCViewerMedia/Content/Video/NCVideoPlaybackController.swift",
+      "iOSClient/Viewer/NCViewerMedia/Content/Video/NCVideoViewerContentView.swift",
+      "iOSClient/Viewer/NCViewerMedia/Content/Video/VLC/NCVideoVLCPresenter.swift",
+      "iOSClient/Viewer/NCViewerMedia/Content/Video/VLC/NCVideoVLCViewController.swift",
+      "iOSClient/Viewer/NCViewerMedia/Core/NCMediaViewerLoader.swift",
+      "iOSClient/Viewer/NCViewerMedia/Helpers/NCMediaViewerAppearance.swift",
+      "iOSClient/Viewer/NCViewerMedia/NCMediaViewerPresenter.swift",
+      "iOSClient/Viewer/NCViewerMedia/Views/Controls/NCMediaAdaptiveControlsView.swift",
+      "iOSClient/Viewer/NCViewerMedia/Views/NCMediaViewerPagingView.swift",
+      "iOSClient/Viewer/NCViewerPDF/NCViewerPDF.swift",
+      "iOSClient/Viewer/NCViewerPDF/NCViewerPDFSearch.swift",
+      "iOSClient/Viewer/NCViewerQuickLook/NCViewerQuickLook.swift",
+      "iOSClient/Viewer/NCViewerQuickLook/NCViewerQuickLookView.swift"
+    ],
+    "realm": [
+      "Action Assistant/ActionViewController.swift",
+      "BackgroundUploadExtension/BackgroundUploadExtension+Discovery.swift",
+      "BackgroundUploadExtension/BackgroundUploadExtension+Jobs.swift",
+      "BackgroundUploadExtension/NCManageDatabase.swift",
+      "File Provider Extension/FileProviderData.swift",
+      "File Provider Extension/FileProviderDomain.swift",
+      "File Provider Extension/FileProviderEnumerator.swift",
+      "File Provider Extension/FileProviderExtension.swift",
+      "File Provider Extension/FileProviderItem.swift",
+      "File Provider Extension/FileProviderUtility.swift",
+      "File Provider Extension/NCManageDatabase.swift",
+      "Notification Service Extension/NotificationService.swift",
+      "Share/Model/NCShareViewModel.swift",
+      "Share/NCShareEntryController.swift",
+      "Share/NCShareLoaderItemProvider.swift",
+      "Share/View/NCShareAccountMenu.swift",
+      "Share/View/NCShareView.swift",
+      "Tests/NextcloudUITests/UITestBackend/Responses/OCSResponse.swift",
+      "Tests/NextcloudUnitTests/NCAlbumsPersistenceTests.swift",
+      "Tests/NextcloudUnitTests/NCAutoUploadDateTests.swift",
+      "Tests/NextcloudUnitTests/NCDocumentEditorSupportTests.swift",
+      "Tests/NextcloudUnitTests/NCMediaViewerModelTests.swift",
+      "Tests/NextcloudUnitTests/NCMenuPresentationMonitorTests.swift",
+      "Tests/NextcloudUnitTests/NCShareLoaderItemProviderTests.swift",
+      "WidgetDashboardIntentHandler/IntentHandler.swift",
+      "iOSClient/Account/Account Request/NCAccountRequest.swift",
+      "iOSClient/Account/Account Settings/NCAccountSettingsModel.swift",
+      "iOSClient/Account/Account Settings/NCAccountSettingsView.swift",
+      "iOSClient/Account/NCAccount.swift",
+      "iOSClient/Account/StatusMessage/EmojiTextField.swift",
+      "iOSClient/Albums/Presentation/Details/AlbumDetailsScreen.swift",
+      "iOSClient/Albums/Presentation/Details/AlbumDetailsViewModel.swift",
+      "iOSClient/Albums/Presentation/List/AddToAlbumsListView.swift",
+      "iOSClient/Albums/Presentation/List/AlbumsListScreen.swift",
+      "iOSClient/Albums/Presentation/List/AlbumsListViewModel.swift",
+      "iOSClient/Albums/Presentation/Navigation/AlbumsNavigator.swift",
+      "iOSClient/AppDelegate.swift",
+      "iOSClient/Assistant/NCAssistantSharedTextStore.swift",
+      "iOSClient/AudioRecorder/NCAudioRecorderViewController.swift",
+      "iOSClient/BrowserWeb/NCBrowserWeb.swift",
+      "iOSClient/Color/NCColorPicker.swift",
+      "iOSClient/Data/NCManageDatabase+Account.swift",
+      "iOSClient/Data/NCManageDatabase+Activity.swift",
+      "iOSClient/Data/NCManageDatabase+Albums.swift",
+      "iOSClient/Data/NCManageDatabase+AutoUpload.swift",
+      "iOSClient/Data/NCManageDatabase+Avatar.swift",
+      "iOSClient/Data/NCManageDatabase+Capabilities.swift",
+      "iOSClient/Data/NCManageDatabase+Chunk.swift",
+      "iOSClient/Data/NCManageDatabase+Comments.swift",
+      "iOSClient/Data/NCManageDatabase+CreateMetadata.swift",
+      "iOSClient/Data/NCManageDatabase+DashboardWidget.swift",
+      "iOSClient/Data/NCManageDatabase+Directory.swift",
+      "iOSClient/Data/NCManageDatabase+DownloadLimit.swift",
+      "iOSClient/Data/NCManageDatabase+E2EE.swift",
+      "iOSClient/Data/NCManageDatabase+ExternalSites.swift",
+      "iOSClient/Data/NCManageDatabase+GPS.swift",
+      "iOSClient/Data/NCManageDatabase+Groupfolders.swift",
+      "iOSClient/Data/NCManageDatabase+LayoutForView.swift",
+      "iOSClient/Data/NCManageDatabase+LivePhoto.swift",
+      "iOSClient/Data/NCManageDatabase+LocalFile.swift",
+      "iOSClient/Data/NCManageDatabase+MediaMetadataBackfill.swift",
+      "iOSClient/Data/NCManageDatabase+MediaPreviewBackfill.swift",
+      "iOSClient/Data/NCManageDatabase+Metadata+Session.swift",
+      "iOSClient/Data/NCManageDatabase+Metadata.swift",
+      "iOSClient/Data/NCManageDatabase+RecommendedFiles.swift",
+      "iOSClient/Data/NCManageDatabase+SecurityGuard.swift",
+      "iOSClient/Data/NCManageDatabase+Share.swift",
+      "iOSClient/Data/NCManageDatabase+TableCapabilities.swift",
+      "iOSClient/Data/NCManageDatabase+Tag.swift",
+      "iOSClient/Data/NCManageDatabase+Tip.swift",
+      "iOSClient/Data/NCManageDatabase+Trash.swift",
+      "iOSClient/Data/NCManageDatabase+Video.swift",
+      "iOSClient/Data/NCManageDatabase.swift",
+      "iOSClient/Data/NCManageDatabaseCore.swift",
+      "iOSClient/Data/NCMetadataDownloadTranfersSuccess.swift",
+      "iOSClient/Data/NCMetadataUploadTranfersSuccess.swift",
+      "iOSClient/Extensions/Data+Extension.swift",
+      "iOSClient/Extensions/NotificationCenter+Extension.swift",
+      "iOSClient/Extensions/PHAssetCollection+Extension.swift",
+      "iOSClient/Extensions/UIBarButton+Extension.swift",
+      "iOSClient/Extensions/UIControl+Extension.swift",
+      "iOSClient/Extensions/UIImage+animatedGIF.m",
+      "iOSClient/Files/NCFiles.swift",
+      "iOSClient/GUI/Lucid Banner/ErrorBannerView.swift",
+      "iOSClient/GUI/Lucid Banner/HudBannerView.swift",
+      "iOSClient/GUI/Lucid Banner/HudIndeterminateBannerView.swift",
+      "iOSClient/GUI/Lucid Banner/InfoBannerView.swift",
+      "iOSClient/GUI/Lucid Banner/ShowBanner.swift",
+      "iOSClient/GUI/Lucid Banner/UploadBannerView.swift",
+      "iOSClient/GUI/Lucid Banner/WarningBannerView.swift",
+      "iOSClient/GUI/ViewOnAppear.swift",
+      "iOSClient/Groupfolders/NCGroupfolders.swift",
+      "iOSClient/Main/Collection Common/Cell/NCCellMain.swift",
+      "iOSClient/Main/Collection Common/Cell/NCGridCell.swift",
+      "iOSClient/Main/Collection Common/Cell/NCListCell.swift",
+      "iOSClient/Main/Collection Common/Cell/NCRecommendationsCell.swift",
+      "iOSClient/Main/Collection Common/NCCollectionViewCommon+CollectionViewDataSource.swift",
+      "iOSClient/Main/Collection Common/NCCollectionViewCommon+UIEditMenuInteractionDelegate.swift",
+      "iOSClient/Main/Collection Common/NCCollectionViewCommon.swift",
+      "iOSClient/Main/Collection Common/NCCollectionViewCommonSelectTabBar.swift",
+      "iOSClient/Main/Collection Common/NCCollectionViewDataSource.swift",
+      "iOSClient/Main/Collection Common/Section Header Footer/NCSectionFirstHeader.swift",
+      "iOSClient/Main/Collection Common/Section Header Footer/NCSectionFirstHeaderEmptyData.swift",
+      "iOSClient/Main/Collection Common/Section Header Footer/NCSectionFooter.swift",
+      "iOSClient/Main/Create/NCCreate.swift",
+      "iOSClient/Main/Create/NCCreateFormUploadConflict.swift",
+      "iOSClient/Main/Create/NCCreateFormUploadConflictCell.swift",
+      "iOSClient/Main/Create/Upload Assets/NCUploadAssetsModel.swift",
+      "iOSClient/Main/Create/Upload Assets/NCUploadAssetsView.swift",
+      "iOSClient/Main/NCDragDrop.swift",
+      "iOSClient/Main/NCMainNavigationController.swift",
+      "iOSClient/Main/NCMainTabBarController+Sidebar.swift",
+      "iOSClient/Main/NCPickerViewController.swift",
+      "iOSClient/Main/NCSidebarView.swift",
+      "iOSClient/Media/NCMedia+CollectionViewDataSource.swift",
+      "iOSClient/Media/NCMedia+CollectionViewDelegate.swift",
+      "iOSClient/Media/NCMedia+DragDrop.swift",
+      "iOSClient/Media/NCMedia+MediaLayout.swift",
+      "iOSClient/Media/NCMedia.swift",
+      "iOSClient/Media/NCMediaDataSource.swift",
+      "iOSClient/Media/NCMediaDatePickerViewController.swift",
+      "iOSClient/Media/NCMediaSelectTabBar.swift",
+      "iOSClient/Menu/NCContextMenuComment.swift",
+      "iOSClient/Menu/NCContextMenuMain.swift",
+      "iOSClient/Menu/NCContextMenuNavigation.swift",
+      "iOSClient/Menu/NCContextMenuNotification.swift",
+      "iOSClient/Menu/NCContextMenuPlus.swift",
+      "iOSClient/Menu/NCContextMenuProfile.swift",
+      "iOSClient/Menu/NCContextMenuShare.swift",
+      "iOSClient/Menu/NCContextMenuTrash.swift",
+      "iOSClient/Menu/NCContextMenuViewer.swift",
+      "iOSClient/Menu/NCMenuPresentationMonitor.swift",
+      "iOSClient/NCBackgroundLocationUploadManager.swift",
+      "iOSClient/NCGlobal.swift",
+      "iOSClient/NCImageCache.swift",
+      "iOSClient/Networking/Actors/NCTransferDelegateDispatcher.swift",
+      "iOSClient/Networking/E2EE/NCEndToEndEncryption.h",
+      "iOSClient/Networking/E2EE/NCEndToEndEncryption.m",
+      "iOSClient/Networking/E2EE/NCEndToEndMetadata.swift",
+      "iOSClient/Networking/E2EE/NCEndToEndMetadataV2.swift",
+      "iOSClient/Networking/E2EE/NCNetworkingE2EE.swift",
+      "iOSClient/Networking/E2EE/NCNetworkingE2EECreateFolder.swift",
+      "iOSClient/Networking/E2EE/NCNetworkingE2EEDelete.swift",
+      "iOSClient/Networking/E2EE/NCNetworkingE2EEMarkFolder.swift",
+      "iOSClient/Networking/E2EE/NCNetworkingE2EERename.swift",
+      "iOSClient/Networking/E2EE/NCNetworkingE2EEUpload.swift",
+      "iOSClient/Networking/NCAutoUpload.swift",
+      "iOSClient/Networking/NCConfigServer.swift",
+      "iOSClient/Networking/NCNetworking+Download.swift",
+      "iOSClient/Networking/NCNetworking+Task.swift",
+      "iOSClient/Networking/NCNetworking.swift",
+      "iOSClient/Networking/NCNetworkingProcess.swift",
+      "iOSClient/Networking/NCService.swift",
+      "iOSClient/Notification/NCNotification.swift",
+      "iOSClient/Offline/NCOffline.swift",
+      "iOSClient/PushNotification/NCPushNotification.swift",
+      "iOSClient/PushNotification/NCPushNotificationEncryption.h",
+      "iOSClient/RichWorkspace/NCRichWorkspaceCoordinator.swift",
+      "iOSClient/Scan document/NCDocumentCamera.swift",
+      "iOSClient/Scan document/NCScan+CollectionView.swift",
+      "iOSClient/Scan document/NCScan.swift",
+      "iOSClient/Scan document/NCScanCell.swift",
+      "iOSClient/Scan document/NCUploadScanDocument.swift",
+      "iOSClient/Select/NCSelect.swift",
+      "iOSClient/Settings/Advanced/Capabilities/NCCapabilitiesModel.swift",
+      "iOSClient/Settings/Advanced/Capabilities/NCCapabilitiesView.swift",
+      "iOSClient/Settings/Advanced/File Name/NCFileNameModel.swift",
+      "iOSClient/Settings/Advanced/File Name/NCFileNameView.swift",
+      "iOSClient/Settings/Advanced/NCLogFilesView.swift",
+      "iOSClient/Settings/Advanced/NCSettingsAdvancedModel.swift",
+      "iOSClient/Settings/Advanced/NCSettingsAdvancedView.swift",
+      "iOSClient/Settings/AutoUpload/Albums.swift",
+      "iOSClient/Settings/AutoUpload/NCAutoUploadModel.swift",
+      "iOSClient/Settings/AutoUpload/NCAutoUploadView.swift",
+      "iOSClient/Settings/AutoUpload/Utility/NCAutoUploadCounter.swift",
+      "iOSClient/Settings/Display/NCDisplayModel.swift",
+      "iOSClient/Settings/Display/NCDisplayView.swift",
+      "iOSClient/Settings/E2EE/NCManageE2EEModel.swift",
+      "iOSClient/Settings/E2EE/NCManageE2EEView.swift",
+      "iOSClient/Settings/Helpers/NCWebBrowserView.swift",
+      "iOSClient/Settings/NCPreferences.swift",
+      "iOSClient/Settings/NCSettingsBundleHelper.swift",
+      "iOSClient/Settings/SelectAlbum/AlbumModel.swift",
+      "iOSClient/Settings/SelectAlbum/PHAssetCollectionThumbnailLoader.swift",
+      "iOSClient/Settings/SelectAlbum/SelectAlbumView.swift",
+      "iOSClient/Settings/Settings/NCSettingsModel.swift",
+      "iOSClient/Settings/Settings/NCSettingsView.swift",
+      "iOSClient/Share/Advanced/DownloadLimit/NCShareDownloadLimitTableViewControllerDelegate.swift",
+      "iOSClient/Share/Advanced/NCShareAdvancePermissionFooter.swift",
+      "iOSClient/Share/NCShare.swift",
+      "iOSClient/Share/NCShareCommentsCell.swift",
+      "iOSClient/Share/NCShareCommon.swift",
+      "iOSClient/Share/NCShareLinkCell.swift",
+      "iOSClient/Share/NCShareNetworking.swift",
+      "iOSClient/Share/NCShareNetworkingDelegate.swift",
+      "iOSClient/Share/NCSharePaging.swift",
+      "iOSClient/Share/NCShareUserCell.swift",
+      "iOSClient/Share/Shareable.swift",
+      "iOSClient/Terms of service/NCTermOfServiceModel.swift",
+      "iOSClient/Terms of service/NCTermOfServiceView.swift",
+      "iOSClient/Transfers/NCTransfersModel.swift",
+      "iOSClient/Transfers/NCTransfersView.swift",
+      "iOSClient/Trash/Cell/NCTrashGridCell.swift",
+      "iOSClient/Trash/Cell/NCTrashListCell.swift",
+      "iOSClient/Trash/NCTrash+CollectionView.swift",
+      "iOSClient/Trash/NCTrash+Networking.swift",
+      "iOSClient/Trash/NCTrash.swift",
+      "iOSClient/Trash/NCTrashSelectTabBar.swift",
+      "iOSClient/Utility/Maintenance.swift",
+      "iOSClient/Utility/MigrationMultiDomains.swift",
+      "iOSClient/Utility/NCActivityIndicator.swift",
+      "iOSClient/Utility/NCAskAuthorization.swift",
+      "iOSClient/Utility/NCCameraRoll.swift",
+      "iOSClient/Utility/NCPopupViewController.swift",
+      "iOSClient/Utility/NCSVGRenderer.swift",
+      "iOSClient/Utility/NCStoreReview.swift",
+      "iOSClient/Utility/NCUtility.swift",
+      "iOSClient/Utility/NCUtilityFileSystem.swift",
+      "iOSClient/Utility/NYMnemonic/NYMnemonic.h",
+      "iOSClient/Utility/NYMnemonic/NYMnemonic.m",
+      "iOSClient/Utility/PKCS12.swift",
+      "iOSClient/Utility/Passcode/NCPasscodeModel.swift",
+      "iOSClient/Utility/Passcode/NCPasscodeView.swift",
+      "iOSClient/Viewer/NCViewer.swift",
+      "iOSClient/Viewer/NCViewerMedia/Content/Audio/Controls/NCAudioAdaptiveControlsView.swift",
+      "iOSClient/Viewer/NCViewerMedia/Content/Audio/NCAudioViewerContentView.swift",
+      "iOSClient/Viewer/NCViewerMedia/Content/Image/Controls/NCImageControlsView.swift",
+      "iOSClient/Viewer/NCViewerMedia/Content/Image/NCImageZoomView.swift",
+      "iOSClient/Viewer/NCViewerMedia/Content/Image/NCLivePhotoViewerContentView.swift",
+      "iOSClient/Viewer/NCViewerMedia/Content/Video/AVPlayer/NCVideoAVPlayerViewController.swift",
+      "iOSClient/Viewer/NCViewerMedia/Content/Video/Controls/NCVideoAdaptiveControlsView.swift",
+      "iOSClient/Viewer/NCViewerMedia/Content/Video/Controls/NCVideoControlsView.swift",
+      "iOSClient/Viewer/NCViewerMedia/Content/Video/NCVideoPlaybackController.swift",
+      "iOSClient/Viewer/NCViewerMedia/Content/Video/NCVideoPlaybackCoverView.swift",
+      "iOSClient/Viewer/NCViewerMedia/Content/Video/NCVideoViewerContentView.swift",
+      "iOSClient/Viewer/NCViewerMedia/Core/NCMediaPlaybackOptions.swift",
+      "iOSClient/Viewer/NCViewerMedia/Core/NCMediaViewerModel.swift",
+      "iOSClient/Viewer/NCViewerMedia/NCMediaViewerHostingController.swift",
+      "iOSClient/Viewer/NCViewerMedia/NCMediaViewerPresenter.swift",
+      "iOSClient/Viewer/NCViewerMedia/Views/Controls/NCMediaAdaptiveControlsView.swift",
+      "iOSClient/Viewer/NCViewerMedia/Views/Controls/NCMediaAdaptivePagingFooterView.swift",
+      "iOSClient/Viewer/NCViewerMedia/Views/NCMediaViewerPageView.swift",
+      "iOSClient/Viewer/NCViewerMedia/Views/NCMediaViewerPagingView.swift",
+      "iOSClient/Viewer/NCViewerMedia/Views/NCMediaViewerThumbnail.swift",
+      "iOSClient/Viewer/NCViewerMedia/Views/NCMediaViewerView.swift",
+      "iOSClient/Viewer/NCViewerPDF/NCViewerPDFSearch.swift",
+      "iOSClient/Viewer/NCViewerQuickLook/NCViewerQuickLook.swift",
+      "iOSClient/Viewer/NCViewerQuickLook/NCViewerQuickLookView.swift"
+    ],
+    "photo_library": [
+      "BackgroundUploadExtension/BackgroundUploadExtension+Accounts.swift",
+      "BackgroundUploadExtension/BackgroundUploadExtension+Jobs.swift",
+      "BackgroundUploadExtension/NCBackgroundUploadExtensionManager.swift",
+      "Brand/iOSClient.plist",
+      "iOSClient/Main/Create/Upload Assets/NCUploadAssetsModel.swift",
+      "iOSClient/Main/NCPickerViewController.swift",
+      "iOSClient/Menu/NCContextMenuPlus.swift",
+      "iOSClient/Networking/NCNetworking+TransferDelegate.swift",
+      "iOSClient/Networking/NCNetworkingProcess.swift",
+      "iOSClient/SceneDelegate.swift",
+      "iOSClient/Settings/AutoUpload/NCAutoUploadModel.swift",
+      "iOSClient/Settings/AutoUpload/Utility/NCAutoUploadCounter.swift",
+      "iOSClient/Settings/SelectAlbum/AlbumModel.swift",
+      "iOSClient/Utility/NCAskAuthorization.swift",
+      "iOSClient/Utility/NCSaveLivePhoto.swift"
+    ]
+  },
+  "xtool_revision": "4af76c8807293861beb9fe948b781477ec3d35bf",
+  "xtool_citations": {
+    "original_host_compiler": {
+      "path": "Sources/PackLib/OriginalHostCompiler.swift",
+      "lines": 335,
+      "sha256": "382c4de1a7c4787538d6f4057ef9b6b8f53aaaa6fed9ca3a0511078cf77dd17c"
+    },
+    "native_resource_compiler": {
+      "path": "Sources/PackLib/NativeResourceCompiler.swift",
+      "lines": 144,
+      "sha256": "90edeb0ff7e3140f3456998f6d6ce33541136b959bcd39df7ac642e421475fbd"
+    },
+    "pack_schema": {
+      "path": "Sources/PackLib/PackSchema.swift",
+      "lines": 458,
+      "sha256": "41ba495f4afa2a2cbd783c7817635852893714cdf1b2fde98e5988eddceaae56"
+    },
+    "original_host_build": {
+      "path": "Sources/XToolSupport/OriginalHostBuildOperation.swift",
+      "lines": 321,
+      "sha256": "f4acdb44e7cd7a6ea71a6179952482019db0c08b5d4aae06a2f18d53dace0cd7"
+    },
+    "appex_docs": {
+      "path": "Documentation/xtool.docc/Appex.md",
+      "lines": 143,
+      "sha256": "c5c38320f207bef417495777423372a1b60fcfb0a332d76ff5238508cd222bc8"
+    }
+  },
+  "blockers": [
+    {
+      "id": "B1",
+      "title": "Swift/Objective-C two-phase build (generated Nextcloud-Swift.h)",
+      "evidence": {
+        "objc_sources": [
+          "iOSClient/PushNotification/NCPushNotificationEncryption.m",
+          "iOSClient/Extensions/UIImage+animatedGIF.m",
+          "iOSClient/Utility/NYMnemonic/NYMnemonic.m",
+          "iOSClient/Networking/E2EE/NCEndToEndEncryption.m"
+        ],
+        "swift_objc_header_setting": null,
+        "generated_header_imports": [
+          "iOSClient/PushNotification/NCPushNotificationEncryption.m",
+          "iOSClient/Networking/E2EE/NCEndToEndEncryption.m"
+        ],
+        "bridging_header": "iOSClient/Nextcloud-Bridging-Header.h",
+        "bridging_header_imports": [
+          "#import \"NCEndToEndEncryption.h\"",
+          "#import \"NYMnemonic.h\"",
+          "#import \"UIImage+animatedGIF.h\"",
+          "#import \"NCPushNotificationEncryption.h\""
+        ],
+        "xtool": "Sources/PackLib/OriginalHostCompiler.swift compiles Objective-C before Swift and never emits -Swift.h"
+      },
+      "impact": "The four Objective-C translation units import the Swift-generated header because they call Swift types (for example NCUtilityFileSystem). An external host compile without Xcode's two-phase Swift->ObjC header pass cannot compile them."
+    },
+    {
+      "id": "B2",
+      "title": "Xcode-only .intentdefinition code generation",
+      "evidence": {
+        "files": [
+          "Widget/Intent/Base.lproj/Intent.intentdefinition"
+        ],
+        "app_target_intent_strings": [
+          "Widget/Intent/en.lproj/Intent.strings",
+          "Widget/Intent/eu.lproj/Intent.strings",
+          "Widget/Intent/ca.lproj/Intent.strings",
+          "Widget/Intent/zh-Hans.lproj/Intent.strings",
+          "Widget/Intent/cs-CZ.lproj/Intent.strings"
+        ],
+        "build_setting": "SWIFT_EMIT_LOC_STRINGS / intentbuilderc is an Xcode build tool"
+      },
+      "impact": "SiriKit intent classes are generated by Xcode's intent compiler. The sources reference the generated types; no Linux replacement exists in the pinned toolchain."
+    },
+    {
+      "id": "B3",
+      "title": "No app-extension graph in the pinned xtool v2 host path",
+      "evidence": {
+        "targets": 12,
+        "extensions": [
+          {
+            "name": "Action Assistant",
+            "product_type": "com.apple.product-type.app-extension",
+            "sources": 10,
+            "source_kinds": {
+              "swift": 10
+            },
+            "resources": 2,
+            "entitlements": "$(SRCROOT)/Brand/Action_Assistant.entitlements",
+            "info_plist": "$(SRCROOT)/Brand/Action_Assistant.plist",
+            "deployment_target": "",
+            "swift_conditions": "$(inherited) EXTENSION"
+          },
+          {
+            "name": "BackgroundUploadExtension",
+            "product_type": "com.apple.product-type.extensionkit-extension",
+            "sources": 36,
+            "source_kinds": {
+              "swift": 36
+            },
+            "resources": 0,
+            "entitlements": "$(SRCROOT)/Brand/BackgroundUploadExtension.entitlements",
+            "info_plist": "$(SRCROOT)/Brand/BackgroundUploadExtension.plist",
+            "deployment_target": "27.0",
+            "swift_conditions": "$(inherited) EXTENSION EXTENSION_BACKGROUNDUPLOAD"
+          },
+          {
+            "name": "File Provider Extension",
+            "product_type": "com.apple.product-type.app-extension",
+            "sources": 33,
+            "source_kinds": {
+              "swift": 33
+            },
+            "resources": 2,
+            "entitlements": "$(SRCROOT)/Brand/File_Provider_Extension.entitlements",
+            "info_plist": "$(SRCROOT)/Brand/File_Provider_Extension.plist",
+            "deployment_target": "",
+            "swift_conditions": "$(inherited) EXTENSION EXTENSION_FILE_PROVIDER_EXTENSION"
+          },
+          {
+            "name": "File Provider Extension UI",
+            "product_type": "com.apple.product-type.app-extension",
+            "sources": 34,
+            "source_kinds": {
+              "swift": 34
+            },
+            "resources": 101,
+            "entitlements": "$(SRCROOT)/Brand/File_Provider_Extension_UI.entitlements",
+            "info_plist": "$(SRCROOT)/Brand/File_Provider_Extension_UI.plist",
+            "deployment_target": "",
+            "swift_conditions": "$(inherited) EXTENSION EXTENSION_FILE_PROVIDER_EXTENSION EXTENSION_FILE_PROVIDER_EXTENSION_UI"
+          },
+          {
+            "name": "Notification Service Extension",
+            "product_type": "com.apple.product-type.app-extension",
+            "sources": 54,
+            "source_kinds": {
+              "m": 1,
+              "swift": 53
+            },
+            "resources": 2,
+            "entitlements": "$(SRCROOT)/Brand/Notification_Service_Extension.entitlements",
+            "info_plist": "$(SRCROOT)/Brand/Notification_Service_Extension.plist",
+            "deployment_target": "",
+            "swift_conditions": "$(inherited) EXTENSION EXTENSION_NOTIFICATION_SERVICE"
+          },
+          {
+            "name": "Share",
+            "product_type": "com.apple.product-type.app-extension",
+            "sources": 101,
+            "source_kinds": {
+              "m": 1,
+              "swift": 100
+            },
+            "resources": 101,
+            "entitlements": "$(SRCROOT)/Brand/Share.entitlements",
+            "info_plist": "$(SRCROOT)/Brand/Share.plist",
+            "deployment_target": "",
+            "swift_conditions": "$(inherited) EXTENSION EXTENSION_SHARE"
+          },
+          {
+            "name": "Widget",
+            "product_type": "com.apple.product-type.app-extension",
+            "sources": 118,
+            "source_kinds": {
+              "intentdefinition": 1,
+              "m": 1,
+              "strings": 49,
+              "swift": 67
+            },
+            "resources": 100,
+            "entitlements": "$(SRCROOT)/Brand/Widget.entitlements",
+            "info_plist": "$(SRCROOT)/Brand/Widget.plist",
+            "deployment_target": "",
+            "swift_conditions": "$(inherited) EXTENSION EXTENSION_WIDGET"
+          },
+          {
+            "name": "WidgetDashboardIntentHandler",
+            "product_type": "com.apple.product-type.app-extension",
+            "sources": 105,
+            "source_kinds": {
+              "intentdefinition": 1,
+              "strings": 49,
+              "swift": 55
+            },
+            "resources": 1,
+            "entitlements": "$(SRCROOT)/Brand//WidgetDashboardIntentHandler.entitlements",
+            "info_plist": "$(SRCROOT)/Brand/WidgetDashboardIntentHandler.plist",
+            "deployment_target": "",
+            "swift_conditions": "$(inherited) EXTENSION EXTENSION_WIDGETDASHBOARDINTENTHANDLER"
+          }
+        ],
+        "extensionkit": [
+          {
+            "name": "BackgroundUploadExtension",
+            "product_type": "com.apple.product-type.extensionkit-extension",
+            "sources": 36,
+            "source_kinds": {
+              "swift": 36
+            },
+            "resources": 0,
+            "entitlements": "$(SRCROOT)/Brand/BackgroundUploadExtension.entitlements",
+            "info_plist": "$(SRCROOT)/Brand/BackgroundUploadExtension.plist",
+            "deployment_target": "27.0",
+            "swift_conditions": "$(inherited) EXTENSION EXTENSION_BACKGROUNDUPLOAD"
+          }
+        ],
+        "xtool": "Sources/XToolSupport/OriginalHostBuildOperation.swift assembles one host app; Sources/PackLib/Planner.swift only understands SwiftPM appex products",
+        "copy_phases": 13
+      },
+      "impact": "Eight extension bundles (File Provider, File Provider UI, Share, Widget, Widget intent handler, Notification Service, Action Assistant, Background Upload) cannot be embedded by the v2 external host build. BackgroundUploadExtension is ExtensionKit, which the pinned xtool explicitly does not support."
+    },
+    {
+      "id": "B4",
+      "title": "Resource compilers do not cover 25 .xib, 107 .stringsdict and Icon Composer .icon",
+      "evidence": {
+        "xib_count": 25,
+        "xibs": [
+          "iOSClient/Activity/NCActivityCommentView.xib",
+          "iOSClient/Main/Collection Common/Cell/NCGridCell.xib",
+          "iOSClient/Main/Collection Common/Cell/NCListCell.xib",
+          "iOSClient/Main/Collection Common/Cell/NCPhotoCell.xib",
+          "iOSClient/Main/Collection Common/Cell/NCRecommendationsCell.xib",
+          "iOSClient/Main/Collection Common/Section Header Footer/NCSectionFirstHeader.xib",
+          "iOSClient/Main/Collection Common/Section Header Footer/NCSectionFirstHeaderEmptyData.xib",
+          "iOSClient/Main/Collection Common/Section Header Footer/NCSectionFooter.xib",
+          "iOSClient/Main/Collection Common/Section Header Footer/NCSectionHeader.xib",
+          "iOSClient/Main/Create/NCCreateFormUploadConflictCell.xib"
+        ],
+        "stringsdict_count": 107,
+        "stringsdicts": [
+          "iOSClient/Supporting Files/af.lproj/Localizable.stringsdict",
+          "iOSClient/Supporting Files/an.lproj/Localizable.stringsdict",
+          "iOSClient/Supporting Files/ar.lproj/Localizable.stringsdict",
+          "iOSClient/Supporting Files/ast.lproj/Localizable.stringsdict",
+          "iOSClient/Supporting Files/az.lproj/Localizable.stringsdict",
+          "iOSClient/Supporting Files/be.lproj/Localizable.stringsdict",
+          "iOSClient/Supporting Files/bg_BG.lproj/Localizable.stringsdict",
+          "iOSClient/Supporting Files/bn_BD.lproj/Localizable.stringsdict",
+          "iOSClient/Supporting Files/br.lproj/Localizable.stringsdict",
+          "iOSClient/Supporting Files/bs.lproj/Localizable.stringsdict"
+        ],
+        "icon_bundles": [
+          "AppIcon.icon"
+        ],
+        "xtool": "Sources/PackLib/NativeResourceCompiler.swift accepts only .xcassets, .storyboard and .strings"
+      },
+      "impact": "Interface Builder xibs, plural localizations and the AppIcon.icon bundle are not compiled by xtool's native resource compiler; copying them raw does not produce loadable nibs or a valid app icon."
+    },
+    {
+      "id": "B5",
+      "title": "SwiftPM source dependencies have no xtool v2 producer",
+      "evidence": {
+        "pins": 36,
+        "build_from_source": 23,
+        "binary": 13,
+        "missing_pins": [
+          "alamofire",
+          "grdb.swift",
+          "nextcloudkit",
+          "realm-core",
+          "realm-swift"
+        ],
+        "xtool": "Sources/PackLib/PackSchema.swift FrameworkProducerKind is gradle|prebuilt only"
+      },
+      "impact": "NextcloudKit, Realm/RealmCore, GRDB, Alamofire and the other source-built packages must be cross-built first. The pinned v2 manifest cannot consume SwiftPM products, so the host link graph cannot be expressed faithfully."
+    },
+    {
+      "id": "B6",
+      "title": "Unit/UI test bundles require xcodebuild build-for-testing",
+      "evidence": {
+        "unit_tests": {
+          "name": "NextcloudUnitTests",
+          "product_type": "com.apple.product-type.bundle.unit-test",
+          "sources": 36,
+          "source_kinds": {
+            "swift": 36
+          },
+          "resources": 0,
+          "entitlements": "",
+          "info_plist": "",
+          "deployment_target": "17.0",
+          "swift_conditions": ""
+        },
+        "ui_tests": {
+          "name": "NextcloudUITests",
+          "product_type": "com.apple.product-type.bundle.ui-testing",
+          "sources": 14,
+          "source_kinds": {
+            "swift": 14
+          },
+          "resources": 0,
+          "entitlements": "",
+          "info_plist": "",
+          "deployment_target": "17.0",
+          "swift_conditions": ""
+        },
+        "test_imports": "@testable import Nextcloud",
+        "xtool": "No test-bundle product in OriginalHostBuildOperation; x86sim test needs an .xctestrun or .xctest"
+      },
+      "impact": "The 36-file unit-test target cannot be built by the external host path; XCTest execution is blocked even if an app bundle existed. External UITA automation remains possible in principle."
+    },
+    {
+      "id": "B7",
+      "title": "Missing GoogleService-Info.plist in the resource phase",
+      "evidence": {
+        "resource_reference": "GoogleService-Info.plist (sourceTree=SOURCE_ROOT)",
+        "upstream_workaround": ".github/workflows/xcode.yml downloads Firebase's mock plist"
+      },
+      "impact": "The project references a root plist that is not in the repository; the qualification workflow must fetch the public mock plist, exactly as upstream CI does. Runtime FirebaseApp.configure also needs it."
+    }
+  ],
+  "positives": [
+    "No PBXShellScriptBuildPhase: there is no opaque Xcode build script to reproduce.",
+    "The app entry point is a normal @main UIApplicationDelegate (iOSClient/AppDelegate.swift).",
+    "No CocoaPods/Carthage/Tuist/Bazel: all third-party code is SwiftPM (36 pins).",
+    "Deployment target (17.0) is below the pinned iOS 27.2 simulator runtime (24B8117)."
+  ]
+}
