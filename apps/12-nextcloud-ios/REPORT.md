@@ -14,7 +14,7 @@
 
 | Dimension | Verdict | Basis |
 |---|---|---|
-| **Build** | **BLOCKED — ExtensionKit `exutil` missing after #30/#47 fixes** | With x86sim `45d3996ea` (PR #61), the OpenSSL case-insensitive header alias resolves `Share` and the build compiles all SwiftPM packages, all Swift sources and every Foundation extension link. It then fails at `AppExtensionPListGenerator`: `unable to spawn process 'exutil'` for `BackgroundUploadExtension` (the app's only ExtensionKit target). Filed as `ios-linux/xtool#49`. #30 and #47 are verified fixed. |
+| **Build** | **BLOCKED — x86sim `ibtool` rejects an app-owned xib (after #49 fixed)** | With x86sim `585058e79` (PR #63), `exutil` works and **all eight extensions, including ExtensionKit `BackgroundUploadExtension`, link**. The build then fails compiling `iOSClient/Viewer/NCViewerPDF/NCViewerPDFSearchCell.xib`: `systemGrayColor has no fallback` and `<label> with constraints not supported`. Filed as `ios-linux/xtool#51`. #30, #47 and #49 are verified fixed. |
 | **Runtime** | **NOT RUN — no simulator `.app` was produced** | x86sim install/launch/lifecycle never reachable |
 | **Feature** | **IMPLEMENTED IN SOURCE — NOT RUNTIME-VERIFIED** | All nine focus areas have real implementations; no runtime evidence can be claimed |
 | **Overall** | **BLOCKED (build)** | No app bundle, therefore no launch, feature or performance verdict |
@@ -57,7 +57,7 @@ No application source, project setting, dependency, `xtool`, `x86sim`, `metal2vu
 | Phase B sanitized logs (native + probe) | [`evidence/phase-b-native/`](./evidence/phase-b-native/) |
 | Phase B sanitized logs (xtool fallback) | [`evidence/phase-b/`](./evidence/phase-b/) |
 | Public Phase A run | https://github.com/p2pKit/fb3cbgcbnf/actions/runs/47728165244 |
-| Final Phase B run (native xcodebuild, after x86sim PR #61) | https://github.com/ios-linux/ios-linux-qualification/actions/runs/47771014486 |
+| Final Phase B run (native xcodebuild, after x86sim PR #63) | https://github.com/ios-linux/ios-linux-qualification/actions/runs/47803209359 |
 | Isolated `x86sim tool ibtool` probe (#30 v3) | https://github.com/ios-linux/ios-linux-qualification/actions/runs/47758210897 |
 | Final Phase B run (xtool fallback) | https://github.com/ios-linux/ios-linux-qualification/actions/runs/47732591252 |
 | Evidence artifact | `campaign-12-nextcloud-ios-evidence` (7-day retention) |
@@ -140,7 +140,8 @@ xcodebuild -project Nextcloud.xcodeproj -scheme Nextcloud -configuration Debug \
 | 47751574716 | isolated `x86sim tool ibtool --compile` probe | confirmed PR #53 regression outside `xcodebuild` |
 | 47758210897 | isolated probe, x86sim PR #56 (`595fa3a5f`) | **#30 fixed: `injected 3 <barButtonItem> and 1 <navigationItem>`, nib written, exit 0** |
 | 47758779885 | native, x86sim PR #56 | xib passes; `'openssl/provider.h' file not found (in target 'Share')` |
-| **47771014486** | native, x86sim PR #61 (`45d3996ea`) | **#47 fixed; all Swift/targets compile; ExtensionKit `exutil` missing** (`unable to spawn process 'exutil'` for `BackgroundUploadExtension`) |
+| 47771014486 | native, x86sim PR #61 (`45d3996ea`) | #47 fixed; all Swift/targets compile; ExtensionKit `exutil` missing |
+| **47803209359** | native, x86sim PR #63 (`585058e79`) | **#49 fixed: all extensions link (incl. ExtensionKit); app xib `NCViewerPDFSearchCell.xib` fails on `systemGrayColor` / `<label>` constraints (`#51`)** |
 
 The native route got substantially further: `xcodebuild` resolved the 124-target dependency
 graph, downloaded and compiled the SwiftPM packages (including Realm/Realm Core C++ and GRDB),
@@ -171,7 +172,10 @@ this xib: the probe and app build both log `injected 3 <barButtonItem> and 1 <na
 and produce the nib. With x86sim `45d3996ea` (PR #61), the Share extension also links with
 `-framework OpenSSL`; `#47` is verified fixed. The remaining failure is the **ExtensionKit target**
 `BackgroundUploadExtension`: `exutil generate-appextension-plist` is not available, so the build
-stops at `AppExtensionPListGenerator`. Filed as `ios-linux/xtool#49`.
+stops at `AppExtensionPListGenerator` in earlier builds; with x86sim `585058e79` (PR #63) that
+is fixed and every extension links. The current failure is an app-owned xib,
+`NCViewerPDFSearchCell.xib`: `systemGrayColor has no fallback` and `<label> with constraints not
+supported`. Filed as `ios-linux/xtool#51`.
 
 **Route B (pinned `xtool.yml` v2 host)** is blocked by the host compiler and dependency
 producer. It can compile an original Swift/Objective-C host, but it cannot express this
@@ -284,8 +288,11 @@ gh workflow run campaign-14app-runner.yml \
   (`Share` target: `'openssl/provider.h' file not found`). **Verified fixed on x86sim
   `45d3996ea` (PR #61)** with the harness workaround removed.
 - **[ios-linux/xtool#49](https://github.com/ios-linux/xtool/issues/49)** — Swift Build
-  `xcodebuild`: missing `exutil` for ExtensionKit `AppExtensionPListGenerator`
-  (`BackgroundUploadExtension`), the current final build blocker.
+  `xcodebuild`: missing `exutil` for ExtensionKit `AppExtensionPListGenerator`; **verified fixed
+  on x86sim `585058e79` (PR #63)**.
+- **[ios-linux/xtool#51](https://github.com/ios-linux/xtool/issues/51)** — x86sim `ibtool` rejects
+  `NCViewerPDFSearchCell.xib` (`systemGrayColor` fallback, `<label>` with constraints); current
+  final build blocker.
 
 A separate dispatch (47762801014) failed before the script because the central runner's
 `campaign-14app-runner.yml` temporarily pinned a non-existent x86sim ref
