@@ -227,6 +227,11 @@ if [[ -z "$SIM_APP" ]]; then
   SIM_APP=$(find "$WORK_DIR" -maxdepth 6 -name 'Ice Cubes.app' -path '*iphonesimulator*' -print -quit 2>/dev/null)
 fi
 if [[ -n "$SIM_APP" ]]; then
+  # The product's CFBundleIdentifier is <prefix>.IceCubesApp (PRODUCT_BUNDLE_IDENTIFIER in the
+  # project), NOT the harness prefix. launch/terminate/UITA must use the real one.
+  APP_ID=$(python3 -c 'import plistlib,sys;print(plistlib.load(open(sys.argv[1],"rb"))["CFBundleIdentifier"])' "$SIM_APP/Info.plist" 2>/dev/null || echo "")
+  [[ -n "$APP_ID" ]] || APP_ID="$BUNDLE_ID"
+  echo "app_id=$APP_ID" | tee -a "$EVIDENCE_DIR/host.txt"
   {
     echo "simulator_app=$SIM_APP"
     echo "simulator_app_size_mb=$(du -sm "$SIM_APP" 2>/dev/null | cut -f1)"
@@ -332,7 +337,7 @@ else
 
     local t0 t1
     t0=$(date +%s%3N)
-    run_step "runtime:$fid:launch" 180 "$X86SIM_BIN" --phone "$device" app "$BUNDLE_ID"
+    run_step "runtime:$fid:launch" 180 "$X86SIM_BIN" --phone "$device" app "$APP_ID"
     t1=$(date +%s%3N)
     {
       echo "### Phase C metrics ($fid)"
@@ -347,10 +352,10 @@ else
     # lifecycle: home → relaunch, then terminate → relaunch
     run_step "runtime:$fid:home" 120 "$X86SIM_BIN" --phone "$device" home
     t0=$(date +%s%3N)
-    run_step "runtime:$fid:relaunch" 180 "$X86SIM_BIN" --phone "$device" app "$BUNDLE_ID"
+    run_step "runtime:$fid:relaunch" 180 "$X86SIM_BIN" --phone "$device" app "$APP_ID"
     t1=$(date +%s%3N)
     echo "- warm relaunch: $((t1 - t0)) ms" >> "$EVIDENCE_DIR/phase-cde/summary.md"
-    run_step "runtime:$fid:terminate" 120 "$X86SIM_BIN" --phone "$device" terminate "$BUNDLE_ID"
+    run_step "runtime:$fid:terminate" 120 "$X86SIM_BIN" --phone "$device" terminate "$APP_ID"
 
     # Phase D/E through ui-test-actions (ios / x86sim backend) driven by our probe script.
     if [[ -d "${UITA_DIR:-}" && -f "$UITA_DIR/lifecycle.py" ]]; then
@@ -363,13 +368,14 @@ else
       (
         export UI_TEST_ACTION_PATH="$UITA_DIR" RUNNER_TEMP="$WORK_DIR" GITHUB_OUTPUT="$conn_out"
         export UI_TEST_TARGET=ios UI_TEST_IOS_BACKEND=x86sim UI_TEST_IOS_X86SIM="$X86SIM_BIN"
-        export UI_TEST_DEVICE="$device" UI_TEST_APP_IDS="$BUNDLE_ID"
-        export UI_TEST_APP_INSTALLS="{\"$BUNDLE_ID\":\"$SIM_APP\"}"
+        export UI_TEST_TRANSPORT=local UI_TEST_TRANSPORT_FALLBACK=none
+        export UI_TEST_DEVICE="$device" UI_TEST_APP_IDS="$APP_ID"
+        export UI_TEST_APP_INSTALLS="{\"$APP_ID\":\"$SIM_APP\"}"
         export UI_TEST_TOKEN_SHA256="$token_sha" UI_TEST_DURATION=25 UI_TEST_STARTUP_TIMEOUT=240
-        export UI_TEST_LAUNCH="'$X86SIM_BIN' --phone '$device' install '$SIM_APP'; '$X86SIM_BIN' --phone '$device' app '$BUNDLE_ID'"
+        export UI_TEST_LAUNCH="'$X86SIM_BIN' --phone '$device' install '$SIM_APP'; '$X86SIM_BIN' --phone '$device' app '$APP_ID'"
         cat > "$WORK_DIR/ready-$fid.sh" <<READY
 #!/usr/bin/env bash
-exec '$X86SIM_BIN' --phone '$device' app-state '$BUNDLE_ID' --json | python3 -c 'import json,sys; a=json.load(sys.stdin)["apps"][0]; sys.exit(0 if a["installed"] and a["running"] else 1)'
+exec '$X86SIM_BIN' --phone '$device' app-state '$APP_ID' --json | python3 -c 'import json,sys; a=json.load(sys.stdin)["apps"][0]; sys.exit(0 if a["installed"] and a["running"] else 1)'
 READY
         chmod +x "$WORK_DIR/ready-$fid.sh"
         export UI_TEST_READY="bash '$WORK_DIR/ready-$fid.sh'"
@@ -381,7 +387,7 @@ READY
         cp -f "$conn" "$out/connection.json"
         run_step "phaseDE:$fid" 1500 python3 "$APP_DIR/ui-test/ice_cubes_uitest.py" \
           --connection "$conn" --token-file "$WORK_DIR/ui-token-$fid" \
-          --agent-py "$UITA_DIR/agent.py" --bundle-id "$BUNDLE_ID" --fidelity "$fid" \
+          --agent-py "$UITA_DIR/agent.py" --bundle-id "$APP_ID" --fidelity "$fid" \
           --evidence "$out/ui" --out "$out/ui-results.json"
         # stop the session cleanly
         touch "$(dirname "$conn")/stop" || true
@@ -394,9 +400,17 @@ READY
       journal "phaseDE:$fid" "blocked" 0 "" "UITA_DIR not present"
     fi
 
+    # SwiftPM unit tests need a live phone: run them in the 1x pass, before the device goes away.
+    if [[ "$fid" == "1x" ]] && (( $(remaining) > 1500 )); then
+      for pkg in Models NetworkClient Env StatusKit Account Timeline; do
+        [[ -f "$SRC/Packages/$pkg/Package.swift" ]] || continue
+        run_step "tests:$pkg" 500 "$X86SIM_BIN" dev test --xctest "$SRC/Packages/$pkg"
+      done
+    fi
+
     # No pool: capture the phone directly, then stop and delete it.
     run_step "runtime:$fid:capture" 300 "$X86SIM_BIN" capture "$device" --out "$out/x86sim" --label "phase-$fid"
-    run_step "runtime:$fid:down" 180 "$X86SIM_BIN" device delete "$device" --stop
+    run_step "runtime:$fid:down" 180 bash -c "\"$X86SIM_BIN\" device delete \"$device\" --stop || true"
   }
 
   if [[ -n "$CI_SCRIPT" ]]; then
@@ -413,15 +427,7 @@ READY
 fi
 
 # ------------------------------------------------------------------------------- 5. SPM tests
-TEST_DEVICE=$(cat "$WORK_DIR/device-1x.txt" 2>/dev/null || true)
-if [[ -n "$TEST_DEVICE" && "$QUAL_PHASE" != "build" ]] && (( $(remaining) > 900 )); then
-  for pkg in Models NetworkClient Env StatusKit Account Timeline; do
-    [[ -f "$SRC/Packages/$pkg/Package.swift" ]] || continue
-    run_step "tests:$pkg" 600 "$X86SIM_BIN" dev test --xctest "$SRC/Packages/$pkg" --phone "$TEST_DEVICE"
-  done
-else
-  journal "tests:spm" "blocked" 0 "" "no booted device (Phase C blocked) or no budget; phase=$QUAL_PHASE"
-fi
+journal "tests:spm" "skipped" 0 "" "run inside the 1x pass (device has to be alive); phase=$QUAL_PHASE"
 
 # ---------------------------------------------------------------------------------- 6. summary
 python3 - "$RESULTS" "$FAILED" "$QUAL_PHASE" "$QUAL_MODE" "$(elapsed)" "$SIM_APP" <<'PY'
