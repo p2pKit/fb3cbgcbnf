@@ -348,6 +348,36 @@ else
     run_step "runtime:$fid:ax-tree" 180 bash -c \
       "'$X86SIM_BIN' --phone '$device' snapshot --json > '$out/launch-tree.json'"
 
+    # Ice Cubes asks for notification permission on first launch. That alert belongs to SpringBoard,
+    # so ui-test-actions' tree.snapshot sees no app nodes while it is up (and alert.* cannot reach
+    # it). Tap the alert button by coordinates taken from the AX snapshot - the same thing a person
+    # would do - so the app UI becomes automatable. Read-only qualification: always decline.
+    "$X86SIM_BIN" --phone "$device" snapshot --json > "$out/alert-before.json" 2>/dev/null || true
+    target=$(python3 - "$out/alert-before.json" <<'PYALERT'
+import json, sys
+try:
+    d = json.load(open(sys.argv[1]))
+except Exception:
+    raise SystemExit(0)
+els = d.get("elements", [])
+alert = any("Would Like to Send You Notifications" in (e.get("label") or "") for e in els)
+if not alert:
+    raise SystemExit(0)
+for want in ("Don\u2019t Allow", "Don't Allow", "Allow"):
+    for e in els:
+        if (e.get("label") or "").strip() == want and str(e.get("role")) == "button":
+            x, y, w, h = e.get("frame")
+            print(int(x + w / 2), int(y + h / 2))
+            raise SystemExit(0)
+PYALERT
+)
+    if [[ -n "$target" ]]; then
+      read -r tx ty <<< "$target"
+      echo "permission alert declined at ${tx},${ty}" | tee -a "$EVIDENCE_DIR/host.txt"
+      "$X86SIM_BIN" --phone "$device" tap "$tx" "$ty" >/dev/null 2>&1 || true
+      sleep 3
+    fi
+
     # Did the app actually come to the front? Poll for up to 3 minutes and keep a timeline: a
     # slow first frame (CPU-only rendering) and a hung main thread look identical in one snapshot.
     : > "$out/front-timeline.txt"
