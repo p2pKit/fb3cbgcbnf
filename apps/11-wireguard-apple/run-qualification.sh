@@ -331,7 +331,8 @@ import sys
 path = sys.argv[1]
 text = open(path).read()
 needle = "  extraLinkerFlags:\n"
-add = "  extraLinkerFlags:\n    - -sdk_version\n    - \"18.0\"\n"
+add = ("  extraLinkerFlags:\n    - -platform_version\n    - ios-simulator\n"
+       "    - \"15.0\"\n    - \"18.0\"\n")
 if needle in text:
     text = text.replace(needle, add, 1)
 else:
@@ -348,6 +349,32 @@ PYLEGACY
       local ldsym; ldsym=$(find "$APP_TREE/xtool" -maxdepth 1 -name '*.dSYM' -type d | head -n1)
       [[ -n "$ldsym" ]] && cp -a "$ldsym" "$BUILD/WireGuard-legacy-sdk.app.dSYM" || true
       record PASS "build: legacy-SDK .app produced" "$(du -sh "$BUILD/WireGuard-release-legacy-sdk.app" | cut -f1)"
+      python3 - "$BUILD/WireGuard-release.app/WireGuard" "$BUILD/WireGuard-release-legacy-sdk.app/WireGuard" \
+        > "$BUILD/lc-build-version.txt" <<'PYBUILDVER'
+import struct, sys
+def lc(path):
+    data = open(path, "rb").read()
+    if struct.unpack("<I", data[:4])[0] != 0xfeedfacf:
+        return "not a 64-bit Mach-O"
+    ncmds = struct.unpack("<I", data[16:20])[0]
+    off = 32
+    for _ in range(ncmds):
+        cmd, size = struct.unpack("<II", data[off:off+8])
+        if cmd == 0x32:
+            platform, minos, sdk, _tools = struct.unpack("<IIII", data[off+8:off+24])
+            fmt = lambda v: f"{v>>16}.{(v>>8)&0xff}.{v&0xff}"
+            return f"platform={platform} minos={fmt(minos)} sdk={fmt(sdk)}"
+        off += size
+    return "no LC_BUILD_VERSION"
+for path in sys.argv[1:]:
+    print(path.rsplit("/", 2)[-2], "->", lc(path))
+PYBUILDVER
+      cat "$BUILD/lc-build-version.txt"
+      if grep -q "sdk=18" "$BUILD/lc-build-version.txt"; then
+        record PASS "build: legacy .app records the lowered SDK version" "$(tail -n1 "$BUILD/lc-build-version.txt")"
+      else
+        record FINDING "build: legacy .app SDK version not lowered" "$(tail -n1 "$BUILD/lc-build-version.txt")"
+      fi
     else
       record FAIL "build: legacy-SDK .app produced" "no WireGuard.app"
     fi
