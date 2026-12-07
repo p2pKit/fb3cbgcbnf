@@ -203,6 +203,10 @@ print("patched Swift SDK default properties")
 PATCH_SDK
 fi
 export PYTHONDONTWRITEBYTECODE=1
+if ! command -v rsvg-convert >/dev/null 2>&1; then
+	sudo apt-get -o Acquire::Retries=3 update -qq
+	sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends librsvg2-bin
+fi
 export X86SIM_NO_AUTO_AOT=${X86SIM_NO_AUTO_AOT:-1}
 export X86SIM_OS_LOG=${X86SIM_OS_LOG:-none}
 export LP_NUM_THREADS=${LP_NUM_THREADS:-2}
