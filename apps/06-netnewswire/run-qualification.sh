@@ -57,7 +57,10 @@ import sys
 from pathlib import Path
 
 args = sys.argv[1:]
-if not args or args[0] != "compile":
+if not args:
+    sys.exit(0)
+mode = args[0]
+if mode not in ("compile", "generate-symbols"):
     sys.exit(0)
 input_path = None
 outdir = None
@@ -77,6 +80,13 @@ while i < len(args):
         input_path = arg
     i += 1
 if not input_path or not outdir:
+    sys.exit(0)
+if mode == "generate-symbols":
+    # ActivityLog does not reference generated symbols; an empty valid source
+    # keeps Swift Build's explicit module build satisfied.
+    target = Path(outdir) / f"GeneratedStringSymbols_{Path(input_path).stem}.swift"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text("import Foundation\n")
     sys.exit(0)
 try:
     catalog = json.loads(Path(input_path).read_text(encoding="utf-8"))
