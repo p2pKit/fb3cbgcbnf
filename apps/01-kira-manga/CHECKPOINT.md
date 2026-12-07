@@ -2,7 +2,48 @@
 
 Updated: 2026-12-07 (UTC). Agent: Qualification Agent 01 — Kira Manga. Mode: strictly read-only.
 
+
 ## Status in one line
+
+**Build: PASS** (real arm64 iOS-Simulator `.app`, 620 files, 139,243,040-byte `MH_EXECUTE`, platform 7,
+minOS 15.0, built on `ubuntu-24.04` in 362.53 s). **Runtime/Features: BLOCKED by the runner** — the
+campaign Xcode store is SDK-only, so `x86sim` cannot set up Apple's `SimulatorHID`/`CoreSimulatorBridge`
+(`x86sim check` fails; install → `no CoreSimulatorBridge (look up: 1102)`), and a guest cannot boot.
+Nothing was fabricated; the build evidence is real and reproducible.
+
+## Empirical build evidence (2026-12-07)
+
+| Run (`kira-manga/kira-app`) | Result |
+|---|---|
+| `47759123596` | Build job **success**; bundle verified (arm64, platform 7, minOS 15.0, 620 files); packaging + receipt |
+| `47782637808` | Build **success**; runtime lane reached guest creation |
+| `47789233408` | Build **success**; `x86sim check` → simulator parts missing; install `1102` × 6 |
+| `47795451021` | Build **success**; fail-fast precheck + store diagnostic (store contains no CoreSimulatorBridge/SimulatorHID) |
+
+Toolchain receipts from those runs: pinned xtool/x86sim/actool provisioned; Xcode 27.2 store decrypted
+and `xtool sdk install --slim` produced `iPhoneOS27.2`, `iPhoneSimulator27.2`, `MacOSX27.2`; Kotlin/Native
+2.4.21 Linux→Apple overlay built and patched; `actool` compiled the asset catalog (needs `librsvg2-bin`);
+Swift host (22 files incl. the 18-file native reader) compiled; `:composeApp` static framework linked;
+bundle assembled and ad-hoc signed.
+
+Application-side deviations (isolated branch only, documented in REPORT §2.3): Kotlin 2.4.21;
+Firebase-optional `AppDelegate`; CrashKiOS optional; lock/verification-metadata refresh; two trusted
+overlay jars; settings guard hatch used only for the refresh.
+
+## Decisive blocker and remediation
+
+```
+x86sim check
+  fail  Apple's simulator parts: SimulatorHID, CoreSimulatorBridge are not set up
+        x86sim dev setup sdk --xip <Xcode.xip>
+```
+
+Provide the Xcode 27.2 `.xip` (or a store containing `CoreSimulatorBridge.framework` /
+`SimulatorHID.framework`) and run `x86sim dev setup sdk --xip …` on the runner; then re-dispatch the
+same workflow. The build lane needs no change. Optionally pass `activation_link` to unlock content
+journeys.
+
+
 
 **Phase A complete. Phase B/C/D/E BLOCKED** — two independent, reproducible blockers: the campaign's
 platform credentials are absent from every repository this account can reach, and the application's
