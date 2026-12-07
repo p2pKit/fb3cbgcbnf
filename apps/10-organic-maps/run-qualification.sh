@@ -310,8 +310,10 @@ fragment float4 probe_fragment() { return float4(1, 0, 0, 1); }
 kernel void probe_kernel(device float *out [[buffer(0)]], uint i [[thread_position_in_grid]]) { out[i] = 1.0; }
 METAL
   {
-    echo "## xcrun -sdk iphonesimulator metal -c"
-    timeout 300 xcrun -sdk iphonesimulator metal -c -target air64-apple-ios15.0-simulator \
+    echo "## metal --version"
+    metal --version 2>&1 || true
+    echo "## metal -c (iphonesimulator, direct wrapper)"
+    timeout 300 metal -c -target air64-apple-ios15.0-simulator -isysroot "$SDKROOT_SIM" \
       "$METAL_PROBE/probe.metal" -o "$METAL_PROBE/probe.air" 2>&1
     echo "[air_exit=$?]"
     echo "## metallib"
@@ -400,6 +402,9 @@ say "xcodebuild Debug app: ${BUILT_APP:-none}"
 grep -nE "CompileMetalFile|unable to spawn process 'metal'|BUILD (SUCCEEDED|FAILED)" \
   "$EVIDENCE_DIR/xcodebuild-debug.log" "$EVIDENCE_DIR/xcodebuild-release.log" \
   > "$EVIDENCE_DIR/xcodebuild-metal-failure.txt" 2>/dev/null || true
+grep -nE "print-asset-tag-combinations|--compile is required|Failed to read asset tags" \
+  "$EVIDENCE_DIR/xcodebuild-debug.log" > "$EVIDENCE_DIR/actool-blocker.txt" 2>/dev/null || true
+if [ ! -s "$EVIDENCE_DIR/actool-blocker.txt" ]; then rm -f "$EVIDENCE_DIR/actool-blocker.txt"; fi
 
 section "8. Phases C-E (only if a real Organic Maps .app was produced)"
 APP_PATH="$BUILT_APP"
@@ -489,6 +494,7 @@ if [ -s "$EVIDENCE_DIR/1x-app-state.txt" ] && ! grep -q 'no device' "$EVIDENCE_D
   echo "| Metal toolchain | $([ "$METAL_IN_STORE" = yes ] && echo PRESENT-IN-STORE || echo ABSENT) | \`metal-probe.txt\`, \`metal-exec-attempt.txt\` |"
   echo "| Workspace/scheme flags | ${WORKSPACE_FLAG:-see log} | \`om-workspace-attempt.log\` |"
   echo "| xcodebuild -workspace Debug | $([ "$XCODE_DEBUG_OK" = yes ] && echo PASS || echo FAILED) (app=$XCODE_APP) | \`xcodebuild-debug.log\` |"
+  echo "| actool asset-tag query | $([ -s "$EVIDENCE_DIR/actool-blocker.txt" ] && echo BLOCKED || echo OK) | \`actool-blocker.txt\` |"
   echo "| xcodebuild -workspace Release | $([ "$XCODE_RELEASE_OK" = yes ] && echo PASS || echo NOT-RUN/FAILED) | \`xcodebuild-release.log\` |"
   echo "| Native C++23/ObjC++ | $([ "$NATIVE_OK" = yes ] && echo PASS || echo FAILED) | \`native-probe.txt\` |"
   echo "| CMake iOS cross-compile | $([ "$CMAKE_OK" = yes ] && echo PASS || echo FAILED) | \`cmake-probe.txt\` |"
