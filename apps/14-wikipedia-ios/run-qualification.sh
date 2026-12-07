@@ -152,11 +152,11 @@ log "x86sim runtime"
 export X86SIM_CI_DIR="$WORK_DIR/x86sim-ci"
 export X86SIM_CI_FIDELITY=fast
 if [[ "$QUAL_MODE" == "2x" ]]; then export X86SIM_CI_FIDELITY=high; fi
-export X86SIM_DATA=/mnt/x86sim/data
-export X86SIM_CACHE=/mnt/x86sim/cache
-sudo mkdir -p /mnt/x86sim/data /mnt/x86sim/cache 2>/dev/null || true
-sudo chown -R "$(id -u):$(id -g)" /mnt/x86sim 2>/dev/null || true
+# Share the runtime/cache location with the runner's optional prefetch
+# (scripts/qualification/x86sim-fetch-runtime.sh uses x86Sim's own defaults).
 export X86SIM_NO_AUTO_AOT=1
+record "x86sim_data=${X86SIM_DATA:-$HOME/.local/share/x86sim}"
+df -h / "$HOME" 2>/dev/null | tee -a "$EVIDENCE_DIR/disk.txt" || true
 
 X86SIM_CI="$GITHUB_WORKSPACE/.deps/x86sim/ci/x86sim-ci.sh"
 run_capped x86sim-install 300 bash "$X86SIM_CI" install installed
