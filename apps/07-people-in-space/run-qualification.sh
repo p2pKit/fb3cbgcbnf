@@ -459,13 +459,19 @@ if [[ -n ${sim_app:-} ]]; then
       x86sim logs "$APP_BUNDLE_ID" > "$rt/app-logs.txt" 2>/dev/null || true
       # Priority evidence for the arm64jit NSException capture: keep every line that names
       # the Objective-C exception, the hook, or the reason.
+      # arm64jit writes the translator log under X86SIM_CACHE/a64prefix-<device>/… and the
+      # per-process file is named after the executable, e.g. PeopleInSpaceSwiftUI.3281.log.
+      sim_cache=${X86SIM_CACHE:-$HOME/.cache/x86sim}
       sim_data=${X86SIM_DATA:-$HOME/.local/share/x86sim}
       mkdir -p "$rt/a64-logs"
-      find "$sim_data" -maxdepth 7 \
-        \( -name 'a64-*PeopleInSpace*.log' -o -name 'abrt-*.txt' -o -name 'translator.log' \) \
-        -type f 2>/dev/null | while IFS= read -r f; do
-          cp -a "$f" "$rt/a64-logs/$(printf '%s' "$f" | tr '/' '_')" 2>/dev/null || true
-        done
+      for root in "$sim_cache" "$sim_data"; do
+        [[ -d $root ]] || continue
+        find "$root" -maxdepth 9 -type f \
+          \( -name 'PeopleInSpace*.log' -o -name 'a64-*.log' -o -name 'abrt-*.txt' -o -name '*.ips' \) \
+          2>/dev/null | while IFS= read -r f; do
+            cp -a "$f" "$rt/a64-logs/$(printf '%s' "$f" | tr '/' '_')" 2>/dev/null || true
+          done
+      done
       {
         echo "--- x86sim logs (exception lines) ---"
         grep -aE "objc_exception|NSException|reason:|exception_throw|SIGABRT|__cxa_rethrow|terminating" \
