@@ -52,6 +52,7 @@ echo "== building NetNewsWire module graph ($configuration / $triple) =="
 config_title=$([[ "$configuration" == release ]] && echo Release || echo Debug)
 platform_title=$([[ "$triple" == *simulator ]] && echo iphonesimulator || echo iphoneos)
 product_dir="$probe/.build/out/Products/${config_title}-${platform_title}"
+product_modules="$product_dir/Modules"
 intermediates="$probe/.build/out/Intermediates.noindex"
 [[ -d "$intermediates" ]] || { echo "Swift Build intermediates missing at $intermediates" >&2; exit 4; }
 
@@ -61,7 +62,7 @@ cp "$probe/xtool.yml" "$stage/logs/probe-xtool.yml"
 
 find_objects() {
 	local target=$1
-	find "$intermediates" -path "*/$target.build/*Objects-normal/arm64/*.o" -type f 2>/dev/null | sort
+	find "$intermediates" -path "*/$target.build/${config_title}-${platform_title}/*Objects-normal/arm64/*.o" -type f 2>/dev/null | sort
 }
 
 make_archive() {
@@ -114,9 +115,9 @@ EOF
 
 copy_swiftmodule() {
 	local fw=$1 name=$2
-	local mod
-	mod=$(find -L "$probe/.build" -name "$name.swiftmodule" 2>/dev/null | head -n1 || true)
-	[[ -n "$mod" ]] || { echo "missing .swiftmodule for $name" >&2; return 1; }
+	local mod="$product_modules/$name.swiftmodule"
+	[[ -e "$mod" ]] || mod=$(find -L "$probe/.build" -name "$name.swiftmodule" 2>/dev/null | head -n1 || true)
+	[[ -n "$mod" && -e "$mod" ]] || { echo "missing .swiftmodule for $name" >&2; return 1; }
 	cp -R "$mod" "$fw/Modules/"
 }
 
@@ -161,11 +162,10 @@ stage_objc_module RSDatabaseObjC "$source_dir/Modules/RSDatabase/Sources/RSDatab
 
 # External module interfaces that are not staged as a framework.
 mkdir -p "$stage/modules"
-while IFS= read -r mod; do
-	[[ -e "$mod" ]] || continue
-	base=${mod##*/}
-	cp -R "$mod" "$stage/modules/"
-done < <(find -L "$probe/.build" -name 'Tidemark.swiftmodule' 2>/dev/null | head -n1 || true)
+tidemark="$product_modules/Tidemark.swiftmodule"
+[[ -e "$tidemark" ]] || tidemark=$(find -L "$probe/.build" -name 'Tidemark.swiftmodule' 2>/dev/null | head -n1 || true)
+[[ -n "$tidemark" && -e "$tidemark" ]] || { echo "missing Tidemark.swiftmodule" >&2; exit 8; }
+cp -R "$tidemark" "$stage/modules/"
 
 # ---------------------------------------------------------------------------
 # Resources are flattened into the application bundle root exactly where the
