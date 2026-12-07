@@ -65,6 +65,19 @@ extract_errors() { # <log> <name>
   [[ -s "$out" ]] || rm -f "$out"
 }
 
+# journal_status <step-name> -> last recorded status for that exact step name (or "missing")
+journal_status() {
+  python3 -c '
+import json, sys
+doc = json.load(open(sys.argv[1]))
+for step in reversed(doc.get("steps", [])):
+    if step["name"] == sys.argv[2]:
+        print(step["status"]); break
+else:
+    print("missing")
+' "$RESULTS" "$1"
+}
+
 # run_step <name> <min-budget-seconds> <cmd...>
 # Skips (status=skipped-budget) when fewer than min-budget seconds remain.
 run_step() {
@@ -233,6 +246,21 @@ if [[ "$QUAL_PHASE" != "runtime" ]]; then
   fi
 fi
 
+# --- 1b. evidence probes for the two SDK-store gaps we reported -------------------------------
+# Cheap, decisive: does the decrypted store actually contain the pieces the toolchain asks for?
+group "store completeness probe"
+{
+  echo "## Xcode.app candidates"
+  find "${XCODE_APP_DIR:-/nonexistent}" -maxdepth 9 \
+    \( -name 'SimulatorHID.framework' -o -name 'CoreSimulatorBridge' -o -name 'CoreSimulatorBridge.framework' \
+       -o -name 'xcresulttool' -o -name 'appintents-phrases.json' -o -name 'SiriSSUKitModel*' \) 2>/dev/null | head -30
+  echo "## SDK bundle candidates"
+  find "$SWIFT_SDK_BUNDLE" -maxdepth 12 -name 'appintents-phrases.json' -o -maxdepth 12 -name '*.ssu' 2>/dev/null | head -10
+  echo "## xcode app top level"
+  ls "${XCODE_APP_DIR:-/nonexistent}" 2>/dev/null | head -10
+} | tee "$EVIDENCE_DIR/store-probe.txt"
+endgroup
+
 # --------------------------------------------------- 3. External xtool manifest (REDUCED-FIDELITY)
 # Written for the assignment's "existing config vs external manifest" separation. Never used to
 # assert a defect: it compiles a different product (xtool/README.md, deviations D1–D7).
@@ -278,12 +306,23 @@ else
     mkdir -p "$out"
 
     run_step "runtime:$fid:prepare" 1400 bash "$CI_SCRIPT" prepare
+    if [[ "$(journal_status "runtime:$fid:prepare")" != "ok" ]]; then
+      # Keep x86sim's own diagnosis in the summary (setup check "fail" lines).
+      why=$(grep -E "^fail |setup needed: true" "$LOGS/runtime_${fid}_prepare.log" 2>/dev/null | head -2 | tr '\n' ' ')
+      journal "runtime:$fid:blocked" "blocked" 0 "" "prepare failed: ${why:-see prepare log}"
+      return 0
+    fi
 
-    local names device
-    names=$(bash "$CI_SCRIPT" boot 1 2>/dev/null | tail -1)
-    device=${names%%,*}
-    if [[ -z "$device" ]]; then
-      journal "runtime:$fid:boot" "failed" 0 "" "no device name from x86sim-ci.sh boot"
+    # `x86sim-ci.sh boot` writes devices=/device=/pool= to $GITHUB_OUTPUT; read that instead of
+    # scraping stdout, which also carries ::group:: progress lines.
+    local boot_out names device
+    boot_out="$WORK_DIR/boot-output-$fid"; : > "$boot_out"
+    names=$(GITHUB_OUTPUT="$boot_out" bash "$CI_SCRIPT" boot 1 2>/dev/null | tail -1)
+    device=$(sed -n 's/^device=//p' "$boot_out" | head -1)
+    [[ -n "$device" ]] || device=$(sed -n 's/^devices=//p' "$boot_out" | head -1 | cut -d, -f1)
+    [[ -n "$device" ]] || device=${names%%,*}
+    if [[ -z "$device" || ! "$device" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]]; then
+      journal "runtime:$fid:boot" "failed" 0 "" "no valid device name (boot stdout: ${names:0:120})"
       return 0
     fi
     printf '%s\n' "$device" > "$WORK_DIR/device-$fid.txt"
@@ -375,13 +414,14 @@ READY
 fi
 
 # ------------------------------------------------------------------------------- 5. SPM tests
-if (( SWIFTBUILD )) && [[ "$QUAL_PHASE" != "build" ]] && (( $(remaining) > 900 )); then
+TEST_DEVICE=$(cat "$WORK_DIR/device-1x.txt" 2>/dev/null || true)
+if [[ -n "$TEST_DEVICE" && "$QUAL_PHASE" != "build" ]] && (( $(remaining) > 900 )); then
   for pkg in Models NetworkClient Env StatusKit Account Timeline; do
     [[ -f "$SRC/Packages/$pkg/Package.swift" ]] || continue
-    run_step "tests:$pkg" 600 x86sim dev test --xctest "$SRC/Packages/$pkg"
+    run_step "tests:$pkg" 600 "$X86SIM_BIN" dev test --xctest "$SRC/Packages/$pkg" --phone "$TEST_DEVICE"
   done
 else
-  journal "tests:spm" "skipped" 0 "" "needs a booted device and remaining budget; phase=$QUAL_PHASE"
+  journal "tests:spm" "blocked" 0 "" "no booted device (Phase C blocked) or no budget; phase=$QUAL_PHASE"
 fi
 
 # ---------------------------------------------------------------------------------- 6. summary
