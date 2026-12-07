@@ -237,6 +237,9 @@ jobs:
           PACKAGE_REGISTRY_REF: ${{ vars.QUALIFICATION_COMPONENT_REGISTRY_REF }}
           PACKAGE_AGE_IDENTITY: ${{ secrets.QUALIFICATION_COMPONENT_AGE_IDENTITY }}
           KIRA_PACKAGES_READ_TOKEN: ${{ secrets.KIRA_PACKAGES_READ_TOKEN }}
+          # Release builds refuse to assemble without the signed source-config delivery inputs.
+          KIRA_SOURCE_CONFIG_BASE_URL: ${{ vars.KIRA_SOURCE_CONFIG_BASE_URL }}
+          KIRA_SOURCE_CONFIG_PINNED_KEYS: ${{ vars.KIRA_SOURCE_CONFIG_PINNED_KEYS }}
           QUALIFICATION_REPO: ${{ github.workspace }}/.qualification
           PLATFORM_REPO: ${{ github.workspace }}/.platform
           APP_CHECKOUT: ${{ github.workspace }}

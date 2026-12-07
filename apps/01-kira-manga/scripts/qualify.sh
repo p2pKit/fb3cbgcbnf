@@ -178,7 +178,6 @@ export KIRA_PACKAGES_READ_TOKEN
   --configuration debug \
   --triple arm64-apple-ios-simulator \
   --receipt .option-a/receipt.json 2>&1 | tee "$root/xtool-build.log"
-unset KIRA_PACKAGES_READ_TOKEN
 
 step "verify the produced bundle"
 appbundle="$app_root/xtool/$PRODUCT_NAME"
@@ -261,6 +260,8 @@ if [[ ${BUILD_IPA:-1} == 1 ]]; then
   sanitize "$EXPORT_DIR/xtool-build-ipa.log" "$EXPORT_DIR/xtool-build-ipa.sanitized.log" || true
 fi
 printf 'device_ipa=%s\n' "$ipa_status" | tee "$EXPORT_DIR/ipa-status.txt"
+
+unset KIRA_PACKAGES_READ_TOKEN
 
 step "sanitize logs"
 grep -viE 'token|password|secret|identity|authorization' "$root/xtool-build.log" \
