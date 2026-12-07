@@ -125,7 +125,26 @@ Wi-Fi sharing server, App Intents/WidgetKit/CarPlay/AlarmKit. Matrix F-01…F-14
 
 ---
 
-## 7. Reproduce
+## 7. Runner regression (blocked runs after 05:08 UTC)
+
+The baseline bump to `xtool a2809ec34` / `x86sim afeb2c074`
+(images `…xtool-ci@sha256:03658d6c…`, `…x86sim-ci@sha256:6701bb36…`) made
+`campaign-14app-runner.yml` fail **before any agent script ran**, twice in a row:
+
+```
+Pulled [registry] ghcr.io/ios-linux/qualification-xtool-ci@sha256:03658d6c…
+Digest: sha256:03658d6c73e84509664bad078b1a2436fec0c701774345dce3ca71b4aa2794ef
+xtool-x86_64.AppImage: OK
+##[error]Process completed with exit code 1.
+```
+
+The step dies immediately after checksum verification — i.e. in the
+`scripts/provenance/appimage-offset.py` + `unsquashfs -offset …` extraction of the new
+AppImage (that helper expects a type-2 little-endian ELF wrapper with an AppImage payload).
+Runs: [47753843165], [47754386806]; last good run [47751364297]. Nothing in this agent's
+directory changes that step; it is a runner/baseline issue.
+
+## 8. Reproduce
 
 ```bash
 gh workflow run campaign-14app-runner.yml -R ios-linux/ios-linux-qualification --ref main \
@@ -140,7 +159,7 @@ Latest: [run 47742725195](https://github.com/ios-linux/ios-linux-qualification/a
 
 ---
 
-## 11. Next steps
+## 9. Next steps
 
 1. **ios-linux/xtool#30** — teach SweetPad `ibtool` the `displayP3` (and related) color spaces;
    this is the last blocker before a linkable `VLC.app`.
