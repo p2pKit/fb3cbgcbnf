@@ -286,6 +286,13 @@ error is gone and the same XIB advances to a single standard attribute,
 `<button enabled>` (see <https://github.com/ios-linux/xtool/issues/42#issuecomment-7475342145>).
 The 5-package matrix remains green (78/69/69/70/73 s).
 
+**x86sim `d6144206` (PR #70)** adds native `<scrollView>` support;
+`WMFEditorToolbarExpandingView.xib` now processes the scroll view and its layout
+guides (cosmetics downgraded to warnings) and stops on constraint ordering:
+`constraint … no frame for item …; Apple's order unknown`
+(<https://github.com/ios-linux/xtool/issues/42#issuecomment-7485929479>), which calls
+for a two-pass compile (objects first, constraints second).
+
 **x86sim `506cdeb8a2` (PR #68)** fixes the nested-`<stackView>` crash:
 `WMFFindAndReplaceView.xib` — the file behind this entire sequence — **now compiles
 cleanly**, and the lenient retry correctly downgrades cosmetic subelements to
