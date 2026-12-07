@@ -73,14 +73,27 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Verify the pinned application revision
+      - name: Verify the branch lineage and the authorized delta
         run: |
           set -euo pipefail
-          [[ $(git rev-parse HEAD) == "$APP_COMMIT" ]] || {
-            echo "::error::this branch must be created from main @ $APP_COMMIT (got $(git rev-parse HEAD))"
+          git merge-base --is-ancestor "$APP_COMMIT" HEAD || {
+            echo "::error::this branch does not descend from main @ $APP_COMMIT"
             exit 1
           }
-          git diff --name-only "$APP_COMMIT" HEAD || true
+          changed=$(git diff --name-only "$APP_COMMIT" HEAD | sort)
+          allowed=$(printf '%s\n' gradle/libs.versions.toml iosApp/iosApp/AppDelegate.swift \
+            .github/workflows/qualify-ios-linux-campaign.yml | sort)
+          unexpected=$(comm -23 <(printf '%s\n' "$changed") <(printf '%s\n' "$allowed"))
+          if [[ -n "$unexpected" ]]; then
+            echo "::error::unexpected application changes on the qualification branch:"
+            printf '%s\n' "$unexpected"
+            exit 1
+          fi
+          {
+            echo "head=$(git rev-parse HEAD)"
+            echo "authorized_delta:"
+            printf -- '- %s\n' $changed
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Check out the qualification assets (pinned)
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
