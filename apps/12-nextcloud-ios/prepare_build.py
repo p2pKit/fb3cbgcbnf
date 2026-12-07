@@ -97,7 +97,7 @@ def split_resources(target) -> dict[str, list[str]]:
     return {name: sorted(values) for name, values in buckets.items()}
 
 
-def build_manifest(source: Path, source_arg: str, configuration: str) -> dict:
+def build_manifest(source: Path, source_arg: str, configuration: str, openssl_xcframework: str | None = None) -> dict:
     project = load_project(source)
     target = project.target(APP_TARGET)
     sources, excluded = target_sources(target, configuration)
@@ -147,6 +147,11 @@ def build_manifest(source: Path, source_arg: str, configuration: str) -> dict:
     ):
         add("    - \"-Xcc\"")
         add(f"    - \"-I{relative(directory, source_arg)}\"")
+    if openssl_xcframework:
+        add("  frameworks:")
+        add("    - producer: prebuilt")
+        add("      name: OpenSSL")
+        add(f"      xcframeworkPath: {yaml_string(openssl_xcframework)}")
     add("  sources:")
     for path in sources:
         add(f"    - {yaml_string(relative(path, source_arg))}")
@@ -212,13 +217,17 @@ def main() -> int:
     parser.add_argument("--output", default="xtool.yml")
     parser.add_argument("--configuration", choices=("debug", "release"), default="release")
     parser.add_argument("--notes", default="build-notes.json")
+    parser.add_argument("--openssl-xcframework", default="")
     args = parser.parse_args()
 
     source = Path(args.source)
     if not source.is_dir():
         parser.error(f"application checkout not found: {source}")
 
-    result = build_manifest(source, args.source, args.configuration)
+    result = build_manifest(
+        source, args.source, args.configuration,
+        args.openssl_xcframework or None,
+    )
     Path(args.output).write_text(result["text"], encoding="utf-8")
     Path(args.notes).write_text(json.dumps(result["notes"], indent=2) + "\n", encoding="utf-8")
     notes = result["notes"]

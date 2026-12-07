@@ -103,13 +103,36 @@ fi
 
 # ------------------------------------------------------------- manifest
 mkdir -p "$BUILD_DIR"
+
+# Stage the one binary package whose headers are needed by the bridging header
+# (OpenSSL-Package 3.6.5000, the exact pin in Package.resolved).  The v2
+# manifest can express prebuilt xcframeworks; source-built packages remain
+# blocked and are recorded by the audit.
+OPENSSL_XCFRAMEWORK=""
+OPENSSL_DIR="$WORK_DIR/openssl"
+mkdir -p "$OPENSSL_DIR"
+if curl --fail --silent --show-error --location --retry 2 --max-time 300 \
+    "https://github.com/krzyzanowskim/OpenSSL/releases/download/3.6.5000/OpenSSL.xcframework.zip" \
+    -o "$OPENSSL_DIR/OpenSSL.xcframework.zip"; then
+  sha256sum "$OPENSSL_DIR/OpenSSL.xcframework.zip" | tee "$EVIDENCE_DIR/logs/openssl-sha256.txt"
+  if unzip -q -o "$OPENSSL_DIR/OpenSSL.xcframework.zip" -d "$OPENSSL_DIR"; then
+    OPENSSL_XCFRAMEWORK="$OPENSSL_DIR/OpenSSL.xcframework"
+    log "staged OpenSSL.xcframework"
+  fi
+fi
+
 generate_manifest() {
   local configuration=$1
+  local extra=()
+  if [[ -n "$OPENSSL_XCFRAMEWORK" ]]; then
+    extra=(--openssl-xcframework "$OPENSSL_XCFRAMEWORK")
+  fi
   python3 "$APP_DIR/prepare_build.py" \
     --source "$SOURCE_DIR" \
     --output "$BUILD_DIR/xtool.yml" \
     --configuration "$configuration" \
     --notes "$BUILD_DIR/build-notes-$configuration.json" \
+    "${extra[@]}" \
     > "$EVIDENCE_DIR/logs/manifest-$configuration.log" 2>&1
   cp "$BUILD_DIR/xtool.yml" "$EVIDENCE_DIR/build/xtool-$configuration.yml"
 }
