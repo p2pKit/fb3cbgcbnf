@@ -286,6 +286,9 @@ CAPTURE_TIMEOUT=1800 run_capture "x86sim dev setup metal" "$EVIDENCE_DIR/metal-s
 METAL_BIN="$WORK_DIR/metal-bin"
 mkdir -p "$METAL_BIN"
 DARLING_BIN="$(command -v darling 2>/dev/null || true)"
+# Swift Build runs the SDK metal shim with a restricted environment; x86sim's
+# darling lookup checks /usr/local/bin/darling before PATH.
+if [ -n "$DARLING_BIN" ]; then sudo ln -sfn "$DARLING_BIN" /usr/local/bin/darling 2>/dev/null || true; fi
 for tool in metal metallib; do
   {
     echo '#!/bin/sh'
@@ -415,7 +418,7 @@ say "xcodebuild Debug app: ${BUILT_APP:-none}"
 grep -nE "CompileMetalFile|unable to spawn process 'metal'|BUILD (SUCCEEDED|FAILED)" \
   "$EVIDENCE_DIR/xcodebuild-debug.log" "$EVIDENCE_DIR/xcodebuild-release.log" \
   > "$EVIDENCE_DIR/xcodebuild-metal-failure.txt" 2>/dev/null || true
-grep -nE "print-asset-tag-combinations|--compile is required|Failed to read asset tags" \
+grep -nE "--compile is required|Failed to read asset tags" \
   "$EVIDENCE_DIR/xcodebuild-debug.log" > "$EVIDENCE_DIR/actool-blocker.txt" 2>/dev/null || true
 if [ ! -s "$EVIDENCE_DIR/actool-blocker.txt" ]; then rm -f "$EVIDENCE_DIR/actool-blocker.txt"; fi
 
