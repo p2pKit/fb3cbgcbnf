@@ -268,3 +268,38 @@ App log: `no crash recorded for WikipediaLocalizationHarness`.
 | Script | `run-runtime-probe.sh` (token written without a newline) |
 | Purpose | drive `tree.snapshot` / `element.*` against the running harness and assert the probe rows from the ui-test-actions side |
 | Result | dispatched; if it returned before this report was finalised, its `uita/report-harness-loc.md` is in the run artefact |
+
+## R14 — re-verification of xtool `9ce1fa468` (PR #31) on the rebuilt runner
+
+| Field | Value |
+|---|---|
+| Run | [47742934957](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47742934957) |
+| Toolchain | `xtool ios-linux-9ce1fa468bcb`, x86sim PR #51, runner `ce30d53` |
+| Script | `run-verify-22.sh` |
+| Headline | shims install and are `0755`; `plain`/`strings` pass; `assets`/`xib`/`coredata` still fail because the shims `exec` bare names |
+
+```
+plain     exit=0 seconds=78
+strings   exit=0 seconds=69
+assets    exit=1  .../Developer/usr/bin/actool: 19: exec: actool: not found
+xib       exit=1  (same class)
+coredata  exit=1  .../Developer/usr/bin/momc: 6: exec: x86sim: not found
+
+harness-full exit=1 seconds=35
+  error: DataModelCompile .../WMFData.xcdatamodeld failed with a nonzero exit code
+```
+
+Shim inventory (from the installed slim SDK):
+
+```
+-rwxr-xr-x 490 actool      -rwxr-xr-x 115 ibtool
+-rwxr-xr-x 109 momc        -rwxr-xr-x 136 xcstringstool
+```
+
+Runtime in the same run: device `ci-wikipedia-32957` booted (321 s), localisation
+harness installed (34 s) and launched; UITA session authenticated
+(`device.release acknowledged`) but `tree.snapshot` returned no node list, so the
+assertions came from `x86sim capture` instead (see R12).
+
+Verification was published on
+<https://github.com/ios-linux/xtool/issues/22#issuecomment-7471298874>.

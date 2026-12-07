@@ -248,7 +248,23 @@ scope, and no upstream issue was touched):
 * <https://github.com/ios-linux/xtool/issues/22> — SwiftPM builds: Swift Build
   stages `actool`/`ibtool`/`momc` as non-executable files.
 
-### 5.1 Swift Build resource pipeline cannot stage `actool`/`ibtool`/`momc`
+### 5.1 Swift Build resource pipeline: staged tools, now present but not executable-by-name (partially fixed)
+
+**Update after `ios-linux/xtool@9ce1fa468` (PR #31).** The shims are now installed
+and `0755` in the SDK, `plain` and `strings` packages pass, but `assets`/`xib`/
+`coredata` still fail because the shims re-execute bare names:
+
+```
+.../Developer/usr/bin/actool: 19: exec: actool: not found
+.../Developer/usr/bin/momc:   6: exec: x86sim: not found
+```
+
+`moment` — the `actool` shim calls its own name; the `momc`/`ibtool` shims call
+`x86sim`, which is not on Swift Build's restricted `PATH`. Evidence:
+`evidence/toolchain-shims-run14.txt`, `evidence/swb-resource-probe-run14.txt`, and
+the comment on <https://github.com/ios-linux/xtool/issues/22#issuecomment-7471298874>.
+
+The original finding follows.
 
 | Criterion | Evidence |
 |---|---|
