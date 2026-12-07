@@ -46,9 +46,11 @@ echo "== building NetNewsWire module graph ($configuration / $triple) =="
 		# xtool's packer can fail copying a dynamic product it lists twice.
 		# The SwiftPM build products are still complete and are what this
 		# harness stages; accept that failure only when they exist.
-		product_dir=$(find "$probe/out/Products" "$probe/.build" -type f -name 'libRSCore.dylib' 2>/dev/null | head -n1)
+		product_dir=$(find -L "$probe/out/Products" "$probe/.build" -type f -name 'libRSCore.dylib' 2>/dev/null | head -n1)
 		if [[ -z "$product_dir" ]]; then
 			echo "xtool dev build failed before producing module products" >&2
+			ls -la "$probe" >&2 || true
+			find -L "$probe" -maxdepth 4 -name 'lib*.dylib' 2>/dev/null | head -n 20 >&2 || true
 			exit "$status"
 		fi
 		echo "note: xtool packer failed after a successful SwiftPM build; staging products directly" >&2
@@ -81,7 +83,7 @@ while IFS= read -r lib; do
 	base=${base#lib}
 	base=${base%.dylib}
 	[[ -n "${lib_for[$base]:-}" ]] || lib_for[$base]=$lib
-done < <(find "$probe/.build" "$probe/out" -type f -name 'lib*.dylib' 2>/dev/null | sort -u)
+done < <(find -L "$probe/.build" "$probe/out" -type f -name 'lib*.dylib' 2>/dev/null | sort -u)
 
 for required in RSCore RSDatabase RSParser RSWeb Account Articles \
 	ArticlesDatabase ActivityLog CloudKitSync ErrorLog FeedFinder Secrets SyncDatabase \
