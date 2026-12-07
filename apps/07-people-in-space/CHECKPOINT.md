@@ -8,7 +8,7 @@ Status: **Phase A complete. Phase B executed and BLOCKED. Phases C–E not execu
 | Phase | State | Evidence |
 |---|---|---|
 | A — source & feature inspection | **complete** | `FEATURE_INVENTORY.md`, `PROVENANCE.json`, `xtool.yml`, workflow, UI suite |
-| B — build qualification | **executed → blocked** | central runner runs `47727389184`, `47728529671`, `47729481141`; in-repo runs `47726265286`, `47726734052` |
+| B — build qualification | **executed → blocked** | central runner runs `47727389184`, `47728529671`, `47729481141`, `47730517984` (final script); in-repo runs `47726265286`, `47726734052` |
 | C — simulator install & launch | **not executable** | no `.app` was produced |
 | D — functional UI testing | **not executable on iOS** | suite authored + schema-validated; shared layer verified on JVM (13/13 tests) |
 | E — performance & stability | **not executable** | no `.app` |
@@ -34,8 +34,9 @@ gh workflow run campaign-14app-runner.yml -R ios-linux/ios-linux-qualification -
 
 The in-repo workflow `qualify-07-people-in-space.yml` remains as the secret-free evidence
 lane (pin/license/manifest validation, Kotlin/Native host-capability probe, shared JVM
-tests). Its secret-gated jobs are the in-repo equivalent of the central runner and are
-currently skipped.
+tests). Its build/runtime lanes are now opt-in (`run_in_repo_build_lanes`) and off by
+default, because the central runner is the sanctioned path and a push would otherwise
+duplicate a full build attempt.
 
 ## Blockers, in order of appearance
 

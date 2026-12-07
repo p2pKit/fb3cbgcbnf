@@ -67,6 +67,12 @@ Supporting secret-free evidence also comes from the in-repo workflow
 | [`47729481141`](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47729481141) | central runner, characterisation lane | Swift Export codegen succeeds, Apple **binary link SKIPPED** → no library, no app |
 | [`47726265286`](https://github.com/p2pKit/fb3cbgcbnf/actions/runs/47726265286) | in-repo workflow | pin/license/manifest validated; `:common:jvmTest` 13/13 pass |
 | [`47726734052`](https://github.com/p2pKit/fb3cbgcbnf/actions/runs/47726734052) | in-repo workflow | real `:common:compileKotlinIosSimulatorArm64` attempted; 3 "no actual" errors |
+| [`47730517984`](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47730517984) | central runner, final committed script | identical blocked result — reproducible |
+
+An additional in-repo run (`47730502995`) started its build lane after platform secrets were
+provisioned in `p2pKit/fb3cbgcbnf` mid-session, and failed in *tooling setup*:
+`official ORAS CLI releases does not contain version 1.4.0`. That lane is superseded by the
+central runner and is now opt-in; it produced no build evidence and is not counted either way.
 
 Sanitized receipts are in
 `/root/.t3/scratch/2026-12-04-make-a-new-folder-in-4d03bfca/campaign/agent-07-people-in-space/evidence/`

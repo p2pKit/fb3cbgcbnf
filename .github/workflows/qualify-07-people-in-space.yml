@@ -28,6 +28,10 @@ on:
         description: Run the app's existing :common:jvmTest suite (no secrets needed)
         type: boolean
         default: true
+      run_in_repo_build_lanes:
+        description: Also run the in-repo build/runtime lanes (the sanctioned path is the central campaign-14app-runner.yml)
+        type: boolean
+        default: false
   push:
     branches: ['agent-07-people-in-space']
     paths:
@@ -329,7 +333,11 @@ jobs:
   build-option-a:
     name: Build simulator .app, device .ipa and iOS tests (Option A)
     needs: [preflight, linux-gradle]
-    if: needs.preflight.outputs.secrets_ready == 'true'
+    # The sanctioned Phase B-E path is the central runner
+    # (ios-linux/ios-linux-qualification/.github/workflows/campaign-14app-runner.yml), which
+    # holds the platform credentials. These in-repo lanes stay off unless explicitly asked
+    # for, so a push does not duplicate that work.
+    if: needs.preflight.outputs.secrets_ready == 'true' && (inputs.run_in_repo_build_lanes || false)
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     permissions:
@@ -361,8 +369,6 @@ jobs:
           java-version: '17'
 
       - uses: oras-project/setup-oras@v1
-        with:
-          version: 1.4.0
 
       - name: Provision the pinned xtool / x86sim baseline
         env:
@@ -557,8 +563,6 @@ jobs:
           persist-credentials: false
 
       - uses: oras-project/setup-oras@v1
-        with:
-          version: 1.4.0
 
       - name: Provision the pinned xtool / x86sim baseline
         env:
@@ -716,8 +720,6 @@ jobs:
           persist-credentials: false
 
       - uses: oras-project/setup-oras@v1
-        with:
-          version: 1.4.0
 
       - name: Provision the pinned baseline
         env:
