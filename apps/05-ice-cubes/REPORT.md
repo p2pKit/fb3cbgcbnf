@@ -20,7 +20,7 @@
 | **Build — Debug simulator** | **PASS** | 354–421 s, 234 MB `.app`, 4 `.appex` |
 | **Build — Release simulator** | **PASS** | 490–588 s |
 | **Build — ARM64 device (unsigned)** | **PASS** | 62.4 MB arm64 Mach-O, 70 MB `.ipa`, 42 MB `.dSYM` |
-| **Build — SwiftPM unit tests** | **BLOCKED (platform)** | SDK store has no `XCTest.framework` → [`ios-linux/xtool#46`](https://github.com/ios-linux/xtool/issues/46) |
+| **Build — SwiftPM unit tests** | **PARTIALLY UNBLOCKED, still blocked upstream** | `#46` XCTest resolution **verified fixed** (suites compile 67–86 s); now blocked by missing SDK macro plugins ([`#62`](https://github.com/ios-linux/xtool/issues/62)) — see §7 |
 | **Runtime — install / launch / lifecycle** | **PASS (with caveats)** | install 76 s, cold launch 14.2 s, warm relaunch 11.6 s, first AX tree 2.9 s, background→foreground 503 (driver) |
 | **Accessibility** | **PASS (small sample)** | 7/7 visible interactive nodes carry a label (100 %) |
 | **Feature — functional UI** | **PARTIAL** | 6 PASS / 3 FAIL / 18 BLOCKED / 2 UNVERIFIED; signed-out entry point fully exercised, tab bar is behind the “Add Account” sheet |
@@ -144,3 +144,24 @@ upstream) and, for the manifest experiment, `Package.swift` + `xtool.yml`.
   bar) would convert most `BLOCKED` rows into real results.
 * **Unit tests and FPS series remain blocked by the platform**, filed as #46 (XCTest) and the
   missing `performance.observations` implementation.
+
+---
+
+## 7. Re-verification of `#46` (2026-12-07, `main f3e10bc`)
+
+Run [47887580979](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47887580979),
+`x86sim ab4f73675` + `xtool 01c30fb46`, zero app-source edits, `phase=build` with a booted phone:
+
+| Aspect | Result |
+|---|---|
+| XCTest framework discovery | **FIXED** — all six suites now reach `swift build --build-tests` and compile for **67–86 s** each (previously 0 s: *no XCTest frameworks for iPhoneSimulator*) |
+| Suite execution | **still blocked** — `Models` fails at `@Model`: `external macro implementation type 'SwiftDataMacros.PersistentModelMacro' could not be found … plugin for module 'SwiftDataMacros' not found`; all six suites fail identically ([`#62`](https://github.com/ios-linux/xtool/issues/62), same family as `#58`) |
+| Build in the same run | **regressed by the same tool bump** — `actool --print-asset-tag-combinations` → `error: --compile is required`, Debug 25 s / Release 17 s / device 17 s ([`#64`](https://github.com/ios-linux/xtool/issues/64), duplicate `#65` closed by me) |
+
+Verification comment posted on `#46` with the before/after table. Recommendation: **close `#46` as
+fixed for the XCTest-framework half**; the remaining blockers are `#62` (macros in the SwiftPM test
+build) and `#64` (actool, which currently breaks *building* too).
+
+Note that the build verdicts in §1 were obtained on the previous pin (`xtool 4912891` /
+`x86sim c9f3034c3`, runs 47744072616 → 47800440919) and remain valid for that pin; the current pin
+cannot build any asset-catalog app until `#64` is fixed.
