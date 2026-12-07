@@ -68,11 +68,12 @@ enum ProbeRunner {
     private static func assetCatalogProbe() -> Probe {
         let car = Bundle.main.bundleURL.appendingPathComponent("Assets.car")
         if FileManager.default.fileExists(atPath: car.path) {
-            let size = (try? FileManager.default.attributesOfItem(atPath: car.path)[.size] as? Int) ?? nil
+            let attributes = try? FileManager.default.attributesOfItem(atPath: car.path)
+            let size = (attributes?[.size] as? NSNumber)?.intValue ?? 0
             return Probe(id: "probe.assetcatalog",
                          title: "Compiled asset catalog",
                          state: .pass,
-                         detail: "Assets.car present (\(size ?? 0) bytes)")
+                         detail: "Assets.car present (\(size) bytes)")
         }
         return Probe(id: "probe.assetcatalog",
                      title: "Compiled asset catalog",
@@ -81,41 +82,37 @@ enum ProbeRunner {
     }
 
     private static func coreDataModelProbe() -> Probe {
-        let roots = [Bundle.main.bundleURL] + (Bundle.main.urls(forResourcesWithExtension: "bundle", subdirectory: nil) ?? [])
-        var found: [String] = []
+        let roots = [Bundle.main.bundleURL]
+            + (Bundle.main.urls(forResourcesWithExtension: "bundle", subdirectory: nil) ?? [])
+        var modelURL: URL?
         for root in roots {
-            guard let enumerator = FileManager.default.enumerator(at: root,
-                                                                 includingPropertiesForKeys: nil,
-                                                                 options: [.skipsHiddenFiles]) else { continue }
-            for case let url as URL in enumerator where url.pathExtension == "momd" || url.pathExtension == "mom" {
-                found.append(url.lastPathComponent)
+            guard let enumerator = FileManager.default.enumerator(
+                at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]
+            ) else { continue }
+            for case let url as URL in enumerator
+            where url.pathExtension == "momd" || url.pathExtension == "mom" {
+                modelURL = url
+                break
             }
+            if modelURL != nil { break }
         }
-        guard let first = found.first else {
+        guard let url = modelURL else {
             return Probe(id: "probe.coredata",
                          title: "Core Data compiled model",
                          state: .fail,
                          detail: "no .momd/.mom in any bundle")
-        }
-        let url = roots.compactMap { root -> URL? in
-            let candidate = root.appendingPathComponent(first)
-            return FileManager.default.fileExists(atPath: candidate.path) ? candidate : nil
-        }.first
-        guard let url else {
-            return Probe(id: "probe.coredata", title: "Core Data compiled model", state: .fail,
-                         detail: "\(first) located but not addressable")
         }
         do {
             let model = try NSManagedObjectModel(contentsOf: url)
             return Probe(id: "probe.coredata",
                          title: "Core Data compiled model",
                          state: .pass,
-                         detail: "\(first) loaded, \(model.entities.count) entities")
+                         detail: "\(url.lastPathComponent) loaded, \(model.entities.count) entities")
         } catch {
             return Probe(id: "probe.coredata",
                          title: "Core Data compiled model",
                          state: .fail,
-                         detail: "\(first) not loadable: \(error.localizedDescription)")
+                         detail: "\(url.lastPathComponent) not loadable: \(error.localizedDescription)")
         }
     }
 
