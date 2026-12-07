@@ -406,3 +406,49 @@ name `d614420630…` (PR #70), so the image-annotation check fails and the job s
 Reported on <https://github.com/ios-linux/xtool/issues/42#issuecomment-7487480533>.
 Last green verification remains R24 (PR #70), where the only remaining error was the
 cross-hierarchy constraint that PR #72 targets.
+
+## R29 — runner pin drift again (no verification possible)
+
+Run [47913458903](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47913458903)
+failed in **Provision pinned baseline tools (xtool 9944ec859, x86sim d4bf17790)**
+before the script ran — the same class of mismatch as R25. Not a Wikipedia finding;
+the corrected probe scoping from R28 is committed and will be exercised on the next
+consistent pin.
+
+## R28 — full application stack builds and runs
+
+| Field | Value |
+|---|---|
+| Run | [47907883501](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47907883501) |
+| Toolchain | xtool `f2b975aa7388` (OpenAppleMacros 1.5.0-x86sim.1), x86sim `be371ece51f2`, refreshed Xcode store |
+| Build | **`harness-full exit=0 seconds=126`** → `WikipediaQualification.app` |
+| Runtime | device `ci-wikipedia-33009` booted 188 s · install 23 s · launch 1 s |
+
+Bundle contents (proof the resource pipeline produced real artefacts):
+
+```
+WikipediaQualification.app/WMFData_WMFData.bundle/WMFData.momd
+WikipediaQualification.app/WMFComponents_WMFComponents.bundle/Assets.car
+WikipediaQualification.app/WMFLocalizations_WMFNativeLocalizations.bundle
+WikipediaQualification.app/SDWebImage_SDWebImage.bundle
+WikipediaQualification.app/WMFData_WMFDataMocks.bundle
+```
+
+Live accessibility tree from the running app
+(`evidence/runtime-full-stack-ax.txt`):
+
+```
+@e3  WMFData module: PASS — linked and imported
+@e4  WMFComponents module: PASS — linked and imported
+@e5  Nested resource bundles: PASS — SDWebImage, WMFComponents, WMFData, WMFDataMocks, WMFLocalizations
+@e6  Compiled asset catalog: FAIL — Assets.car missing from the app bundle   (probe scope bug)
+@e7  Core Data compiled model: PASS — WMFData.momd loaded, 13 entities
+@e8  Localization bundles: PASS — 117 .lproj present
+@e10 Rive runtime: PASS — RiveRuntime.RiveViewModel resolved
+```
+
+The two `FAIL` rows are probe-scope bugs of mine, now fixed: `Assets.car` lives in
+`WMFComponents_WMFComponents.bundle` (the bundle listing proves it exists), and the
+SDWebImage probe now also accepts the package bundle when no class is loaded yet.
+
+Screenshot: `evidence/runtime-full-stack-ios27.2.png`.

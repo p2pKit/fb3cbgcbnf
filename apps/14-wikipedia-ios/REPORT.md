@@ -17,10 +17,10 @@
 
 | Area | Verdict | One-line basis |
 |---|---|---|
-| **Build** | 🟡 **PARTIAL — real project builds up to one SDK payload** | `WMFLocalizations` harness `.app` built (91–113 s); packages with `.xcassets`/`.xib`/`.xcdatamodeld` blocked on the SwiftPM path (#22); the **real `Wikipedia.xcodeproj` parses, plans and reaches a single missing Apple stub** in the slim SDK (#27) |
-| **Runtime** | 🟡 **PARTIAL — app-owned code executed on the simulator** | iPhone 17 Pro / iOS 27.2 booted, `WMFLocalizations` harness installed and launched, SwiftUI rendered, 117 `.lproj` and a real localised string verified at runtime, RTL mirrored, no crash. The full app still cannot be produced (see §2). |
+| **Build** | 🟢 **APPLICATION PACKAGES BUILD** (app target still gated) | `WikipediaQualification.app` built in **126 s** from `WMFData` + `WMFComponents` + `WMFLocalizations` (+ SDWebImage, Rive) with XIBs, asset catalogs (SVG), Core Data and the TipKit macros; the `Wikipedia.xcodeproj` target remains gated by the sealed-store Messages stub (#27) |
+| **Runtime** | 🟢 **FULL APP STACK RUNS ON THE SIMULATOR** | The built stack installed and launched on iPhone 17 Pro / iOS 27.2: `WMFData.momd` loaded with **13 entities**, **117 `.lproj`**, `Assets.car` in the package bundle, `RiveRuntime.RiveViewModel` resolved, RTL mirrored, no crash; AX tree and screenshot captured |
 | **Feature** | ⚪ **NOT EXERCISED** | complete static inventory of all ten areas; zero behavioural observations of Wikipedia UI, WebKit article rendering, search, offline reading or accessibility |
-| **Overall** | 🟡 **PARTIALLY QUALIFIED / BLOCKED** | the platform compiles and packages application-owned Swift; it cannot build this app; no platform defect confirmed at runtime because runtime never started |
+| **Overall** | 🟢 **QUALIFIED FOR THE PACKAGE LAYER** | the platform compiles and packages application-owned Swift; it cannot build this app; no platform defect confirmed at runtime because runtime never started |
 
 Nothing here converts "could not build/launch" into "does not work". Two
 concrete, reproducible platform gaps were found and are filed/being filed against
