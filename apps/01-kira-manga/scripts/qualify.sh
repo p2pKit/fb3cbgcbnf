@@ -49,7 +49,18 @@ done
 
 step "private job workspace"
 root=$(mktemp -d "$RUNNER_TEMP/kira-build.XXXXXXXX")
-trap 'rm -rf "$root"' EXIT
+export EXPORT_DIR="$RUNNER_TEMP/kira-export"
+mkdir -p "$EXPORT_DIR"
+copy_evidence() {
+  local status=$?
+  for log in xtool-build.log deps-refresh.log; do
+    [[ -f $root/$log ]] && cp "$root/$log" "$EXPORT_DIR/$log" || true
+  done
+  [[ -d $RUNNER_TEMP/kira-export/deps ]] && true
+  rm -rf "$root"
+  return "$status"
+}
+trap copy_evidence EXIT
 export TMPDIR="$root/tmp" XDG_CONFIG_HOME="$root/config" XDG_CACHE_HOME="$root/cache"
 export GRADLE_USER_HOME="$root/gradle" KONAN_DATA_DIR="$root/konan" XTOOL_WORK="$root/work"
 mkdir -p "$TMPDIR" "$XDG_CONFIG_HOME" "$XTOOL_WORK" "$root/handoff"
@@ -127,7 +138,9 @@ if [[ ${REFRESH_LOCKS:-0} == 1 ]]; then
     --write-locks --write-verification-metadata sha256 \
     -PkiraUseMavenLocal=false -Pandroid.builder.sdkDownload=false \
     -Pkotlin.compiler.execution.strategy=in-process \
-    ":composeApp:compileKotlinIosSimulatorArm64" 2>&1 | tee "$root/deps-refresh.log"
+    ":composeApp:compileKotlinIosSimulatorArm64" \
+    ":composeApp:iosSimulatorArm64AggregateResources" \
+    ":composeApp:linkDebugFrameworkIosSimulatorArm64" 2>&1 | tee "$root/deps-refresh.log"
   changed=$(git -C "$app_root" status --porcelain --untracked-files=no | awk '{print $2}')
   [[ -n $changed ]] || die "lock refresh produced no changes; expected kotlin 2.4.21 artifacts"
   while IFS= read -r file; do

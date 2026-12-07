@@ -253,11 +253,12 @@ jobs:
           git diff --exit-code -- . \
             ':(exclude).github/workflows/qualify-ios-linux-campaign.yml' \
             ':(exclude)gradle/verification-metadata.xml' \
-            ':(exclude)**/gradle.lockfile'
+            ':(exclude,glob)**/gradle.lockfile'
           echo "regenerated dependency files:"
           git status --porcelain --untracked-files=no | grep -E 'verification-metadata|gradle.lockfile' || true
 
-      - name: Upload simulator handoff (sanitized)
+      - name: Upload simulator handoff + build evidence (sanitized)
+        if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: kira-manga-ubuntu-sim-app
@@ -271,7 +272,7 @@ jobs:
             ${{ runner.temp }}/kira-export/deps/
             ${{ runner.temp }}/kira-export/deps-refresh.log
           retention-days: 14
-          if-no-files-found: error
+          if-no-files-found: warn
 
   runtime:
     name: Install, launch, UI and performance (${{ matrix.fidelity }})
