@@ -9,7 +9,7 @@
 # Everything it writes goes under $STAGE (inside the app checkout's harness directory).
 # Application sources are never modified.
 #
-# Usage: assemble-swift-export.sh <app-root> <stage> <sdkroot> <triple> <evidence-dir>
+# Usage: assemble-swift-export.sh <app-root> <stage> <sdkroot> <triple> <evidence-dir> <swift-sdk-bundle>
 set -euo pipefail
 umask 077
 
@@ -18,6 +18,12 @@ stage=${2:?stage dir}
 sdkroot=${3:?sdkroot}
 triple=${4:?triple}
 evidence=${5:?evidence dir}
+bundle=${6:?swift sdk bundle}
+# Match xtool's own host-compile environment: the SDK's Swift resource directory carries
+# SwiftShims and the target overlays that a bare Linux swiftc cannot find.
+swift_resources="$bundle/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift"
+swift_platform_lib="$swift_resources/iphonesimulator"
+[[ -d $swift_resources ]] || { echo "missing Swift resources at $swift_resources" >&2; exit 5; }
 
 export_root="$app_root/ios-export/build/SwiftExport/iosSimulatorArm64"
 [[ -d $export_root ]] || { echo "no Swift Export source tree at $export_root" >&2; exit 2; }
@@ -45,6 +51,9 @@ compile_one() {
   local source=$1 module
   module=$(module_of "$source")
   swiftc -target "$triple" -sdk "$sdkroot" -parse-as-library \
+    -swift-version 5 -resource-dir "$swift_resources" \
+    -Xfrontend -enable-cross-import-overlays \
+    ${swift_platform_lib:+-L "$swift_platform_lib"} \
     -module-name "$module" \
     -emit-module -emit-module-path "$out/$module.swiftmodule" \
     -emit-object -o "$out/$module.o" \

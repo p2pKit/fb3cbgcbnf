@@ -204,7 +204,7 @@ fi
 # has to be done explicitly before the host can `import Common`.
 triple="arm64-apple-ios${IOS_MIN}-simulator"
 if ! bash "$APP_DIR/scripts/assemble-swift-export.sh" "$app" "$app/.option-a/swift-export" \
-      "$SDKROOT_SIM" "$triple" "$b"; then
+      "$SDKROOT_SIM" "$triple" "$b" "$SWIFT_SDK_BUNDLE"; then
   log "Swift module assembly did not complete; see build/swift-assembly.txt"
 fi
 {
