@@ -250,19 +250,23 @@ scope, and no upstream issue was touched):
 
 ### 5.1 Swift Build resource pipeline: staged tools, now present but not executable-by-name (partially fixed)
 
-**Update after `ios-linux/xtool@9ce1fa468` (PR #31).** The shims are now installed
-and `0755` in the SDK, `plain` and `strings` packages pass, but `assets`/`xib`/
-`coredata` still fail because the shims re-execute bare names:
+**Progress across the fix cycles.**
 
-```
-.../Developer/usr/bin/actool: 19: exec: actool: not found
-.../Developer/usr/bin/momc:   6: exec: x86sim: not found
-```
+| Probe | `4af76c88` | `9ce1fa468` (shims, bare-name exec) | `8687ca425` (baked absolute paths) |
+|---|---|---|---|
+| `plain` | pass | pass | **pass 61 s** |
+| `strings` | (probe bug) | pass | **pass 52 s** |
+| `assets` | fail (staging) | fail `exec: actool: not found` | ✅ **pass 52 s** |
+| `xib` | fail (staging) | fail `exec: x86sim: not found` | ❌ `mkdir: cannot create directory '/.local'` |
+| `coredata` | fail (staging) | fail `exec: x86sim: not found` | ❌ `mkdir: cannot create directory '/.local'` |
 
-`moment` — the `actool` shim calls its own name; the `momc`/`ibtool` shims call
-`x86sim`, which is not on Swift Build's restricted `PATH`. Evidence:
-`evidence/toolchain-shims-run14.txt`, `evidence/swb-resource-probe-run14.txt`, and
-the comment on <https://github.com/ios-linux/xtool/issues/22#issuecomment-7471298874>.
+With `8687ca425` the shims execute the real tools and asset catalogs compile; the
+last failure is that Swift Build's tool environment has an empty `HOME`, so the
+`x86sim`-backed `ibtool`/`momc` try to create `/.local` and `/.cache`. Evidence:
+`evidence/swb-resource-probe-run14.txt`, `evidence/swb-resource-probe-run15.txt`,
+`evidence/toolchain-shims-run14.txt`, and comments
+<https://github.com/ios-linux/xtool/issues/22#issuecomment-7471298874> /
+<https://github.com/ios-linux/xtool/issues/22#issuecomment-7471887232>.
 
 The original finding follows.
 

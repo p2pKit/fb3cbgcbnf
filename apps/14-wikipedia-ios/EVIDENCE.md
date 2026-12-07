@@ -303,3 +303,25 @@ assertions came from `x86sim capture` instead (see R12).
 
 Verification was published on
 <https://github.com/ios-linux/xtool/issues/22#issuecomment-7471298874>.
+
+## R15 — re-verification of xtool `8687ca425` (PR #35, baked absolute shims)
+
+| Field | Value |
+|---|---|
+| Run | [47748908699](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47748908699) |
+| Toolchain | `xtool ios-linux-8687ca425…`, runner `29689d7`, build-only (`QUAL_PHASE=build`) |
+| Headline | `assets` now **passes**; `xib`/`coredata` execute and fail on an empty `HOME` |
+
+```
+plain     exit=0 seconds=61
+strings   exit=0 seconds=52
+assets    exit=0 seconds=52      # actool fixed
+xib       exit=1  mkdir: cannot create directory '/.local': Permission denied
+coredata  exit=1  mkdir: cannot create directory '/.local': Permission denied
+
+harness-full exit=1 seconds=28
+  error: DataModelCompile .../WMFData.xcdatamodeld failed with a nonzero exit code
+```
+
+Verification published on
+<https://github.com/ios-linux/xtool/issues/22#issuecomment-7471887232>.
