@@ -1,71 +1,59 @@
 # Checkpoint — Agent 05 (Ice Cubes)
 
-Last updated: 2026-12-07 (Phase A complete; Phases B–E blocked on a harness prerequisite)
+Last updated: 2026-12-07 ~05:20 UTC
 
-| Phase | State | Evidence / blocker |
+| Phase | State | Evidence |
 |---|---|---|
-| A — source & feature inspection | **COMPLETE** | `BUILD-ANALYSIS.md`, `FEATURE-INVENTORY.md`, pinned SHA verified, licence verified, package graph enumerated, manifest + workflow + UITA script authored |
-| A — external `xtool` manifest | **COMPLETE (experimental)** | `xtool/Package.swift.template`, `xtool/xtool.yml.template`, `xtool/materialize.sh`; statically validated against `xtool@4af76c88` schema, **never executed** |
-| A — GitHub Actions workflow | **COMPLETE** | `.github/workflows/qualify-05-ice-cubes.yml`; `actionlint 1.7.7` clean |
-| A — UITA test script | **COMPLETE** | `ui-test/ice_cubes_uitest.py`; compiles, `--dry-run` verified |
-| B — build qualification | **BLOCKED** | repository secrets missing (see below) |
-| C — simulator install & launch | **BLOCKED** | same |
-| D — functional UI testing | **BLOCKED** | same; script ready |
-| E — performance & stability | **BLOCKED** | same |
+| A — source & feature inspection | **COMPLETE** | `BUILD-ANALYSIS.md`, `FEATURE-INVENTORY.md`, pinned SHA + AGPL-3.0 verified, 5-target/13-package graph enumerated |
+| A — external `xtool` manifest | **COMPLETE (experimental, REDUCED-FIDELITY)** | `xtool/` (schema-validated, never used for defect claims) |
+| A — workflow + UITA script | **COMPLETE** | `.github/workflows/qualify-05-ice-cubes.yml` (actionlint clean), `ui-test/ice_cubes_uitest.py` |
+| B — Debug simulator build | **PASS** | run 47749369569: 354 s; run 47744072616: 365 s |
+| B — Release simulator build | **PASS** | run 47749369569: 502 s; run 47744072616: 507 s |
+| B — ARM64 device Release (unsigned `.ipa` + `.dSYM`) | **PASS** | run 47730257859: 62.4 MB Mach-O, 70 MB `.ipa`, 42 MB dSYM |
+| B — SwiftPM/unit tests | **NOT RUN** | needs a live phone; the suite now runs inside the 1x pass and was blocked by the runner regression (§4 of REPORT) |
+| C — install / AX / screenshots / lifecycle | **PARTIAL** | run 47749369569: boot 173 s (1x) / 182 s (2x), install 48 s / 22 s, 402×874 AX tree + PNG, cold 69/106 ms |
+| C — foreground launch verdict | **PENDING** | that run used the bundle *prefix*; `run-qualification.sh` now derives `CFBundleIdentifier` from the built `Info.plist` |
+| D — functional UI via `ui-test-actions` | **BLOCKED (harness, fixed)** | session refused with `requires local loopback or authenticated private HTTPS`; script now sets `UI_TEST_TRANSPORT=local` |
+| E — 1x/2x performance series | **BLOCKED** | depends on D |
 
-## The exact blocking prerequisite
+## Current blocker (live, affects all 14 agents)
 
-`gh secret list -R p2pKit/fb3cbgcbnf` returns **zero** rows, and
-`gh api repos/p2pKit/fb3cbgcbnf/actions/secrets --jq .total_count` returns **0** while the authenticated
-account holds `admin` on the repository — so the empty result is authoritative, not a permissions artefact.
-Recorded verbatim in `evidence/preflight-2026-12-07.txt`, and reproduced by the workflow's own preflight on a
-free `ubuntu-24.04` runner: [run 47726551202](https://github.com/p2pKit/fb3cbgcbnf/actions/runs/47726551202)
-(6 s, two `::error::` annotations, build/runtime jobs skipped by design).
+`campaign-14app-runner.yml` fails in its own **`Provision pinned baseline tools (xtool a2809ec34,
+x86sim afeb2c074)`** step before any agent script runs (runs 47753530286, 47754240978):
 
-Two repository secrets must be provisioned in `p2pKit/fb3cbgcbnf` before any build or runtime phase can run:
+```
+Downloading 111a380c2bee xtool-x86_64.AppImage
+Pulled ghcr.io/ios-linux/qualification-xtool-ci@sha256:03658d6c…
+xtool-x86_64.AppImage: OK
+##[error]Process completed with exit code 1.
+```
 
-| Secret | Purpose in the pinned baseline |
-|---|---|
-| `IOS_LINUX_GHCR_TOKEN` | GitHub token with `read:packages` on org `ios-linux`; required by `shared/provision-baseline.sh` to `oras pull` `ghcr.io/ios-linux/qualification-xtool-ci@sha256:e9eaeab0…` and `ghcr.io/ios-linux/qualification-x86sim-ci@sha256:2cd682e3…` |
-| `QUALIFICATION_COMPONENT_AGE_IDENTITY` | age identity that decrypts `ghcr.io/ios-linux/qualification-xcode-27.2-27b52-arm64@sha256:af4642ca…`, the only source of the Xcode 27.2 / 27B52 SDK that `xtool sdk install` and `xcodebuild` need |
+The AppImage downloads and its SHA-256 verifies; the step dies at the next operation
+(`appimage-offset.py` / `unsquashfs`) on the new image layout. The same step passed with `xtool 4912891`
+minutes earlier, so this is a regression of the `a2809ec34` image bump, not an Ice Cubes problem.
 
-The repository **variable** `QUALIFICATION_COMPONENT_REGISTRY_REF` *is* provisioned
-(`ghcr.io/ios-linux/qualification-xcode-27.2-27b52-arm64@sha256:af4642ca…`, set 2026-12-07T00:15:10Z).
+## Filed issues
 
-Nothing else is missing from the app side: the repository is public, AGPL-3.0, cloneable anonymously, with no LFS,
-submodules, private registries or secrets of its own.
+* [`ios-linux/xtool#18`](https://github.com/ios-linux/xtool/issues/18) — lld `-alias` on app-extension
+  debug dylib. **No longer reproduces** at xtool ≥ `4912891`.
+* [`ios-linux/xtool#19`](https://github.com/ios-linux/xtool/issues/19) — `appintents-phrases.json`
+  missing from the SDK store. **No longer reproduces** at xtool ≥ `4912891`.
+* [`ios-linux/xtool#29`](https://github.com/ios-linux/xtool/issues/29) — x86sim simulator parts never
+  installed from an extracted-Xcode store. **Fixed** in `ios-linux-qualification@057c9b5`; verified in
+  the run log (`ok Apple's simulator parts CoreSimulator 1174.21 from Xcode.xip`).
 
-## Secondary harness gap found while preparing the workflow
+## Next action
 
-`shared/provision-baseline.sh` calls `$GITHUB_WORKSPACE/.deps/x86sim/ci/x86sim-ci.sh` and
-`$GITHUB_WORKSPACE/.deps/x86sim/tools/dev/actool`, but **`.deps/` does not exist in `p2pKit/fb3cbgcbnf`** (14 tracked
-files total; `git ls-tree -r origin/main | wc -l` → 14). So even with both secrets present, the shared provisioner
-would fail at `bash "$GITHUB_WORKSPACE/.deps/x86sim/ci/x86sim-ci.sh" install …`.
+Once the provisioning regression in §4 is fixed, re-dispatch unchanged:
 
-Workaround implemented in *this agent's own* script (no shared file touched):
-`apps/05-ice-cubes/ci/setup-baseline.sh` materialises `.deps/x86sim` from the pinned public revision
-`ios-linux/x86sim@0b82626e615b3f3547b6d52e8d2c9a41e78e8391` before invoking the shared provisioner.
-This is runner-local only (never committed) and is idempotent.
+```bash
+gh workflow run campaign-14app-runner.yml -R ios-linux/ios-linux-qualification --ref main \
+  -f agent_branch=agent-05-ice-cubes -f app_slug=05-ice-cubes \
+  -f script_relpath=apps/05-ice-cubes/run-qualification.sh \
+  -f phase=runtime -f mode=both -f provision_x86sim=true -f fetch_ios_runtime=true \
+  -f extract_macos_sdk=false
+```
 
-## What a future run will do, in order
-
-1. `workflow_dispatch` (or a push to `agent-05-ice-cubes`) → `preflight` passes once the two secrets exist.
-2. `build` — `ci/setup-baseline.sh --mode sdk`, then
-   `ci/build.sh native-sim`, `native-device`, optionally `manifest`, plus `tests`.
-   Artifacts: `IceCubes-Debug-simulator.app.zip`, `IceCubes-Release-simulator.app.zip`,
-   `IceCubes-Release-unsigned.ipa`, `dSYMs-Release.zip`, `build-report.json` (per-step seconds).
-3. `runtime` — `ci/setup-baseline.sh --mode sim`; direct Phase C probes (install / cold / warm / relaunch with
-   `x86sim snapshot --json`); then a `ui-test-actions` session drives Phase D/E through
-   `ui-test/ice_cubes_uitest.py` at 1x and 2x.
-
-## Next actions (in priority order)
-
-1. **Campaign lead**: provision `IOS_LINUX_GHCR_TOKEN` and `QUALIFICATION_COMPONENT_AGE_IDENTITY`; optional but
-   recommended — vendor `.deps/x86sim` at the pinned revision so `shared/provision-baseline.sh` works for all 14
-   agents.
-2. Re-dispatch this workflow; it will fill in Phase B numbers automatically.
-3. On first real build, confirm the two assumptions flagged as unverified in `BUILD-ANALYSIS.md`:
-   (a) Swift Build via `x86sim` handles the four embedded `.appex` targets and the
-   `PBXFileSystemSynchronizedRootGroup` membership; (b) `RevenueCat`/`WishKit` xcframework slices resolve.
-4. Only after a faithful (Route A) build exists may Phase D/E results be used to assert anything about Ice Cubes or
-   the platform.
+That run should produce, without further edits: Phase C foreground launch + lifecycle, the
+`ui-test-actions` functional/accessibility suite, the six SwiftPM test suites, and the 1x/2x
+performance series — all captured into `campaign-05-ice-cubes-evidence`.
