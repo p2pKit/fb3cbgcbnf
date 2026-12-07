@@ -185,6 +185,9 @@ if [[ ! -s "$CONNECTION" ]]; then
 fi
 cp "$CONNECTION" "$RUNTIME_EVIDENCE/logs/connection.json"
 
+"$X86SIM_BIN" --phone "$DEVICE" record start "$RUNTIME_EVIDENCE/screenshots/session.mp4" --max 90 \
+  > "$RUNTIME_EVIDENCE/logs/record.log" 2>&1 || true
+
 set +e
 python3 "$APP_DIR/uitest_nextcloud.py" \
   --connection "$CONNECTION" \
@@ -198,6 +201,7 @@ python3 "$APP_DIR/uitest_nextcloud.py" \
   2>&1 | tee "$RUNTIME_EVIDENCE/logs/uitest.log"
 UITA_STATUS=${PIPESTATUS[0]}
 set -e
+"$X86SIM_BIN" --phone "$DEVICE" record stop >> "$RUNTIME_EVIDENCE/logs/record.log" 2>&1 || true
 
 # --------------------------------------------------------------- evidence
 "$X86SIM_BIN" --phone "$DEVICE" screenshot "$RUNTIME_EVIDENCE/screenshots/final.png" >/dev/null 2>&1 || true

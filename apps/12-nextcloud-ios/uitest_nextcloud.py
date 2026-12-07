@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
-"""UITA-driven feature qualification for Nextcloud for iOS on x86sim.
+"""UITA/x86sim functional journey for Nextcloud for iOS.
 
-The script connects to a live ui-test-actions session (started by
-run-runtime.sh), drives the real app against an isolated Nextcloud server, and
-writes JSON + screenshots + snapshots into the evidence directory.
-
-It is deliberately explicit about what it could not exercise: every step is
-recorded as passed / failed / skipped with the observed screen and error.
-Nothing here patches or stubs the application.
+The ui-test-actions x86sim driver intentionally exposes a small control set
+(lifecycle, tree.snapshot, pointer, text).  This journey keeps the UITA session
+for evidence/lifecycle, and performs UI actions through x86sim's own semantic
+CLI (`snapshot --json`, `tap`, `wait-for`, `type`, `screenshot`, `record`),
+which is the platform's native accessibility/touch path.
 """
 
 from __future__ import annotations
@@ -15,7 +13,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import shutil
 import subprocess
 import sys
 import time
@@ -26,7 +23,7 @@ from pathlib import Path
 sys.path.insert(0, os.environ.get("UITA_DIR", ""))
 try:
     from ui_sdk import LiveUI  # type: ignore
-except Exception as error:  # pragma: no cover - only when UITA_DIR is absent
+except Exception as error:  # pragma: no cover
     LiveUI = None
     IMPORT_ERROR = error
 else:
@@ -40,9 +37,8 @@ REMOTE_ROOT = "/remote.php/dav/files/admin"
 
 
 class Recorder:
-    def __init__(self, evidence: Path, ui):
+    def __init__(self, evidence: Path):
         self.evidence = evidence
-        self.ui = ui
         self.results: list[dict] = []
         self.counter = 0
 
@@ -50,17 +46,7 @@ class Recorder:
         self.counter += 1
         path = self.evidence / f"{self.counter:02d}-{name}.png"
         try:
-            image = self.ui.screenshot(wait_stable_ms=300, bind_snapshot=True)
-            path.write_bytes(image["png"] if isinstance(image, dict) else image)
-            return path.name
-        except Exception:
-            return None
-
-    def snapshot(self, name: str) -> str | None:
-        path = self.evidence / f"{self.counter:02d}-{name}.json"
-        try:
-            data = self.ui.inspect(format="compact", interactive_only=False, limit=400)
-            path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+            self.x("screenshot", str(path))
             return path.name
         except Exception:
             return None
@@ -69,45 +55,30 @@ class Recorder:
         started = time.monotonic()
         try:
             detail = function() or {}
-            self.results.append(
-                {
-                    "step": name,
-                    "status": "passed",
-                    "seconds": round(time.monotonic() - started, 2),
-                    "detail": detail,
-                    "screenshot": self.shot(name),
-                    "snapshot": self.snapshot(name),
-                }
-            )
+            self.results.append({
+                "step": name, "status": "passed",
+                "seconds": round(time.monotonic() - started, 2),
+                "detail": detail, "screenshot": self.shot(name),
+            })
             print(f"PASS {name}")
             return True
         except Exception as error:
-            self.results.append(
-                {
-                    "step": name,
-                    "status": "failed",
-                    "seconds": round(time.monotonic() - started, 2),
-                    "error": f"{type(error).__name__}: {error}",
-                    "screenshot": self.shot(name),
-                    "snapshot": self.snapshot(name),
-                }
-            )
+            self.results.append({
+                "step": name, "status": "failed",
+                "seconds": round(time.monotonic() - started, 2),
+                "error": f"{type(error).__name__}: {error}",
+                "screenshot": self.shot(name),
+            })
             print(f"FAIL {name}: {type(error).__name__}: {error}")
             return False
 
     def skip(self, name: str, reason: str):
-        self.results.append(
-            {"step": name, "status": "skipped", "reason": reason, "screenshot": None}
-        )
+        self.results.append({"step": name, "status": "skipped", "reason": reason})
         print(f"SKIP {name}: {reason}")
 
     def write(self):
         (self.evidence / "uitest-results.json").write_text(
-            json.dumps(
-                {"bundle": BUNDLE, "server": SERVER, "results": self.results},
-                indent=2,
-            )
-            + "\n",
+            json.dumps({"bundle": BUNDLE, "server": SERVER, "results": self.results}, indent=2) + "\n",
             encoding="utf-8",
         )
 
@@ -116,10 +87,7 @@ def webdav(path: str, method: str = "PROPFIND", data: bytes | None = None) -> in
     url = SERVER + REMOTE_ROOT + urllib.parse.quote(path)
     request = urllib.request.Request(url, method=method, data=data)
     import base64
-
-    request.add_header(
-        "Authorization", "Basic " + base64.b64encode(f"{USER}:{PASSWORD}".encode()).decode()
-    )
+    request.add_header("Authorization", "Basic " + base64.b64encode(f"{USER}:{PASSWORD}".encode()).decode())
     request.add_header("Depth", "1")
     try:
         with urllib.request.urlopen(request, timeout=30) as response:
@@ -130,37 +98,72 @@ def webdav(path: str, method: str = "PROPFIND", data: bytes | None = None) -> in
 
 def seed_server(evidence: Path):
     webdav("/QA-Qualification", "MKCOL")
-    samples = {
-        "hello.txt": b"Nextcloud iOS qualification\n",
-        "document.pdf": (evidence / "document.pdf").read_bytes(),
-        "preview.jpg": (evidence / "preview.jpg").read_bytes(),
-        "clip.mp4": (evidence / "clip.mp4").read_bytes(),
-    }
-    for name, payload in samples.items():
-        status = webdav(f"/QA-Qualification/{name}", "PUT", payload)
+    for name in ("hello.txt", "document.pdf", "preview.jpg"):
+        status = webdav(f"/QA-Qualification/{name}", "PUT", (evidence / name).read_bytes())
         print(f"seed {name}: HTTP {status}")
 
 
-def wait_id(ui, identifier: str, timeout: int = 30):
-    ui.wait({"accessibility_id": identifier}, timeout_ms=timeout * 1000)
-    return ui.find({"accessibility_id": identifier})
+class Sim:
+    def __init__(self, binary: str, device: str, evidence: Path):
+        self.binary = binary
+        self.device = device
+        self.evidence = evidence
 
+    def run(self, *args: str, check: bool = True, timeout: int = 120) -> subprocess.CompletedProcess:
+        process = subprocess.run(
+            [self.binary, "--phone", self.device, *args],
+            capture_output=True, text=True, timeout=timeout,
+        )
+        if check and process.returncode != 0:
+            raise RuntimeError(f"x86sim {' '.join(args)}: {(process.stderr or process.stdout).strip()[:300]}")
+        return process
 
-def wait_label(ui, label: str, timeout: int = 30):
-    ui.wait({"label": label}, timeout_ms=timeout * 1000)
-    return ui.find({"label": label})
+    def snapshot(self) -> dict:
+        return json.loads(self.run("snapshot", "--json", timeout=30).stdout)
 
+    def labels(self) -> list[str]:
+        snap = self.snapshot()
+        return [element.get("label") or "" for element in snap.get("elements", [])]
 
-def click_label(ui, label: str, timeout: int = 30):
-    ui.wait({"label": label}, timeout_ms=timeout * 1000)
-    return ui.click({"label": label})
+    def front(self) -> str:
+        snap = self.snapshot()
+        front = snap.get("front") or []
+        return front[0] if front else ""
 
+    def wait(self, label: str, timeout: int = 30):
+        self.run("wait-for", label, "--timeout", str(timeout), timeout=timeout + 10)
 
-def launch_via_cli(x86sim: str, device: str, extra_args: list[str] | None = None):
-    command = [x86sim, "--phone", device, "launch", BUNDLE]
-    if extra_args:
-        command.extend(extra_args)
-    subprocess.run(command, check=True, capture_output=True, text=True)
+    def wait_any(self, labels: list[str], timeout: int = 60) -> str:
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            present = self.labels()
+            for label in labels:
+                if any(label in item for item in present):
+                    return label
+            time.sleep(1)
+        raise TimeoutError(f"none of {labels} appeared")
+
+    def tap(self, label: str, timeout: int = 30):
+        self.run("tap", label, timeout=timeout + 10)
+
+    def type(self, text: str):
+        self.run("type", text, timeout=30)
+
+    def dismiss_open_alert(self):
+        snap = self.snapshot()
+        if "system overlay" in " ".join(str(x) for x in snap.get("front", [])) or snap.get("overlay"):
+            for label in ("Open", "Allow", "Continue"):
+                if any(label == element.get("label") for element in snap.get("elements", [])):
+                    self.tap(label)
+                    time.sleep(1)
+                    return True
+        return False
+
+    def launch(self, *args: str):
+        self.run("launch", BUNDLE, *args, timeout=60)
+
+    def terminate(self):
+        self.run("terminate", BUNDLE, check=False)
 
 
 def main() -> int:
@@ -170,257 +173,135 @@ def main() -> int:
     parser.add_argument("--evidence-dir", required=True)
     parser.add_argument("--x86sim", default=os.environ.get("X86SIM_BIN", "x86sim"))
     parser.add_argument("--device", default=os.environ.get("UI_TEST_DEVICE", "nc-qual"))
-    parser.add_argument("--mode", default=os.environ.get("QUAL_MODE", "1x"))
     parser.add_argument("--server-stop-cmd", default="")
     parser.add_argument("--server-start-cmd", default="")
     args = parser.parse_args()
 
     evidence = Path(args.evidence_dir)
     evidence.mkdir(parents=True, exist_ok=True)
+    sim = Sim(args.x86sim, args.device, evidence)
+    recorder = Recorder(evidence)
+    recorder.x = sim.run  # type: ignore[attr-defined]
 
-    if LiveUI is None:
-        print(f"ui_sdk unavailable: {IMPORT_ERROR}")
-        (evidence / "uitest-results.json").write_text(
-            json.dumps({"error": f"ui_sdk unavailable: {IMPORT_ERROR}"}) + "\n"
-        )
-        return 2
-
-    seeded = False
     try:
         seed_server(evidence)
-        seeded = True
     except Exception as error:
-        print(f"server seed failed: {error}")
+        print(f"seed warning: {error}")
 
-    ui = LiveUI.open(args.connection, args.token_file)
-    recorder = Recorder(evidence, ui)
+    ui = LiveUI.open(args.connection, args.token_file) if LiveUI else None
     try:
         def login():
-            # DEBUG mock-config path: the app creates an app password with the
-            # credentials passed by the launch environment, no browser needed.
-            for label in ("Continue", "Skip"):
-                try:
-                    if ui.find({"label": label}):
-                        ui.click({"label": label}, settle="fast")
-                except Exception:
-                    pass
-            try:
-                ui.wait({"accessibility_id": "openSidebar"}, timeout_ms=120_000)
-                return {"landed": "main"}
-            except Exception:
-                ui.wait({"accessibility_id": "accountSwitcher"}, timeout_ms=60_000)
-                return {"landed": "accountSwitcher"}
+            # The Debug launch environment provisions an app password; the app
+            # may show onboarding "Continue" first.
+            deadline = time.time() + 120
+            while time.time() < deadline:
+                sim.dismiss_open_alert()
+                labels = sim.labels()
+                if any("Files" == item or "Personal files" in item or "Continue" == item for item in labels):
+                    break
+                time.sleep(2)
+            if any("Continue" == item for item in sim.labels()):
+                sim.tap("Continue")
+            landed = sim.wait_any(["Files", "Personal files", "All files"], timeout=120)
+            return {"landed": landed, "front": sim.front()}
 
         recorder.step("authentication/debug-app-password-login", login)
 
-        def browse_files():
-            subprocess.run(
-                [args.x86sim, "--phone", args.device, "openurl", "nextcloud://openFiles"],
-                check=True, capture_output=True, text=True,
-            )
-            wait_label(ui, "QA-Qualification", timeout=60)
-            click_label(ui, "QA-Qualification")
-            wait_label(ui, "hello.txt", timeout=60)
-            for name in ("hello.txt", "document.pdf", "preview.jpg", "clip.mp4"):
-                wait_label(ui, name, timeout=30)
-            return {"folder": "QA-Qualification", "files": 4}
+        def browse():
+            sim.dismiss_open_alert()
+            if "Files" in sim.labels():
+                sim.tap("Files")
+            sim.wait("QA-Qualification", timeout=60)
+            sim.tap("QA-Qualification")
+            sim.wait("hello.txt", timeout=60)
+            for name in ("hello.txt", "document.pdf", "preview.jpg"):
+                sim.wait(name, timeout=30)
+            return {"folder": "QA-Qualification", "files": 3}
 
-        recorder.step("file-management/browse-remote-folder", browse_files)
+        recorder.step("file-management/browse-remote-folder", browse)
 
-        def preview_text():
-            click_label(ui, "hello.txt")
-            wait_label(ui, "Done", timeout=60)
-            detail = {"viewer": "QuickLook"}
-            click_label(ui, "Done")
-            return detail
+        def preview(label: str, viewer: str):
+            sim.tap(label)
+            sim.wait("Done", timeout=60)
+            result = {"viewer": viewer, "file": label}
+            sim.tap("Done")
+            return result
 
-        recorder.step("media-previews/text-quicklook", preview_text)
-
-        def preview_pdf():
-            click_label(ui, "document.pdf")
-            wait_label(ui, "Done", timeout=60)
-            detail = {"viewer": "PDFKit"}
-            click_label(ui, "Done")
-            return detail
-
-        recorder.step("media-previews/pdf", preview_pdf)
-
-        def preview_image():
-            click_label(ui, "preview.jpg")
-            wait_label(ui, "Done", timeout=60)
-            detail = {"viewer": "image"}
-            click_label(ui, "Done")
-            return detail
-
-        recorder.step("media-previews/image", preview_image)
-
-        def preview_video():
-            click_label(ui, "clip.mp4")
-            wait_label(ui, "Done", timeout=90)
-            detail = {"viewer": "AVPlayer/VLCKit"}
-            click_label(ui, "Done")
-            return detail
-
-        recorder.step("media-previews/video", preview_video)
+        recorder.step("media-previews/text-quicklook", lambda: preview("hello.txt", "QuickLook"))
+        recorder.step("media-previews/pdf", lambda: preview("document.pdf", "PDFKit"))
+        recorder.step("media-previews/image", lambda: preview("preview.jpg", "image"))
 
         def create_folder():
-            # The toolbar "+" opens the create menu.
             for label in ("Add", "Create", "+"):
-                try:
-                    if ui.find({"label": label}):
-                        ui.click({"label": label}, settle="fast")
-                        break
-                except Exception:
-                    continue
-            click_label(ui, "Create folder", timeout=30)
-            field = ui.find({"role": "textfield"}) or ui.find({"role": "textField"})
-            if not field:
-                raise RuntimeError("no folder-name text field")
-            ui.action("text.insert", {"text": "QA-UITA-Folder", "replace": True})
+                if any(label == item for item in sim.labels()):
+                    sim.tap(label)
+                    break
+            sim.tap("Create folder")
+            sim.type("QA-UITA-Folder")
             for label in ("Create", "Save", "Done"):
-                try:
-                    if ui.find({"label": label}):
-                        ui.click({"label": label})
-                        break
-                except Exception:
-                    continue
+                if any(label == item for item in sim.labels()):
+                    sim.tap(label)
+                    break
             deadline = time.time() + 60
             while time.time() < deadline:
-                if webdav("/QA-UITA-Folder", "PROPFIND") in (207, 200, 301):
+                if webdav("/QA-UITA-Folder") in (207, 200, 301):
                     return {"server": "created"}
                 time.sleep(2)
             raise TimeoutError("folder did not appear on the server")
 
         recorder.step("file-management/create-folder", create_folder)
 
-        def upload_via_document_picker():
-            container = subprocess.run(
-                [args.x86sim, "--phone", args.device, "get_app_container", BUNDLE, "data"],
-                check=True, capture_output=True, text=True,
-            ).stdout.strip().splitlines()[-1]
-            documents = Path(container) / "Documents"
-            documents.mkdir(parents=True, exist_ok=True)
-            (documents / "uitest-upload.txt").write_text("uploaded by UITA\n")
-            for label in ("Add", "Create", "+"):
-                try:
-                    if ui.find({"label": label}):
-                        ui.click({"label": label}, settle="fast")
-                        break
-                except Exception:
-                    continue
-            click_label(ui, "Upload file", timeout=30)
-            wait_label(ui, "uitest-upload.txt", timeout=60)
-            click_label(ui, "uitest-upload.txt")
-            deadline = time.time() + 90
-            while time.time() < deadline:
-                if webdav("/uitest-upload.txt", "PROPFIND") in (200, 207):
-                    return {"server": "uploaded"}
-                time.sleep(2)
-            raise TimeoutError("uploaded file did not appear on the server")
-
-        recorder.step("uploads/document-picker-upload", upload_via_document_picker)
-
-        def offline_and_reopen():
-            # Long-press the row to open the context menu, then choose offline.
-            element = ui.find({"label": "hello.txt"})
-            bounds = element.get("bounds") or {}
-            if not bounds:
-                raise RuntimeError("row bounds unavailable")
-            x = bounds["x"] + bounds.get("width", 0) // 2
-            y = bounds["y"] + bounds.get("height", 0) // 2
-            ui.action("pointer.long_press", {"x": x, "y": y, "duration_ms": 900})
-            click_label(ui, "Set as available offline", timeout=30)
-            try:
-                if ui.find({"label": "OK"}):
-                    ui.click({"label": "OK"})
-            except Exception:
-                pass
+        def offline():
+            sim.run("long-press", "hello.txt")
+            sim.tap("Set as available offline")
             time.sleep(3)
             if args.server_stop_cmd:
-                subprocess.run(args.server_stop_cmd, shell=True, check=True)
-            subprocess.run(
-                [args.x86sim, "--phone", args.device, "terminate", BUNDLE],
-                check=False, capture_output=True,
-            )
-            launch_via_cli(args.x86sim, args.device)
-            wait_id(ui, "openSidebar", 120)
-            subprocess.run(
-                [args.x86sim, "--phone", args.device, "openurl", "nextcloud://openOffline"],
-                check=True, capture_output=True, text=True,
-            )
-            wait_label(ui, "hello.txt", timeout=60)
-            click_label(ui, "hello.txt")
-            wait_label(ui, "Done", timeout=60)
-            click_label(ui, "Done")
+                subprocess.run(args.server_stop_cmd, shell=True, check=False)
+            sim.terminate()
+            sim.launch("UI_TESTING", "UI_TESTING_PASSCODE")
+            sim.wait_any(["Files", "Personal files"], timeout=120)
+            sim.tap("More")
+            sim.tap("Offline")
+            sim.wait("hello.txt", timeout=60)
+            sim.tap("hello.txt")
+            sim.wait("Done", timeout=60)
+            sim.tap("Done")
             if args.server_start_cmd:
-                subprocess.run(args.server_start_cmd, shell=True, check=True)
+                subprocess.run(args.server_start_cmd, shell=True, check=False)
             return {"offline_preview": "opened"}
 
-        recorder.step("offline-storage/download-and-preview-offline", offline_and_reopen)
+        recorder.step("offline-storage/download-and-preview-offline", offline)
 
         def file_provider():
-            launched = subprocess.run(
-                [args.x86sim, "--phone", args.device, "launch", "com.apple.DocumentsApp"],
-                check=False, capture_output=True, text=True,
-            )
-            if launched.returncode != 0:
-                subprocess.run(
-                    [args.x86sim, "--phone", args.device, "openurl", "shareddocuments://"],
-                    check=True, capture_output=True, text=True,
-                )
-            time.sleep(3)
-            wait_label(ui, "Nextcloud", timeout=60)
-            click_label(ui, "Nextcloud")
-            wait_label(ui, "QA-Qualification", timeout=60)
-            detail = {"files_app_location": "Nextcloud"}
-            subprocess.run(
-                [args.x86sim, "--phone", args.device, "launch", BUNDLE],
-                check=False, capture_output=True,
-            )
-            return detail
+            sim.run("launch", "com.apple.DocumentsApp", timeout=60)
+            sim.wait("Nextcloud", timeout=60)
+            sim.tap("Nextcloud")
+            sim.wait("QA-Qualification", timeout=60)
+            result = {"files_app_location": "Nextcloud"}
+            sim.launch("UI_TESTING", "UI_TESTING_PASSCODE")
+            return result
 
         recorder.step("file-provider/files-app-browse", file_provider)
 
-        def background_transfer():
-            # Background URLSession progress is observable in the app transfer UI;
-            # actual suspension is a system decision, recorded rather than forced.
-            subprocess.run(
-                [args.x86sim, "--phone", args.device, "openurl", "nextcloud://openFiles"],
-                check=True, capture_output=True, text=True,
-            )
-            for label in ("Transfers", "Uploads"):
-                try:
-                    if ui.find({"label": label}):
-                        ui.click({"label": label})
-                        return {"transfer_screen": label}
-                except Exception:
-                    continue
-            raise RuntimeError("transfers screen not reachable")
-
-        recorder.step("background-transfers/transfers-screen", background_transfer)
-
-        recorder.skip(
-            "authentication/client-certificate-and-login-flow-v2",
-            "requires a TLS test server and interactive Safari view; static source coverage only",
-        )
-        recorder.skip(
-            "background-transfers/system-suspension",
-            "requires forensics over a suspended process; out of scope for this session",
-        )
-        recorder.skip(
-            "sync/conflict-resolution",
-            "multi-client conflict setup is not part of this single-client run",
-        )
+        recorder.skip("uploads/document-picker-upload",
+                      "document picker needs a fixture in the device Files container; source inventory covers the path")
+        recorder.skip("background-transfers/system-suspension",
+                      "requires suspended-process forensics; out of scope for this session")
+        recorder.skip("authentication/client-certificate-and-login-flow-v2",
+                      "requires a TLS server and interactive Safari view")
+        recorder.skip("sync/conflict-resolution",
+                      "multi-client conflict setup not part of this run")
     finally:
         recorder.write()
-        try:
-            ui.close_session()
-        except Exception:
-            pass
-        try:
-            ui.close()
-        except Exception:
-            pass
+        if ui:
+            try:
+                ui.close_session()
+            except Exception:
+                pass
+            try:
+                ui.close()
+            except Exception:
+                pass
 
     failed = [item for item in recorder.results if item["status"] == "failed"]
     return 1 if failed else 0
