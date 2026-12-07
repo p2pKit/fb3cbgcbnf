@@ -108,9 +108,10 @@ def main() -> int:
         print(f"blkx_checksum_type={csum_type} size={csum_size} value=0x{csum_val:08x}")
         check(csum_type == 2, "blkx_checksum_type_crc32", str(csum_type))
         check(csum_val == actual, "blkx_crc32_matches", f"0x{csum_val:08x}")
-        chunk = struct.unpack(">IIQQQQQ", payload[204 : 204 + 48])
+        # Chunk entry: type(4) comment(4) sector(8) count(8) skip(8) compressed(8) = 40 bytes.
+        chunk = struct.unpack(">IIQQQQ", payload[204 : 204 + 40])
         print(f"chunk0_type=0x{chunk[0]:08x} chunk0_sector={chunk[2]} chunk0_count={chunk[3]} "
-              f"chunk0_compressed={chunk[5]} chunk0_offset={chunk[6]}")
+              f"chunk0_skip={chunk[4]} chunk0_compressed={chunk[5]}")
         check(chunk[0] == 0x00000001, "chunk0_is_raw_copy", f"0x{chunk[0]:08x}")
 
     if raw_out:
