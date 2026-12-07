@@ -29,6 +29,8 @@ export_root="$app_root/ios-export/build/SwiftExport/iosSimulatorArm64"
 [[ -d $export_root ]] || { echo "no Swift Export source tree at $export_root" >&2; exit 2; }
 
 out="$stage/swift-modules"
+kotlin_runtime_map="$stage/modules/kotlin_runtime/module.modulemap"
+[[ -f $kotlin_runtime_map ]] || kotlin_runtime_map=""
 mkdir -p "$out"
 : > "$evidence/swift-assembly.txt"
 
@@ -57,7 +59,8 @@ compile_one() {
     -module-name "$module" \
     -emit-module -emit-module-path "$out/$module.swiftmodule" \
     -emit-object -o "$out/$module.o" \
-    -I "$out" -I "$stage/modules" \
+    -I "$out" -I "$stage/modules" -I "$stage/modules/kotlin_runtime" \
+    ${kotlin_runtime_map:+-Xcc -fmodule-map-file=$kotlin_runtime_map} \
     "$source" >> "$evidence/swift-assembly.txt" 2>&1
 }
 

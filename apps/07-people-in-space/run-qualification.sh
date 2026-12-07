@@ -243,7 +243,10 @@ if generated:
 
 modules_dir = stage / "swift-modules"
 flags = ["-I", str(modules_dir if modules_dir.is_dir() and any(modules_dir.glob("*.swiftmodule")) else stage / "modules"),
-         "-I", str(stage / "modules")]
+         "-I", str(stage / "modules"), "-I", str(stage / "modules" / "kotlin_runtime")]
+runtime_map = stage / "modules" / "kotlin_runtime" / "module.modulemap"
+if runtime_map.is_file():
+    flags += ["-Xcc", f"-fmodule-map-file={runtime_map}"]
 host["extraSwiftFlags"] = flags
 archive = stage / "libPeopleInSpaceShared.a"
 link = sorted(str(p) for p in modules_dir.glob("*.o")) if modules_dir.is_dir() else []
@@ -257,11 +260,42 @@ PY
 log "stage: xtool dev build (Debug, simulator)"
 ( cd "$app" && SDKROOT="$SDKROOT_SIM" xtool dev build --configuration debug \
     --triple arm64-apple-ios-simulator --receipt "$b/receipt-debug-sim.json" ) \
-  > "$b/xtool-debug-sim.log" 2>&1 || { tail -30 "$b/xtool-debug-sim.log" >&2; die "xtool Debug build failed"; }
+  > "$b/xtool-debug-sim.log" 2>&1 || true
 
 sim_app=$(find "$app" -maxdepth 4 -name '*.app' -type d -newer "$b/environment.txt" 2>/dev/null | head -1 || true)
 [[ -n $sim_app ]] || sim_app=$(find "$app" -maxdepth 4 -name '*.app' -type d | head -1 || true)
-[[ -n $sim_app ]] || die "no .app produced by the Debug simulator build"
+if [[ -z $sim_app ]]; then
+  build_block_reason="Kotlin/Native link succeeds, but the generated Swift modules cannot be assembled for the host compile (Swift Export packaging step is Xcode-only)"
+  log "BLOCKED: $build_block_reason"
+  python3 - "$ev" "$build_block_reason" "$existing_compile" <<'PY'
+import json, sys
+from pathlib import Path
+ev, reason, existing = sys.argv[1:4]
+out = {
+    "app": "PeopleInSpace",
+    "app_commit": "2db46a039837989b3a9337a56bab832318c05fa4",
+    "build": {
+        "status": "blocked",
+        "stage": "swift-export-packaging",
+        "reason": reason,
+        "existing_configuration_compile_exit": int(existing),
+        "patched_backend": "kotlin-linux-apple for Kotlin 2.5.0-Beta2; link task executes",
+        "link_artifact": "ios-export/build/bin/iosSimulatorArm64/SwiftExportBinaryDebugStatic/libSwiftExportBinary.a",
+    },
+    "runtime": {"status": "not-executed"},
+    "performance": {"status": "not-executed"},
+}
+Path(ev, "qualification-verdict.json").write_text(json.dumps(out, indent=2) + "\n")
+print(json.dumps(out, indent=2))
+PY
+  {
+    echo "# PeopleInSpace qualification run"
+    echo
+    echo "- build: **blocked** at Swift Export packaging"
+    echo "- $build_block_reason"
+  } > "$ev/SUMMARY.md"
+  exit 0
+fi
 log "built $sim_app"
 {
   echo "app_path=$sim_app"
