@@ -14,7 +14,7 @@ blanket "impossible".
 | --- | --- | --- |
 | **Build — compile** | **PASS** | `cargo check --lib --target aarch64-apple-darwin` finishes with 0 errors; all 24 Objective-C/C sources compile to ARM64 Mach-O objects against `MacOSX.sdk`; `swiftc` type-checks a macOS target through the xtool bundle |
 | **Build — link** | **PASS (Debug + Release)** | Debug: 239,082,656 B in 368 s. Release: 75,619,440 B in 12m48s (`mobile-release-kit-desktop`) and 17,237,312 B in 8m25s (`mrk`). All `MH_MAGIC_64/ARM64/EXECUTE`, `platform macos sdk 27.2 minos 26.0`. Requires the darwin-tools **LLD 21.1.6** linker — the host `ld64.lld` 20.1.2 cannot parse Xcode 27.2 stubs (xtool #32) |
-| **Build — package / sign** | **FAIL** (for this app) | The application's own chain needs macOS: `hdiutil`, `pkgbuild`, `productbuild`, `productsign`, `codesign`, `notarytool`, `stapler`, `xcodebuild`, `xcrun` are absent and its store-runtime build refuses non-Darwin (`exit 69`). **Platform capability is now green:** with xtool `d3a10c399` the SwiftPM macOS path produces a LaunchServices-valid `.app` (`Contents/MacOS`, `Contents/Info.plist`, `PkgInfo`, `Resources`, `@executable_path/../Frameworks`, macOS plist keys) |
+| **Build — package / sign** | **FAIL** (for this app) | The application's own chain needs macOS: `hdiutil`, `pkgbuild`, `productbuild`, `productsign`, `codesign`, `notarytool`, `stapler`, `xcodebuild`, `xcrun` are absent and its store-runtime build refuses non-Darwin (`exit 69`). **Platform capability is now largely green:** xtool produces a LaunchServices-valid `.app` (#44), `xtool sign` signs Mach-O/`.app`/`.dmg` including hardened runtime + TSA (certificate-backed `--verify` passes), and `xtool dmg` builds a structurally valid UDIF image. Ad-hoc/DMG `--verify` still fails (#70), and the app's Tauri `.app` cannot be assembled on Ubuntu |
 | **Runtime** | **N/A** | macOS-only assignment: the produced binary cannot execute on Linux (`cannot execute binary file: Exec format error`), no macOS runner was used, and no iOS Simulator phase is authorised |
 | **Automated tests** | **PARTIAL** | Node desktop suite: **2,633 pass / 0 fail / 1 skip** on `ubuntu-24.04`; the Rust macOS unit-test harness **builds** but cannot run; the Python suite executes but is not adjudicable outside the project's own harness; XCUITest / installed-app / `.pkg` journeys are macOS-only |
 | **Platform inputs** | **RESOLVED** | The pinned store **does** contain `MacOSX.platform` / `MacOSX.sdk` (`macosx27.2`), and `xtool sdk install --slim` exports `arm64-apple-macosx` / `x86_64-apple-macosx` triples |
@@ -68,7 +68,7 @@ product; the macOS build is a `cargo` + `tauri` + `cc`/ObjC + CPython + Apple-pa
 
 ## 3. Phase B results — measured, not inferred
 
-Eleven authorized runs on `ubuntu-24.04`, each decrypting the pinned Xcode 27.2 store with
+Fifteen authorized runs on `ubuntu-24.04`, each decrypting the pinned Xcode 27.2 store with
 `extract_macos_sdk=true` and wiping it afterwards:
 
 | Round | Run | Purpose |
@@ -83,7 +83,11 @@ Eleven authorized runs on `ubuntu-24.04`, each decrypting the pinned Xcode 27.2 
 | 8 | [47748952225](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47748952225) | **verification of deployed #32 wrapper + #33 derq fix** |
 | 9 | [47750746626](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47750746626) | macOS product path inventory + `-fuse-ld=lld` behaviour |
 | 10 | [47756499934](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47756499934) | verification of `#39`: `.app` produced, plist/layout/Mach-O inspected |
-| 11 | [47763816313](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47763816313) | **verification of `#44`**: `Contents/MacOS` bundle, rpath, plist shaping, iOS control |
+| 11 | [47763816313](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47763816313) | verification of `#44`: `Contents/MacOS` bundle, rpath, plist shaping, iOS control |
+| 12 | [47888521826](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47888521826) | signing + zero-root `.dmg` first pass |
+| 13 | [47891874299](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47891874299) | independent signature inspection for every target kind |
+| 14 | (cancelled — superseded by the `--verify` fix) | DMG signature placement / p12 / iOS CodeResources |
+| 15 | [47901062101](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47901062101) | **`--verify` matrix after PR #67** |
 
 ### 3.1 The encrypted Xcode 27.2 store **does** contain macOS
 
@@ -266,6 +270,44 @@ it — excluded by the read-only policy.
 | v2 (`xtool.yml` version 2 / Option A) | **No macOS at all**: `PackLib/AppleBuildDestination.Platform` has only `iPhoneOS`/`iPhoneSimulator`, and `resolve()` throws `Unsupported Apple destination triple` (source read-only audit of `4af76c88`) |
 | SDK import | **macOS-capable**: `SDKBuilder.Platform.macOS = "MacOSX"`, triples `arm64/x86_64-apple-macosx`, and the macOS SDK is required unless the run is `.app` + `.buildSlim` |
 
+## 3.6 Code signing on Ubuntu — measured (rounds 12–15)
+
+`xtool sign` (pinned `f2b975aa7388`) was exercised on every target kind with an ephemeral
+self-signed identity (OpenSSL 3, `codeSigning` EKU, 2048-bit RSA) and with ad-hoc signing.
+
+| Target | Sign | `xtool sign --verify` | Independent inspection |
+| --- | --- | --- | --- |
+| macOS `.app`, self-signed PEM + `--hardened-runtime` | ✅ | **✅ `no problems detected!`** (PR #67) | ✅ `flags=0x00010000` (RUNTIME), CMS 6182 B, CDHash |
+| macOS `.app`, self-signed + hardened + `--timestamp` | ✅ | **✅** (Apple TSA contacted) | ✅ |
+| macOS `.app`, `--adhoc` | ✅ | ❌ `CMS error: missing further values` (#70) | ✅ `flags=0x2` (ADHOC), CDHash |
+| iOS `.app`, `--adhoc` | ✅ | ❌ same CMS error (#70) | ✅ `flags=0x2`, CDHash |
+| bare Mach-O, `--adhoc` | ✅ | ❌ same CMS error (#70) | ✅ `flags=0x2`/`0x10002`, CDHash |
+| `.dmg`, `--adhoc` | ✅ (321 B appended) | ❌ `verify command only works on Mach-O binaries; provided path is a Dmg` (#70) | ✅ SuperBlob `0xfade0cc0`, declared length 321 = actual |
+| `.p12` identity (OpenSSL 3 default encoding) | ❌ `incorrect password given when decrypting PFX data` | — | — |
+
+The application's **own** 239 MB `mobile-release-kit-desktop` Mach-O was signed on Ubuntu:
+ad-hoc (`flags=0x2`) and with the test identity + hardened runtime (`flags=0x10000`, CMS 6182 B,
+CDHash `35c3a52d…`), both structurally verified. So this product's binary can be signed without
+macOS even though its `.app` cannot be assembled there.
+
+Independent verification used `apps/02-mobile-release-kit/verify-codesign.py`, which parses
+`LC_CODE_SIGNATURE` → `SuperBlob` → `CodeDirectory` and reports identifier, flags, CDHash and CMS
+presence — necessary because `rcodesign verify` refuses bundles and DMGs.
+
+## 3.7 Zero-root `.dmg` on Ubuntu — measured (rounds 12–15)
+
+`xtool dmg <app>` (no root; ran as uid 1001) produced a 454,112 B image from a 221-sector
+xorriso ISO9660/HFS+ hybrid, wrapped as UDIF. Verified independently
+(`apps/02-mobile-release-kit/verify-dmg.py`):
+
+| Check | Result |
+| --- | --- |
+| `koly` trailer | ✅ magic `koly`, version 4, header size 512, flags 1 |
+| data fork | ✅ 452,608 B, 512-byte aligned, CRC-32 `0xde92a3d0` **recomputed and matched** |
+| XML `blkx` | ✅ parses, `mish` v1, checksum type 2 (CRC-32), value **matches**, chunk 0 = raw copy (`0x00000001`), 884 sectors |
+| volume contents | ✅ `ProbeKit.app` (`Contents/MacOS/ProbeKit`, `PkgInfo`, `Resources`, `_CodeSignature`) and the `/Applications` symlink (`lr-xr-xr-x 'Applications' -> '/Applications'`) |
+| signing | ✅ `xtool sign <dmg> --adhoc` appends a 321 B SuperBlob between the XML plist and the `koly` trailer (file grows by exactly 321 B); `--verify` unsupported (#70) |
+
 ## 4. Runtime verdict — `N/A`
 
 Per the assignment, the macOS application was **not** run in an iOS Simulator, and no macOS
@@ -311,6 +353,7 @@ compared against the documented baseline; component identified; duplicates check
 | [#33](https://github.com/ios-linux/xtool/issues/33) | macOS packaging path spawned Darwin-only `/usr/bin/derq` | **Fixed in xtool `8687ca425`** — verified; build now completes |
 | [#39](https://github.com/ios-linux/xtool/issues/39) | Swift Build product path hard-coded `Debug-iphoneos` for non-simulator triples | **Fixed in xtool `eeb1eba1`** — verified; `.app` now produced |
 | [#44](https://github.com/ios-linux/xtool/issues/44) | macOS `.app` used the iOS layout and kept iOS `Info.plist` keys | **Fixed in xtool `d3a10c399`** — verified: valid `Contents/MacOS` bundle, macOS plist keys, iOS keys stripped |
+| [#70](https://github.com/ios-linux/xtool/issues/70) | `xtool sign --verify` cannot verify ad-hoc signatures (`.app`/`.dmg`/Mach-O) or DMGs at all | Open — signing works, verification of those cases does not |
 
 No issue was filed against the application: its macOS-only guards (`uname -s == Darwin`,
 absolute `/usr/bin/*` tool paths, exact rustc tuple pinning in
@@ -330,7 +373,8 @@ in its behaviour is a platform defect. No fix was implemented for anything.
 | Rust macOS **test binary build** | **Yes** | — |
 | Execute the macOS binary | **No** (`Exec format error`) | macOS |
 | `.app` assembly | **No** | tauri bundler + `codesign` |
-| `.dmg` | **No** | `hdiutil` |
+| `.dmg` (from a macOS `.app`) | **Yes** — `xtool dmg`, verified koly/CRC-32/blkx | — |
+| Code signing (Mach-O / `.app` / `.dmg`) | **Yes** — ad-hoc, PEM identity, hardened runtime, TSA; certificate-backed `--verify` passes | Developer ID *certificates* still come from Apple |
 | `.pkg` build + Developer ID Installer signature | **No** | `pkgbuild`/`productbuild`/`productsign` |
 | Notarization + stapling | **No** | `notarytool`/`stapler` + Apple credentials |
 | Ruby/Fastlane store runtime (`darwin64-*-cc`) | **No** | `xcrun` + macOS SDK; app hard-fails off Darwin |
@@ -367,7 +411,7 @@ Sanitized artifacts (no SDK bytes; names, sizes, versions and command outcomes o
 
 | Artifact | Contents |
 | --- | --- |
-| `campaign-02-mobile-release-kit-evidence` (rounds 1–11) | `SUMMARY.md`, `probes.tsv`, `probes.json`, per-probe logs: `P08_PLATFORMS`, `P08_METADATA`, `P09_TRIPLES`, `P10_MACOS*`, `P11_OBJC_*`, `P11_LINK_*`, `P24_LINK_IOS_CONTROL`, `P25_TBD_ARCH_TOKENS`, `P12_SWIFT_*`, `P26_LINKERS`, `P27/P28` minimal links, `P35_APP_LINK`, `P36_BINARY_FACTS`, `P37_EXEC_ON_LINUX`, `P38_TEST_LINK`, `P17_*`, `P19_PY_UNIT`, `P39_RELEASE_APP`, `P40_RELEASE_CLI`, `P41_RELEASE_FACTS`, `P42_RUNNER_LINKER`, `P43_BARE_LD64`, `P44_APP_LINK_DEFAULT`, `P45_LD64_PATH`, `P46_XTOOL_REV`, `P47_SIGNING_KEYS`, `P48_IOS_CONTROL`, `P49_CARGO_LINK_PATH`, `P50_PRODUCTS_TREE`, `P51_CARGO_LINK_FUSELD`, `P52_MACOS_TREE`, `P53_MACOS_PLIST`, `P54_MACOS_EXEC`, `P55_IOS_CONTROL`, `P56_BUNDLE_STRUCTURE` |
+| `campaign-02-mobile-release-kit-evidence` (rounds 1–15) | `SUMMARY.md`, `probes.tsv`, `probes.json`, per-probe logs: `P08_PLATFORMS`, `P08_METADATA`, `P09_TRIPLES`, `P10_MACOS*`, `P11_OBJC_*`, `P11_LINK_*`, `P24_LINK_IOS_CONTROL`, `P25_TBD_ARCH_TOKENS`, `P12_SWIFT_*`, `P26_LINKERS`, `P27/P28` minimal links, `P35_APP_LINK`, `P36_BINARY_FACTS`, `P37_EXEC_ON_LINUX`, `P38_TEST_LINK`, `P17_*`, `P19_PY_UNIT`, `P39_RELEASE_APP`, `P40_RELEASE_CLI`, `P41_RELEASE_FACTS`, `P42_RUNNER_LINKER`, `P43_BARE_LD64`, `P44_APP_LINK_DEFAULT`, `P45_LD64_PATH`, `P46_XTOOL_REV`, `P47_SIGNING_KEYS`, `P48_IOS_CONTROL`, `P49_CARGO_LINK_PATH`, `P50_PRODUCTS_TREE`, `P51_CARGO_LINK_FUSELD`, `P52_MACOS_TREE`, `P53_MACOS_PLIST`, `P54_MACOS_EXEC`, `P55_IOS_CONTROL`, `P56_BUNDLE_STRUCTURE`, `P60_TOOLS`, `P61_BUILD_APP`, `P63_ADHOC`, `P64_SELFSIGNED`, `P65_DMG`, `P66_DMG_VERIFY`, `P67_DMG_SIGN`, `P68_APP_BINARY`, `P69_IOS_SIGN`, `P71_ADHOC_SIGN`, `P72_SELFSIGNED_SIGN`, `P73_DMG`, `P74_APP_BINARY`, `P75_IOS`, `P83_VERIFY_ADHOC_APP`, `P84_VERIFY_SELFSIGNED`, `P85_VERIFY_TIMESTAMP`, `P86_VERIFY_DMG`, `P87_VERIFY_MACHO`, `P88_VERIFY_IOS` |
 | `qualify-02-ubuntu-tests` (p2pKit run 47727454909) | `node-desktop.log` (2,633 pass / 0 fail / 1 skip), `python-unit.log`, `python-macos-gated.log` |
 | `qualify-02-macos-boundary` (p2pKit run 47727454909) | no-store negative controls: tool matrix, ObjC-without-SDK, `-lSystem` failure, Swift stdlib failure, packaging matrix |
 | `qualify-02-xcode-store-audit` (p2pKit run [47745397200](https://github.com/p2pKit/fb3cbgcbnf/actions/runs/47745397200)) | independent store re-check against the re-sealed registry digest `…c60cb98b…`: archive member names, platform counts, xtool triple export, `xtool sdk install` log |
@@ -388,12 +432,11 @@ Key run links: [1](https://github.com/ios-linux/ios-linux-qualification/actions/
 
 ## 10. What would move this to PASS
 
-1. **Package/sign for this application:** everything on the xtool side is now verified
-   (#33, #39, #44 all fixed — a LaunchServices-valid macOS `.app` is produced on Ubuntu).
-   What remains is specific to this product: `.dmg`/signed `.pkg`
-   (`hdiutil`, `pkgbuild`, `productsign`, `codesign`, `notarytool`, `stapler`) stays macOS-only
-   unless tauri gains a Linux-hosted macOS bundler, and the app's own Ruby/CPython store-runtime
-   build requires Darwin.
+1. **Package/sign for this application:** signing and DMG packaging now exist on the platform
+   (Mach-O/`.app`/`.dmg` signing incl. hardened runtime + TSA; verified UDIF `.dmg`; ad-hoc/DMG
+   `--verify` tracked in #70). What remains is specific to this product: its Tauri `.app` cannot
+   be assembled on Ubuntu (no Linux-hosted macOS bundler), and a signed `.pkg` still needs
+   `pkgbuild`/`productsign`/`notarytool`/`stapler` plus Developer ID assets.
 2. **Link without a caveat** (`#32`): the runner now selects darwin-tools LLD 21, but the
    `PATH` shim is dangling and non-SwiftPM consumers still need a target-qualified clang
    driver (see §3.3b). Both need fixing before Cargo/Rust links work with no manual flags.

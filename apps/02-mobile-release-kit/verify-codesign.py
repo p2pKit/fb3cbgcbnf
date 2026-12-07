@@ -187,12 +187,19 @@ def check_dmg(path: str) -> int:
     print(f"appended_signature_bytes={len(signature)}")
     ok = True
     if signature:
+        # rcodesign writes a code-signature SuperBlob (0xfade0cc0) here; Apple's
+        # codesign writes a DER CMS blob. Accept either.
+        magic = int.from_bytes(signature[0:4], "big")
+        declared = int.from_bytes(signature[4:8], "big")
+        superblob = magic == 0xFADE0CC0
         der = signature[0] == 0x30
-        print(f"signature_der_sequence={der} head={signature[0:8].hex()}")
+        print(f"signature_magic=0x{magic:08x} superblob={superblob} der={der} "
+              f"declared_length={declared} actual_length={len(signature)}")
         print(f"contains_apple_oid={bytes.fromhex('2a864886f7636409') in signature}")
-        ok = der
+        ok = (superblob and declared == len(signature)) or der
     else:
         print("signature=absent")
+        ok = False
     return 0 if ok else 1
 
 

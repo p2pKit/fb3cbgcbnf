@@ -170,11 +170,11 @@
     }
   ],
   "verdicts": {
-    "build": "PARTIAL (compile PASS Debug+Release, link PASS, xtool macOS .app assembly PASS; this application's .dmg/signed .pkg remains macOS-only)",
+    "build": "PARTIAL (compile PASS, link PASS Debug+Release, platform .app/sign/.dmg PASS with ad-hoc verify open #70; this app's .app/.pkg still macOS-only)",
     "runtime": "N/A (macOS-only assignment; binary not executable on Linux; no macOS runner, no simulator phase)",
     "automated_tests": "PARTIAL (Node suite PASS on Ubuntu; Rust macOS test binary builds but cannot run; macOS-native suites unavailable)",
     "overall": "PARTIAL",
-    "reported_at": "2026-12-07T06:50:00Z"
+    "reported_at": "2026-12-07T19:50:00Z"
   },
   "execution": {
     "central_runner": {
@@ -253,6 +253,21 @@
         "round": 11,
         "run_id": 47763816313,
         "purpose": "verification of #44: Contents/MacOS bundle, rpath, plist shaping, iOS control"
+      },
+      {
+        "round": 12,
+        "run_id": 47888521826,
+        "purpose": "signing + zero-root .dmg first pass"
+      },
+      {
+        "round": 13,
+        "run_id": 47891874299,
+        "purpose": "independent signature inspection for every target kind"
+      },
+      {
+        "round": 15,
+        "run_id": 47901062101,
+        "purpose": "xtool sign --verify matrix after PR #67"
       }
     ]
   },
@@ -389,6 +404,31 @@
       "rust_macos_unit_test_binary": "builds (cargo test --no-run, exit 0); cannot execute on Linux",
       "python_unit_bare_discovery": "1,827 executed, 23F/120E/18S; not the project's supported invocation (LINUX_MACOS_SKIPS + harness path setup), not adjudicated as product failures",
       "macos_native_suites": "XCUITest, installed-app, pkg/notarization, Vault/Keychain journeys remain macOS-only"
+    },
+    "signing": {
+      "app_self_signed_hardened_verify": "PASS (no problems detected) \u2014 PR #67",
+      "app_self_signed_hardened_timestamp_verify": "PASS",
+      "app_adhoc_verify": "FAIL (CMS error, issue #70); signature itself valid (flags 0x2, cdhash)",
+      "ios_adhoc_verify": "FAIL (same)",
+      "macho_adhoc_verify": "FAIL (same)",
+      "dmg_adhoc_verify": "FAIL (rcodesign has no DMG support, issue #70)",
+      "p12_openssl3_default": "FAIL (incorrect password when decrypting PFX)",
+      "application_binary": {
+        "adhoc": "signed, flags 0x2, cdhash verified",
+        "hardened_identity": "signed, flags 0x10000, CMS 6182 B, cdhash 35c3a52d\u2026"
+      }
+    },
+    "dmg": {
+      "builder": "xtool dmg (xorriso ISO9660/HFS+ hybrid + UDIF)",
+      "size_bytes": 454112,
+      "koly": "magic ok, version 4, header 512, flags 1",
+      "crc32": "recomputed == koly and blkx (0xde92a3d0)",
+      "blkx": "mish v1, checksum type 2, chunk0 raw copy, 884 sectors",
+      "contents": [
+        "ProbeKit.app (Contents/MacOS, PkgInfo, Resources, _CodeSignature)",
+        "Applications -> /Applications"
+      ],
+      "signing": "321 B SuperBlob appended between XML plist and koly trailer"
     }
   },
   "issues_filed": [
@@ -415,6 +455,12 @@
       "number": 44,
       "title": "macOS .app uses the iOS bundle layout and retains iOS-only Info.plist keys",
       "status": "verified fixed in xtool d3a10c399"
+    },
+    {
+      "repo": "ios-linux/xtool",
+      "number": 70,
+      "title": "xtool sign --verify still fails for ad-hoc signatures (.app/.dmg/Mach-O) and for .dmg entirely",
+      "status": "open"
     }
   ]
 }
