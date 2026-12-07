@@ -330,6 +330,42 @@ else
   echo "metal/metallib wrappers are not on PATH after setup" > "$EVIDENCE_DIR/metal-probe-build.txt"
 fi
 
+section "6c. actool forward-fix probe (x86sim d03a5117, PR #80)"
+# Swift Build 27.2 queries actool --print-asset-tag-combinations, which the pinned
+# x86sim ab4f736 actool rejects. Build the already-fixed actool from x86sim main as a
+# read-only forward-test; no repository is modified.
+ACTOOL_FIX="$WORK_DIR/actool-fixed/actool"
+ACTOOL_SRC="$WORK_DIR/x86sim-actool"
+if [ ! -x "$ACTOOL_FIX" ]; then
+  rm -rf "$ACTOOL_SRC"
+  CAPTURE_TIMEOUT=600 run_capture "clone x86sim actool fix" "$EVIDENCE_DIR/actool-fix.log" \
+    git clone --quiet --filter=blob:none --no-checkout --depth 1 \
+      https://github.com/ios-linux/x86sim.git "$ACTOOL_SRC"
+  if [ -d "$ACTOOL_SRC/.git" ]; then
+    (
+      cd "$ACTOOL_SRC"
+      git sparse-checkout init --cone >/dev/null 2>&1 || true
+      git sparse-checkout set tools/dev/actool >/dev/null 2>&1 || true
+      git fetch --quiet --depth 1 origin d03a5117df 2>/dev/null || true
+      git checkout --quiet d03a5117df 2>/dev/null || git checkout --quiet origin/main
+      CAPTURE_TIMEOUT=900 run_capture "swift build actool fix" "$EVIDENCE_DIR/actool-fix.log" \
+        swift build --package-path tools/dev/actool -c release --product actool
+      BIN=$(swift build --package-path tools/dev/actool -c release --show-bin-path 2>/dev/null || true)
+      if [ -n "$BIN" ] && [ -x "$BIN/actool" ]; then
+        mkdir -p "$(dirname "$ACTOOL_FIX")"
+        install -m755 "$BIN/actool" "$ACTOOL_FIX"
+      fi
+    )
+  fi
+fi
+if [ -x "$ACTOOL_FIX" ]; then
+  export XTOOL_ACTOOL="$ACTOOL_FIX"
+  export ACTOOL_BIN="$ACTOOL_FIX"
+  echo "actool_fix=$ACTOOL_FIX" | tee "$EVIDENCE_DIR/actool-fix.txt"
+else
+  echo "actool_fix=not-built (using pinned actool)" | tee "$EVIDENCE_DIR/actool-fix.txt"
+fi
+
 section "7. Apple Swift Build + xcodebuild workspace build"
 SWIFTBUILD_BIN="$HOME/.local/share/x86sim-dev/bin"
 CAPTURE_TIMEOUT=1500 run_capture "x86sim dev setup swiftbuild" "$EVIDENCE_DIR/swiftbuild-setup.log" \
