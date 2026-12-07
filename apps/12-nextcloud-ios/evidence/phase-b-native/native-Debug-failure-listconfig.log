@@ -1,0 +1,5 @@
+=== native Debug after switch fix (run 47821283528) ===
+18313:warning: ibtool: retry on /home/runner/work/_temp/campaign-private/work/app-source/iOSClient/Share/NCShare.storyboard failed: /* com.apple.ibtool.errors */
+18314:/home/runner/work/_temp/campaign-private/tmp/x86sim-ibtool-strip-53482/NCShare.storyboard: error: <listContentConfiguration> in <tableViewCell> Nhk-Fc-G3o isn't something SweetPad's ibtool compiles yet
+18316:/home/runner/work/_temp/campaign-private/work/app-source/iOSClient/Share/NCShare.storyboard: error: unsupported scene object <switch>
+18339:** BUILD FAILED **

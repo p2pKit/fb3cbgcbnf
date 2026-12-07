@@ -6,7 +6,7 @@
 |---|---|
 | Pinned revision | `3171ade58735a5e376f155e5bdc874d65bc27ea1` (master, 2026-12-06) |
 | License / access | GPL-3.0-or-later (`LICENSE.txt`) with App Store exception (`COPYING.iOS`); public repository |
-| Platform baseline | Campaign baseline xtool `4af76c88…` / x86sim `0b82626e…`; final runs used the coordinator’s fix build xtool `4912891f…` / x86sim `69199475…` · Xcode 27.2 / 27B52 · iOS 27.2 (24B8117) · Swift 6.4.3 |
+| Platform baseline | Campaign baseline xtool `4af76c88…` / x86sim `0b82626e…`; final runs used the coordinator’s fix builds up to xtool `138ac0b76c…` / x86sim `1fd47bcf52…` · Xcode 27.2 / 27B52 · iOS 27.2 (24B8117) · Swift 6.4.3 |
 | Build host | GitHub-hosted `ubuntu-24.04`, 4 vCPU / 16 GB, via authorized `ios-linux/ios-linux-qualification` runner |
 | Execution date | 2026-12-07 |
 
@@ -14,7 +14,7 @@
 
 | Dimension | Verdict | Basis |
 |---|---|---|
-| **Build** | **BLOCKED — x86sim `ibtool` rejects `<switch>` in `NCShare.storyboard` (after #51 fixed)** | With x86sim `36751f4945` (PR #64), all eight extensions link, all Swift compiles, all xibs compile, and the build reaches the app's storyboards. It fails on `iOSClient/Share/NCShare.storyboard`: `unsupported scene object <switch>`. Filed as `ios-linux/xtool#54`. #30, #47, #49 and #51 are verified fixed. |
+| **Build** | **BLOCKED — one remaining storyboard element: `listContentConfiguration` in `NCShare.storyboard`** | With x86sim `1fd47bcf52` (PR #66), the `<switch>` is stripped and all other xibs/storyboards compile. The retry then fails on `<listContentConfiguration>` in `tableViewCell Nhk-Fc-G3o` of the same storyboard. Filed as `ios-linux/xtool#56`. #30, #47, #49, #51 and #54 are verified fixed. |
 | **Runtime** | **NOT RUN — no simulator `.app` was produced** | x86sim install/launch/lifecycle never reachable |
 | **Feature** | **IMPLEMENTED IN SOURCE — NOT RUNTIME-VERIFIED** | All nine focus areas have real implementations; no runtime evidence can be claimed |
 | **Overall** | **BLOCKED (build)** | No app bundle, therefore no launch, feature or performance verdict |
@@ -57,7 +57,7 @@ No application source, project setting, dependency, `xtool`, `x86sim`, `metal2vu
 | Phase B sanitized logs (native + probe) | [`evidence/phase-b-native/`](./evidence/phase-b-native/) |
 | Phase B sanitized logs (xtool fallback) | [`evidence/phase-b/`](./evidence/phase-b/) |
 | Public Phase A run | https://github.com/p2pKit/fb3cbgcbnf/actions/runs/47728165244 |
-| Final Phase B run (native xcodebuild, after x86sim PR #64) | https://github.com/ios-linux/ios-linux-qualification/actions/runs/47813153061 |
+| Final Phase B run (native xcodebuild, after x86sim PR #66) | https://github.com/ios-linux/ios-linux-qualification/actions/runs/47821283528 |
 | Isolated `x86sim tool ibtool` probe (#30 v3) | https://github.com/ios-linux/ios-linux-qualification/actions/runs/47758210897 |
 | Final Phase B run (xtool fallback) | https://github.com/ios-linux/ios-linux-qualification/actions/runs/47732591252 |
 | Evidence artifact | `campaign-12-nextcloud-ios-evidence` (7-day retention) |
@@ -142,7 +142,8 @@ xcodebuild -project Nextcloud.xcodeproj -scheme Nextcloud -configuration Debug \
 | 47758779885 | native, x86sim PR #56 | xib passes; `'openssl/provider.h' file not found (in target 'Share')` |
 | 47771014486 | native, x86sim PR #61 (`45d3996ea`) | #47 fixed; all Swift/targets compile; ExtensionKit `exutil` missing |
 | 47803209359 | native, x86sim PR #63 (`585058e79`) | #49 fixed: all extensions link (incl. ExtensionKit); app xib `NCViewerPDFSearchCell.xib` fails (`#51`) |
-| **47813153061** | native, x86sim PR #64 (`36751f4945`) | **#51 fixed; all xibs compile; app storyboard `NCShare.storyboard` fails on `unsupported scene object <switch>` (`#54`)** |
+| 47813153061 | native, x86sim PR #64 (`36751f4945`) | #51 fixed; all xibs compile; `NCShare.storyboard` fails on `<switch>` (`#54`) |
+| **47821283528** | native, x86sim PR #66 (`1fd47bcf52`) | **#54 switch fixed; retry fails on `<listContentConfiguration>` in `tableViewCell Nhk-Fc-G3o` (`#56`)** |
 
 The native route got substantially further: `xcodebuild` resolved the 124-target dependency
 graph, downloaded and compiled the SwiftPM packages (including Realm/Realm Core C++ and GRDB),
@@ -166,19 +167,21 @@ reasons; both are recorded rather than collapsed.
 
 ### 3.3 Why both routes are blocked
 
-**Route A (native `xcodebuild`)** is blocked by the x86sim `ibtool` implementation, not by the
-application: `TLPhotosPickerViewController.xib` contains a standalone `<barButtonItem>` object
-and connections to it. The coordinator’s `#56` (x86sim `595fa3a5f`) is **verified fixed** for
-this xib: the probe and app build both log `injected 3 <barButtonItem> and 1 <navigationItem>`
-and produce the nib. With x86sim `45d3996ea` (PR #61), the Share extension also links with
-`-framework OpenSSL`; `#47` is verified fixed. The remaining failure is the **ExtensionKit target**
-`BackgroundUploadExtension`: `exutil generate-appextension-plist` is not available, so the build
-stops at `AppExtensionPListGenerator` in earlier builds; with x86sim `585058e79` (PR #63) that
-is fixed and every extension links. The current failure is an app-owned xib,
-`NCViewerPDFSearchCell.xib`: `systemGrayColor has no fallback` and `<label> with constraints not
-supported`; with x86sim `36751f4945` (PR #64) that is fixed. The current failure is the app
-storyboard `NCShare.storyboard`: `unsupported scene object <switch>`. Filed as
-`ios-linux/xtool#54`.
+**Route A (native `xcodebuild`)** has been progressively unblocked by the x86sim/xtool
+coordinators; none of the remaining failures are application defects:
+
+1. `TLPhotosPickerViewController.xib` top-level `<barButtonItem>` — fixed in x86sim `595fa3a5f`
+   (issue `#30`, verified by an isolated probe and the app build).
+2. `Share` OpenSSL headers — fixed in x86sim `45d3996ea` (`#47`, case-insensitive framework alias).
+3. ExtensionKit `exutil` — fixed in x86sim `585058e79` (`#49`; every extension now links).
+4. `NCViewerPDFSearchCell.xib` system color/label constraints — fixed in x86sim `36751f4945`
+   (`#51`).
+5. `NCShare.storyboard` top-level `<switch>` — fixed in x86sim `1fd47bcf52` (`#54`).
+
+The current failure is the same storyboard's `tableViewCell` with
+`<listContentConfiguration>`, which sweetpad's compiler does not support. Filed as
+`ios-linux/xtool#56`. All Swift sources, all SwiftPM packages, all eight extensions, all 25 xibs
+and all other storyboards compile.
 
 **Route B (pinned `xtool.yml` v2 host)** is blocked by the host compiler and dependency
 producer. It can compile an original Swift/Objective-C host, but it cannot express this
@@ -297,7 +300,10 @@ gh workflow run campaign-14app-runner.yml \
   `NCViewerPDFSearchCell.xib` (`systemGrayColor` fallback, `<label>` with constraints);
   **verified fixed on x86sim `36751f4945`**.
 - **[ios-linux/xtool#54](https://github.com/ios-linux/xtool/issues/54)** — x86sim `ibtool`
-  `NCShare.storyboard` unsupported scene object `<switch>`; current final build blocker.
+  `NCShare.storyboard` unsupported scene object `<switch>`; **verified fixed on x86sim
+  `1fd47bcf52`**.
+- **[ios-linux/xtool#56](https://github.com/ios-linux/xtool/issues/56)** — x86sim `ibtool`
+  `NCShare.storyboard` `<listContentConfiguration>` in a table cell; current final build blocker.
 
 A separate dispatch (47762801014) failed before the script because the central runner's
 `campaign-14app-runner.yml` temporarily pinned a non-existent x86sim ref
