@@ -97,6 +97,12 @@ say "1. toolchain verification"
   ls -d "$SDKROOT_SIM" "$SDKROOT_IOS" 2>&1
   ls "$SDKROOT_SIM" 2>&1 | head -10
   echo "--- actool ---"; "${ACTOOL_BIN:-actool}" --version 2>&1 | head -6 || true
+  echo "--- x86sim identity ---"; "${X86SIM_BIN:-x86sim}" dev status --json 2>&1 | head -40 || true
+  echo "--- x86sim binary ---"; ls -l "${X86SIM_BIN:-/nonexistent}" 2>&1 || true
+  echo "--- ibtool wrapper identity ---"
+  ib="${SDKROOT_SIM%/SDKs/*}/../usr/bin/ibtool"
+  ls -l "$ib" 2>&1 || true
+  head -c 400 "$ib" 2>/dev/null | strings | head -6 || true
   echo "--- ibtool ---"; "${X86SIM_BIN:-x86sim}" tool ibtool --version 2>&1 | head -6 || true
   echo "--- xcodebuild ---"; command -v xcodebuild || echo "xcodebuild: ABSENT"
 } 2>&1 | tee "$EV/logs/01-toolchain.log"
