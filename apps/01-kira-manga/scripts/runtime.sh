@@ -35,6 +35,16 @@ export X86SIM_OS_LOG=none LP_NUM_THREADS=2 X86SIM_OCR=0
 evidence="$RUNNER_TEMP/kira-runtime-$fidelity"
 mkdir -p "$evidence"/{logs,screens}
 work=$(mktemp -d "$RUNNER_TEMP/kira-work.XXXXXX")
+step "simulator capability precheck"
+"$sim" check > "$evidence/logs/sim-check.txt" 2>&1 || true
+if grep -q "SimulatorHID" "$evidence/logs/sim-check.txt" \
+   && grep -qi "not set up" "$evidence/logs/sim-check.txt"; then
+  printf '::error::Apple simulator parts (SimulatorHID, CoreSimulatorBridge) are not set up on this runner.\n' >&2
+  grep -A2 "Apple's simulator parts" "$evidence/logs/sim-check.txt" >&2 || true
+  printf 'The campaign Xcode 27.2 store provides SDKs only; a guest needs `x86sim dev setup sdk --xip <Xcode.xip>`.\n' >&2
+  die "cannot boot a usable guest: SimulatorHID/CoreSimulatorBridge missing"
+fi
+
 step "guest provision"
 bash "$qual/shared/setup/x86sim-userns.sh" >> "$evidence/logs/userns.log" 2>&1
 

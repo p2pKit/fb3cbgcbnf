@@ -84,6 +84,11 @@ unset PACKAGE_AGE_IDENTITY
 rm -rf "$root/handoff"
 usr="$root/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr"
 xtool sdk install --slim "$root/Xcode.app"
+# Diagnostic: does the store itself carry Apple's simulator parts (SimulatorHID /
+# CoreSimulatorBridge), which x86sim needs to boot a guest?
+{
+  find "$root/Xcode.app" -maxdepth 12 \( -name 'CoreSimulatorBridge*' -o -name 'SimulatorHID*' \) -print 2>/dev/null | head -20
+} > "$RUNNER_TEMP/kira-export/simulator-parts.txt" 2>&1 || true
 bundle="$XDG_CONFIG_HOME/swiftpm/swift-sdks/darwin.artifactbundle"
 export LD64_LLD="$bundle/toolset/bin/orig/ld64.lld"
 [[ -x $LD64_LLD ]] || die "ld64.lld missing from the installed darwin artifact bundle"
