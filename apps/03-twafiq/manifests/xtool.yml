@@ -1,0 +1,77 @@
+# Twafiq — external xtool v2 manifest for read-only iOS qualification.
+#
+# This file is qualification scaffolding only. It lives on the isolated branch
+# `qualify/ios-linux-campaign` and is copied to the repository root by the build
+# driver at CI time (`cp .qualification/xtool.yml xtool.yml`). Nothing under
+# `iosApp/`, `shared/`, `core/`, `feature/`, `androidApp/`, `desktopApp/`,
+# `gradle/` or `settings.gradle.kts` is modified.
+#
+# It reproduces the Xcode target's own build settings (Bundle ID, display name,
+# deployment floor, orientations, icon, privacy manifest, Swift sources) and
+# links the original Kotlin Multiplatform `Shared` framework produced by the
+# app's own Gradle graph. Values are read from:
+#   iosApp/Configuration/Config.xcconfig
+#   iosApp/iosApp.xcodeproj/project.pbxproj
+#   iosApp/iosApp/Info.plist
+version: 2
+product: Twafiq
+bundleID: me.twafiq.Twafiq
+host:
+  moduleName: "Twafiq"
+  executableName: "Twafiq"
+  deploymentTarget: "15.0"
+  marketingVersion: "1.0"
+  buildVersion: "1"
+  sources:
+    - "iosApp/iosApp/iOSApp.swift"
+    - "iosApp/iosApp/ContentView.swift"
+  debugSwiftDefines: ["DEBUG"]
+  infoPath: "iosApp/iosApp/Info.plist"
+  infoOverrides:
+    CFBundleDisplayName: "توافق"
+    CFBundleName: "توافق"
+    CFBundleDevelopmentRegion: "ar"
+    CFBundleLocalizations:
+      - "ar"
+    CADisableMinimumFrameDurationOnPhone: true
+    UIApplicationSupportsIndirectInputEvents: true
+    UIApplicationSceneManifest:
+      UIApplicationSupportsMultipleScenes: false
+      UISceneConfigurations: {}
+    UISupportedInterfaceOrientations:
+      - "UIInterfaceOrientationPortrait"
+      - "UIInterfaceOrientationLandscapeLeft"
+      - "UIInterfaceOrientationLandscapeRight"
+    UISupportedInterfaceOrientations~ipad:
+      - "UIInterfaceOrientationPortrait"
+      - "UIInterfaceOrientationPortraitUpsideDown"
+      - "UIInterfaceOrientationLandscapeLeft"
+      - "UIInterfaceOrientationLandscapeRight"
+    UIDeviceFamily: [1, 2]
+  assetCatalogs:
+    - "iosApp/iosApp/Assets.xcassets"
+  appIcon: "AppIcon"
+  emitDSYM: true
+  extraLinkerFlags: ["-map", ".qualification/evidence/host-link.map"]
+frameworks:
+  - producer: "gradle"
+    wrapper: ".qualification/gradle-bridge"
+    root: "."
+    module: ":shared"
+    name: "Shared"
+    linkage: "static"
+    bundleID: "me.twafiq.Twafiq.Shared"
+    preLinkTasks:
+      - ":shared:compileKotlin{GradleTarget}"
+    preLinkGradleArgs:
+      - "--max-workers=1"
+    linkGradleArgs:
+      - "--max-workers=1"
+      - "-Dorg.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8"
+      - "-Pkotlin.native.disableCompilerDaemon=true"
+      - "-Pkotlin.native.jvmArgs=-Xmx5g"
+    retryTransientRepoFailures: true
+    composeResourcesTask: ":shared:{gradleTarget}AggregateResources"
+    composeResourcesPath: "shared/build/kotlin-multiplatform-resources/aggregated-resources/{gradleTarget}"
+resources:
+  - "iosApp/iosApp/PrivacyInfo.xcprivacy"

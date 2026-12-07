@@ -1,0 +1,508 @@
+# Twafiq — independent, read-only iOS compatibility qualification.
+#
+# Runs on standard free ubuntu-24.04 GitHub-hosted runners with the campaign's
+# pinned Linux Apple baseline:
+#   xtool 4af76c88… / ghcr.io/ios-linux/qualification-xtool-ci@sha256:e9eaeab0…
+#   x86sim 0b82626e… / ghcr.io/ios-linux/qualification-x86sim-ci@sha256:2cd682e3…
+#   Xcode 27.2 / 27B52, iOS Simulator 24B8117
+#   ui-test-actions eb4aa1116513de6228b23a599782a7a2c2e16f41
+#
+# This workflow only adds qualification files on the isolated branch
+# `qualify/ios-linux-campaign`. It never modifies application source, app-owned
+# build configuration, dependencies, xtool, x86sim, metal2vulkan, ui-test-actions
+# or the Apple SDK/runtime. It never prints secret values (presence booleans only).
+#
+# Modes:
+#   probe  (default, also every push): preflight + secret-free host tests
+#   build: preflight + host tests + simulator/device builds
+#   full:  build + native tests + simulator acceptance + performance at 1x and 2x
+name: qualify-ios-linux-campaign
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Qualification depth
+        type: choice
+        options: [probe, build, full]
+        default: probe
+  push:
+    branches: ['qualify/ios-linux-campaign']
+    paths:
+      - '.github/workflows/qualify-ios-linux-campaign.yml'
+      - '.qualification/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qualify-ios-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  APP_SOURCE_COMMIT: 1785d95b792aae529a5b9036edbe69ac833a11e3
+  QUALIFICATION_IOS_BUILD: '24B8117'
+  XTOOL_IMAGE: ghcr.io/ios-linux/qualification-xtool-ci@sha256:e9eaeab04f49fa45c46b7910070188e0c0c53434b5cf6ceed425fdd1ceef4986
+  X86SIM_IMAGE: ghcr.io/ios-linux/qualification-x86sim-ci@sha256:2cd682e3532d7c21f5faffdb31a145eac6675aa6723c2478936f03e57c27cd0f
+  X86SIM_SOURCE_REF: 0b82626e615b3f3547b6d52e8d2c9a41e78e8391
+  UITA_SOURCE_REF: eb4aa1116513de6228b23a599782a7a2c2e16f41
+  PACKAGE_REGISTRY_REF: ${{ vars.QUALIFICATION_COMPONENT_REGISTRY_REF || 'ghcr.io/ios-linux/qualification-xcode-27.2-27b52-arm64@sha256:af4642caeb1be13b762374ab3b22caf4a01fc36baa21480a323e694ac162b74c' }}
+  X86SIM_DATA: /mnt/x86sim/data
+  X86SIM_CACHE: /mnt/x86sim/cache
+  X86SIM_OCR: '0'
+  LP_NUM_THREADS: '2'
+  PYTHONDONTWRITEBYTECODE: '1'
+
+jobs:
+  preflight:
+    name: Preflight and prerequisite audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      secrets_ready: ${{ steps.credentials.outputs.ready }}
+    steps:
+      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Record the exact revisions
+        run: |
+          mkdir -p evidence
+          {
+            echo "workflow_commit=$(git rev-parse HEAD)"
+            echo "app_source_commit=$APP_SOURCE_COMMIT"
+            echo "xtool_image=$XTOOL_IMAGE"
+            echo "x86sim_image=$X86SIM_IMAGE"
+            echo "x86sim_source=$X86SIM_SOURCE_REF"
+            echo "ui_test_actions=$UITA_SOURCE_REF"
+            echo "ios_runtime=24B8117"
+            echo "registry_ref=$PACKAGE_REGISTRY_REF"
+          } | tee evidence/preflight-revisions.txt
+          git cat-file -e "$APP_SOURCE_COMMIT^{commit}"
+          echo "app_source_present=yes" | tee -a evidence/preflight-revisions.txt
+
+      - name: Verify the read-only boundary
+        run: |
+          mkdir -p evidence
+          set +e
+          git diff --quiet "$APP_SOURCE_COMMIT" -- . \
+            ':(exclude).qualification' ':(exclude).github/workflows/qualify-ios-linux-campaign.yml'
+          rc=$?
+          set -e
+          if [ "$rc" -ne 0 ]; then
+            echo "::error::Application source differs from the pinned commit."
+            git diff --stat "$APP_SOURCE_COMMIT" -- . ':(exclude).qualification' ':(exclude).github/workflows/qualify-ios-linux-campaign.yml' | tee evidence/read-only-violation.txt
+            exit 1
+          fi
+          echo "application_source_unchanged=yes" | tee evidence/read-only-boundary.txt
+
+      - name: Credential presence (booleans only)
+        id: credentials
+        env:
+          AGE_IDENTITY: ${{ secrets.QUALIFICATION_COMPONENT_AGE_IDENTITY }}
+          GHCR_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+          REGISTRY_VAR: ${{ vars.QUALIFICATION_COMPONENT_REGISTRY_REF }}
+        run: |
+          mkdir -p evidence
+          has_age=no; [ -n "${AGE_IDENTITY:-}" ] && has_age=yes
+          has_token=no; [ -n "${GHCR_TOKEN:-}" ] && has_token=yes
+          has_var=no; [ -n "${REGISTRY_VAR:-}" ] && has_var=yes
+          {
+            echo "secret_QUALIFICATION_COMPONENT_AGE_IDENTITY=$has_age"
+            echo "secret_IOS_LINUX_GHCR_TOKEN=$has_token"
+            echo "var_QUALIFICATION_COMPONENT_REGISTRY_REF=$has_var"
+          } | tee evidence/credentials.txt
+          ready=no
+          if [ "$has_age" = yes ] && [ "$has_token" = yes ]; then ready=yes; fi
+          echo "ready=$ready" >> "$GITHUB_OUTPUT"
+          if [ "$ready" != yes ]; then
+            {
+              echo "## Qualification prerequisite: BLOCKED"
+              echo
+              echo "The pinned Apple toolchain cannot start until the platform credentials are provisioned in **this** repository."
+              echo
+              echo "| Prerequisite | Kind | Status |"
+              echo "|---|---|---|"
+              echo "| \`QUALIFICATION_COMPONENT_AGE_IDENTITY\` | Actions secret | $has_age |"
+              echo "| \`IOS_LINUX_GHCR_TOKEN\` | Actions secret | $has_token |"
+              echo "| \`QUALIFICATION_COMPONENT_REGISTRY_REF\` | Actions variable (optional; pinned default used when absent) | $has_var |"
+              echo
+              echo "Add the two secrets under **Settings → Secrets and variables → Actions → Secrets**."
+              echo "No secret value is read, printed or uploaded by this workflow."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Registry reachability without credentials (documents the token requirement)
+        run: |
+          mkdir -p evidence
+          for image in qualification-xtool-ci qualification-x86sim-ci; do
+            case "$image" in
+              qualification-xtool-ci) digest=e9eaeab04f49fa45c46b7910070188e0c0c53434b5cf6ceed425fdd1ceef4986 ;;
+              *) digest=2cd682e3532d7c21f5faffdb31a145eac6675aa6723c2478936f03e57c27cd0f ;;
+            esac
+            code=$(curl -s -o /dev/null -w '%{http_code}' \
+              -H 'Accept: application/vnd.oci.image.manifest.v1+json' \
+              "https://ghcr.io/v2/ios-linux/$image/manifests/sha256:$digest" || echo 000)
+            echo "anonymous_${image}_manifest_http=$code" | tee -a evidence/registry-anonymous.txt
+          done
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: twafiq-preflight
+          path: evidence/
+          retention-days: 14
+
+  host-tests:
+    name: Secret-free Kotlin/JVM + Android host tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: zulu
+          java-version: '21'
+
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          packages: 'platforms;android-37.2 build-tools;37.0.0'
+          accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: false
+
+      - name: Run JVM and Android host unit tests
+        run: |
+          mkdir -p evidence
+          sudo apt-get install -y --no-install-recommends xvfb
+          set +e
+          xvfb-run -a ./gradlew --no-daemon --console=plain --stacktrace --continue \
+            jvmTest testAndroidHostTest :androidApp:assembleDebug \
+            > build-host-tests.log 2>&1
+          rc=$?
+          set -e
+          tail -80 build-host-tests.log
+          echo "gradle_exit_code=$rc" | tee evidence/host-tests.txt
+          echo "apk_present=$(test -n "$(find androidApp/build/outputs/apk/debug -name '*.apk' -print -quit 2>/dev/null)" && echo yes || echo no)" | tee -a evidence/host-tests.txt
+          python3 - <<'PY' | tee -a evidence/host-tests.txt
+          import glob, xml.etree.ElementTree as ET
+          totals = dict(tests=0, failures=0, errors=0, skipped=0)
+          suites = 0
+          for path in glob.glob("**/build/test-results/**/*.xml", recursive=True):
+              try:
+                  root = ET.parse(path).getroot()
+              except ET.ParseError:
+                  continue
+              suites += 1
+              for key in totals:
+                  totals[key] += int(root.get(key, 0) or 0)
+          print(f"test_suites={suites}")
+          for key, value in totals.items():
+              print(f"tests_{key}={value}")
+          PY
+          cp build-host-tests.log evidence/host-tests-gradle.log || true
+          exit "$rc"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: twafiq-host-tests
+          path: |
+            evidence/
+            build-host-tests.log
+          retention-days: 14
+
+  build-simulator:
+    name: Simulator build / ${{ matrix.configuration }}
+    needs: preflight
+    if: ${{ needs.preflight.outputs.secrets_ready == 'true' && github.event_name == 'workflow_dispatch' && inputs.mode != 'probe' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        configuration: [debug, release]
+    env:
+      PHASE: simulator-${{ matrix.configuration }}
+    steps:
+      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
+        with:
+          repository: ios-linux/x86sim
+          ref: ${{ env.X86SIM_SOURCE_REF }}
+          sparse-checkout: |
+            ci
+            tools/dev/actool
+          path: .deps/x86sim
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: zulu
+          java-version: '21'
+      - uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128
+        with:
+          version: 1.4.0
+      - name: Prepare Linux compilers
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          bash .qualification/scripts/darwin-llvm.sh
+          sudo apt-get install -y --no-install-recommends squashfs-tools zstd jq curl patch unzip file python3-yaml python3-pil nasm libssl-dev libxml2-dev
+          bash .qualification/scripts/swift-linux.sh
+      - name: Provision pinned xtool, x86sim and actool
+        env:
+          GH_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+        run: bash .qualification/scripts/provision-baseline.sh full
+      - name: Build the original app for the simulator
+        env:
+          PACKAGE_AGE_IDENTITY: ${{ secrets.QUALIFICATION_COMPONENT_AGE_IDENTITY }}
+          GH_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+        run: bash .qualification/scripts/build-ios.sh "$PHASE"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: twafiq-${{ matrix.configuration }}-export
+          path: |
+            ${{ runner.temp }}/twafiq-export/
+            .qualification/evidence/
+          retention-days: 14
+          if-no-files-found: warn
+
+  build-device-ipa:
+    name: ARM64 iPhoneOS Release IPA + dSYM
+    needs: preflight
+    if: ${{ needs.preflight.outputs.secrets_ready == 'true' && github.event_name == 'workflow_dispatch' && inputs.mode != 'probe' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      packages: read
+    env:
+      PHASE: device-release
+    steps:
+      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
+        with:
+          repository: ios-linux/x86sim
+          ref: ${{ env.X86SIM_SOURCE_REF }}
+          sparse-checkout: |
+            ci
+            tools/dev/actool
+          path: .deps/x86sim
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: zulu
+          java-version: '21'
+      - uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128
+        with:
+          version: 1.4.0
+      - name: Prepare Linux compilers
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          bash .qualification/scripts/darwin-llvm.sh
+          sudo apt-get install -y --no-install-recommends squashfs-tools zstd jq curl patch unzip file python3-yaml python3-pil nasm libssl-dev libxml2-dev
+          bash .qualification/scripts/swift-linux.sh
+      - name: Provision pinned xtool, x86sim and actool
+        env:
+          GH_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+        run: bash .qualification/scripts/provision-baseline.sh full
+      - name: Build the original app for arm64 iPhoneOS
+        env:
+          PACKAGE_AGE_IDENTITY: ${{ secrets.QUALIFICATION_COMPONENT_AGE_IDENTITY }}
+          GH_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+        run: bash .qualification/scripts/build-ios.sh "$PHASE"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: twafiq-device-release
+          path: |
+            ${{ runner.temp }}/twafiq-export/
+            .qualification/evidence/
+          retention-days: 14
+          if-no-files-found: warn
+
+  fidelity:
+    name: ${{ matrix.label }} acceptance and performance
+    needs: [preflight, build-simulator]
+    if: ${{ always() && needs.preflight.outputs.secrets_ready == 'true' && github.event_name == 'workflow_dispatch' && inputs.mode == 'full' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: 1x
+            fidelity: 1x
+            pool: q1
+            base: q1-base
+            run_native: '1'
+          - label: 2x
+            fidelity: fast
+            pool: q2
+            base: q2-base
+            run_native: '0'
+    env:
+      FIDELITY: ${{ matrix.fidelity }}
+      POOL: ${{ matrix.pool }}
+      BASE: ${{ matrix.base }}
+      X86SIM_CI_FIDELITY: ${{ matrix.fidelity }}
+      X86SIM_CI_POOL: ${{ matrix.pool }}
+      X86SIM_CI_BASE: ${{ matrix.base }}
+    steps:
+      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
+        with:
+          repository: ios-linux/x86sim
+          ref: ${{ env.X86SIM_SOURCE_REF }}
+          sparse-checkout: |
+            ci
+            tools/dev/actool
+          path: .deps/x86sim
+          persist-credentials: false
+      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
+        with:
+          repository: ui-test-actions/ui-test-actions
+          ref: ${{ env.UITA_SOURCE_REF }}
+          path: .deps/ui-test-actions
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128
+        with:
+          version: 1.4.0
+      - name: Prepare Linux compilers
+        run: |
+          bash .qualification/scripts/darwin-llvm.sh
+          sudo apt-get install -y --no-install-recommends squashfs-tools zstd jq curl patch unzip file python3-yaml python3-pil nasm libssl-dev libxml2-dev
+          bash .qualification/scripts/swift-linux.sh
+      - name: Provision pinned xtool, x86sim and actool
+        env:
+          GH_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+        run: bash .qualification/scripts/provision-baseline.sh full
+      - name: Prepare the simulator data directories
+        run: |
+          sudo mkdir -p /mnt/x86sim/data /mnt/x86sim/cache /mnt/x86sim/ci
+          sudo chown -R "$(id -u):$(id -g)" /mnt/x86sim
+      - uses: actions/download-artifact@v4
+        with:
+          name: twafiq-debug-export
+          path: ${{ runner.temp }}/twafiq-debug
+      - name: Extract the debug app and native tests
+        run: |
+          mkdir -p "$RUNNER_TEMP/twafiq-debug/app"
+          tar -xzf "$RUNNER_TEMP/twafiq-debug/Twafiq-simulator-debug.app.tar.gz" -C "$RUNNER_TEMP/twafiq-debug/app"
+          test -d "$RUNNER_TEMP/twafiq-debug/app/Twafiq.app"
+          test -s "$RUNNER_TEMP/twafiq-debug/Twafiq-kotlin-tests.kexe"
+          cp "$RUNNER_TEMP/twafiq-debug/Twafiq-kotlin-tests.kexe" "$RUNNER_TEMP/twafiq-kotlin-tests.kexe"
+      - name: Boot the pinned simulator
+        env:
+          X86SIM_CI_DIR: ${{ runner.temp }}/baseline-tools/simulator
+        run: |
+          bash .qualification/scripts/x86sim-userns.sh
+          set -o pipefail
+          /usr/bin/time -f 'simulator_prepare_seconds=%e' -o "$RUNNER_TEMP/prepare-time.txt" \
+            bash .deps/x86sim/ci/x86sim-ci.sh prepare 2>&1 | tee "$RUNNER_TEMP/prepare.log"
+          device=$(bash .deps/x86sim/ci/x86sim-ci.sh boot 1 | tail -n 1)
+          test -n "$device"
+          echo "DEVICE=$device" >> "$GITHUB_ENV"
+          x86sim env "$device" --language ar-EG,ar --locale ar_EG --timezone Africa/Cairo || true
+          mkdir -p evidence
+          cat "$RUNNER_TEMP/prepare-time.txt" | tee evidence/boot.txt
+      - name: Measure a clean device boot
+        run: |
+          set -o pipefail
+          x86sim stop "$DEVICE" >/dev/null 2>&1 || true
+          /usr/bin/time -f 'simulator_boot_seconds=%e' x86sim start "$DEVICE" --wait 300 2>&1 | tee -a evidence/boot.txt
+          x86sim --phone "$DEVICE" wait home 300 | tee -a evidence/boot.txt
+      - name: Run Kotlin/Native tests in the guest (1x only)
+        if: matrix.run_native == '1'
+        run: |
+          bash .qualification/scripts/run-native-tests.sh "$DEVICE" \
+            "$RUNNER_TEMP/twafiq-kotlin-tests.kexe" evidence/native-tests
+      - name: Install, launch, lifecycle and functional UI (Phase C + D)
+        run: |
+          bash .qualification/ui/run-simulator.sh "$DEVICE" \
+            "$RUNNER_TEMP/twafiq-debug/app/Twafiq.app" evidence "$FIDELITY"
+      - name: Performance and stability (Phase E)
+        if: always()
+        run: |
+          bash .qualification/ui/run-perf.sh "$DEVICE" \
+            "$RUNNER_TEMP/twafiq-debug/app/Twafiq.app" evidence/perf "$FIDELITY"
+      - name: Collect guest diagnostics
+        if: always()
+        run: |
+          x86sim capture "$DEVICE" --out evidence/capture --label "$FIDELITY-end" >/dev/null 2>&1 || true
+          x86sim limits --json > evidence/limits.json 2>&1 || true
+          x86sim pool status --pool "$POOL" > evidence/pool.txt 2>&1 || true
+          x86sim stop "$DEVICE" >/dev/null 2>&1 || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: twafiq-evidence-${{ matrix.label }}
+          path: evidence/
+          retention-days: 14
+          if-no-files-found: warn
+
+  qualification-report:
+    name: Qualification summary
+    needs: [preflight, host-tests, build-simulator, build-device-ipa, fidelity]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          path: artifacts
+          pattern: twafiq-*
+          merge-multiple: false
+      - name: Write a sanitized job summary
+        run: |
+          {
+            echo "## Twafiq qualification — ${{ inputs.mode || 'push/probe' }}"
+            echo
+            echo "| Job | Result |"
+            echo "|---|---|"
+            echo "| preflight | ${{ needs.preflight.result }} |"
+            echo "| host-tests | ${{ needs.host-tests.result }} |"
+            echo "| build-simulator | ${{ needs.build-simulator.result }} |"
+            echo "| build-device-ipa | ${{ needs.build-device-ipa.result }} |"
+            echo "| fidelity | ${{ needs.fidelity.result }} |"
+            echo
+            if [ "${{ needs.preflight.outputs.secrets_ready }}" != "true" ]; then
+              echo "**Platform BLOCKED:** the two private-repository secrets are not provisioned; no Apple SDK was decrypted."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
