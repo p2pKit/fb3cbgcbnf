@@ -14,7 +14,7 @@
 
 | Dimension | Verdict | Basis |
 |---|---|---|
-| **Build** | **BLOCKED — Swift Build extension header propagation (after #30 v3 passed)** | With x86sim `595fa3a5f` (PR #56), `TLPhotosPickerViewController.xib` now compiles (`injected 3 <barButtonItem> and 1 <navigationItem>`), so `#30` is verified fixed. The build then fails in `Share`: `error: 'openssl/provider.h' file not found (in target 'Share')` — the OpenSSL binaryTarget headers are not passed to the extension's Clang scanner. Filed as `ios-linux/xtool#47`. The xtool v2 route separately fails at `no such module 'NextcloudKit'` (#20). |
+| **Build** | **BLOCKED — ExtensionKit `exutil` missing after #30/#47 fixes** | With x86sim `45d3996ea` (PR #61), the OpenSSL case-insensitive header alias resolves `Share` and the build compiles all SwiftPM packages, all Swift sources and every Foundation extension link. It then fails at `AppExtensionPListGenerator`: `unable to spawn process 'exutil'` for `BackgroundUploadExtension` (the app's only ExtensionKit target). Filed as `ios-linux/xtool#49`. #30 and #47 are verified fixed. |
 | **Runtime** | **NOT RUN — no simulator `.app` was produced** | x86sim install/launch/lifecycle never reachable |
 | **Feature** | **IMPLEMENTED IN SOURCE — NOT RUNTIME-VERIFIED** | All nine focus areas have real implementations; no runtime evidence can be claimed |
 | **Overall** | **BLOCKED (build)** | No app bundle, therefore no launch, feature or performance verdict |
@@ -57,7 +57,7 @@ No application source, project setting, dependency, `xtool`, `x86sim`, `metal2vu
 | Phase B sanitized logs (native + probe) | [`evidence/phase-b-native/`](./evidence/phase-b-native/) |
 | Phase B sanitized logs (xtool fallback) | [`evidence/phase-b/`](./evidence/phase-b/) |
 | Public Phase A run | https://github.com/p2pKit/fb3cbgcbnf/actions/runs/47728165244 |
-| Final Phase B run (native xcodebuild, after x86sim PR #56) | https://github.com/ios-linux/ios-linux-qualification/actions/runs/47758779885 |
+| Final Phase B run (native xcodebuild, after x86sim PR #61) | https://github.com/ios-linux/ios-linux-qualification/actions/runs/47771014486 |
 | Isolated `x86sim tool ibtool` probe (#30 v3) | https://github.com/ios-linux/ios-linux-qualification/actions/runs/47758210897 |
 | Final Phase B run (xtool fallback) | https://github.com/ios-linux/ios-linux-qualification/actions/runs/47732591252 |
 | Evidence artifact | `campaign-12-nextcloud-ios-evidence` (7-day retention) |
@@ -139,7 +139,8 @@ xcodebuild -project Nextcloud.xcodeproj -scheme Nextcloud -configuration Debug \
 | 47749471779 | native, after x86sim PR #53 (`91c1ef3ab`) | PR #53 regression: original `<barButtonItem>` error, no strip retry |
 | 47751574716 | isolated `x86sim tool ibtool --compile` probe | confirmed PR #53 regression outside `xcodebuild` |
 | 47758210897 | isolated probe, x86sim PR #56 (`595fa3a5f`) | **#30 fixed: `injected 3 <barButtonItem> and 1 <navigationItem>`, nib written, exit 0** |
-| **47758779885** | native, x86sim PR #56 | **xib passes; new failure `'openssl/provider.h' file not found (in target 'Share')`** |
+| 47758779885 | native, x86sim PR #56 | xib passes; `'openssl/provider.h' file not found (in target 'Share')` |
+| **47771014486** | native, x86sim PR #61 (`45d3996ea`) | **#47 fixed; all Swift/targets compile; ExtensionKit `exutil` missing** (`unable to spawn process 'exutil'` for `BackgroundUploadExtension`) |
 
 The native route got substantially further: `xcodebuild` resolved the 124-target dependency
 graph, downloaded and compiled the SwiftPM packages (including Realm/Realm Core C++ and GRDB),
@@ -167,11 +168,10 @@ reasons; both are recorded rather than collapsed.
 application: `TLPhotosPickerViewController.xib` contains a standalone `<barButtonItem>` object
 and connections to it. The coordinator’s `#56` (x86sim `595fa3a5f`) is **verified fixed** for
 this xib: the probe and app build both log `injected 3 <barButtonItem> and 1 <navigationItem>`
-and produce the nib. The next failure is in the **Share extension**:
-`error: 'openssl/provider.h' file not found (in target 'Share')` — the OpenSSL binaryTarget
-headers are visible to the app target but not to the extension's Clang dependency scanner. Filed
-as `ios-linux/xtool#47`. The app is read-only and the dependency is pinned, so the harness cannot
-patch the target or the xcframework.
+and produce the nib. With x86sim `45d3996ea` (PR #61), the Share extension also links with
+`-framework OpenSSL`; `#47` is verified fixed. The remaining failure is the **ExtensionKit target**
+`BackgroundUploadExtension`: `exutil generate-appextension-plist` is not available, so the build
+stops at `AppExtensionPListGenerator`. Filed as `ios-linux/xtool#49`.
 
 **Route B (pinned `xtool.yml` v2 host)** is blocked by the host compiler and dependency
 producer. It can compile an original Swift/Objective-C host, but it cannot express this
@@ -281,8 +281,11 @@ gh workflow run campaign-14app-runner.yml \
   verification comments are retained.
 - **[ios-linux/xtool#47](https://github.com/ios-linux/xtool/issues/47)** — Swift Build
   `xcodebuild`: binaryTarget OpenSSL headers are not passed to an app-extension's Clang scanner
-  (`Share` target: `'openssl/provider.h' file not found`). Includes exact project target config,
-  run, log and proposed propagation fix.
+  (`Share` target: `'openssl/provider.h' file not found`). **Verified fixed on x86sim
+  `45d3996ea` (PR #61)** with the harness workaround removed.
+- **[ios-linux/xtool#49](https://github.com/ios-linux/xtool/issues/49)** — Swift Build
+  `xcodebuild`: missing `exutil` for ExtensionKit `AppExtensionPListGenerator`
+  (`BackgroundUploadExtension`), the current final build blocker.
 
 A separate dispatch (47762801014) failed before the script because the central runner's
 `campaign-14app-runner.yml` temporarily pinned a non-existent x86sim ref
