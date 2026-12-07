@@ -147,7 +147,7 @@ def main() -> int:
             reply(ui, "app.terminate", {"id": args.bundle})
         except Exception:  # noqa: BLE001
             pass
-        reply(ui, "app.launch", {"id": args.bundle, "timeout_ms": 90000})
+        reply(ui, "app.launch", {"id": args.bundle})
         wait_element(ui, selectors({"label": "Settings"}, {"label": "Add"},
                                    {"label_contains": "Settings"}), timeout_ms=90000)
         report["measurements"]["cold_launch_ms"] = round((time.monotonic() - started) * 1000, 1)
@@ -301,7 +301,7 @@ def main() -> int:
         try:
             reply(ui, "app.terminate", {"id": args.bundle})
             time.sleep(1)
-            reply(ui, "app.launch", {"id": args.bundle, "timeout_ms": 90000})
+            reply(ui, "app.launch", {"id": args.bundle})
             wait_element(ui, selectors({"label_contains": "Local HTTP Feed"}), timeout_ms=60000)
             add("feed persists across relaunch", "pass", started)
             try:
@@ -338,7 +338,7 @@ def main() -> int:
                 try:
                     reply(ui, "app.terminate", {"id": args.bundle})
                     time.sleep(0.5)
-                    reply(ui, "app.launch", {"id": args.bundle, "timeout_ms": 90000})
+                    reply(ui, "app.launch", {"id": args.bundle})
                     wait_element(ui, selectors({"label": "Settings"}, {"label_contains": "Settings"}),
                                  timeout_ms=60000)
                     cycle["relaunch_ms"] = round((time.monotonic() - cycle_start) * 1000, 1)
