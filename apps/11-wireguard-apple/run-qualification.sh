@@ -204,6 +204,42 @@ cp "$APP_TREE/xtool.yml" "$EVID/xtool.yml" 2>/dev/null || true
 # ------------------------------------------------------------------------------------------
 # Phase B — bridge + builds
 # ------------------------------------------------------------------------------------------
+xtool_build() { # name log triple configuration receipt [--ipa]
+  local name=$1 log=$2 triple=$3 config=$4 receipt=$5 ipa=${6:-}
+  local -a args=(dev build --triple "$triple" --configuration "$config" --receipt "$receipt")
+  [[ "$ipa" == "--ipa" ]] && args+=(--ipa)
+  printf '\n$ xtool %s\n' "${args[*]}" >> "$log"
+  local start rc
+  start=$(date +%s)
+  ( cd "$APP_TREE" && "$XTOOL_BIN" "${args[@]}" ) >> "$log" 2>&1
+  rc=$?
+  if [[ $rc -ne 0 && ! -f "$WORK_DIR/.manifest-fallback-applied" ]]; then
+    # Second attempt with clang modules disabled for the C bridging header: if the pinned SDK's
+    # module build still refuses the app's typedef-only C header, textual inclusion of the same
+    # header (with the -include sys/types.h already in the manifest) is the documented fallback.
+    printf '\n[harness] attempt 1 failed (rc=%s); retrying once with -Xcc -fno-implicit-modules\n' "$rc" >> "$log"
+    python3 - "$APP_TREE/xtool.yml" <<'PYFALLBACK' >> "$log" 2>&1
+import sys
+path = sys.argv[1]
+lines = open(path).read().split("\n")
+out, done = [], False
+for line in lines:
+    out.append(line)
+    if not done and line.strip() == "extraSwiftFlags:":
+        out += ["    - -Xcc", "    - -fno-implicit-modules"]
+        done = True
+open(path, "w").write("\n".join(out))
+print("fallback manifest written:", path)
+PYFALLBACK
+    touch "$WORK_DIR/.manifest-fallback-applied"
+    ( cd "$APP_TREE" && "$XTOOL_BIN" "${args[@]}" ) >> "$log" 2>&1
+    rc=$?
+  fi
+  local dur=$(( $(date +%s) - start ))
+  if [[ $rc -eq 0 ]]; then record PASS "$name" "${dur}s"; else record FAIL "$name" "rc=$rc (${dur}s) -> $log"; fi
+  return $rc
+}
+
 build_phase() {
   STEP=bridge
   say "Go c-archive (simulator arm64)"
@@ -216,9 +252,8 @@ build_phase() {
 
   STEP=build
   say "simulator .app (Debug)"
-  if run_step "build: simulator Debug .app" "$LOGS/build-sim-debug.log" \
-      env -C "$APP_TREE" "$XTOOL_BIN" dev build --triple arm64-apple-ios-simulator \
-        --configuration debug --receipt "$BUILD/receipt-sim-debug.json"; then
+  if xtool_build "build: simulator Debug .app" "$LOGS/build-sim-debug.log" \
+      arm64-apple-ios-simulator debug "$BUILD/receipt-sim-debug.json"; then
     local app; app=$(find "$APP_TREE/xtool" -maxdepth 2 -name 'WireGuard.app' -type d | head -n1)
     if [[ -n "$app" ]]; then
       record PASS "build: Debug .app produced" "$(du -sh "$app" | cut -f1)"
@@ -229,9 +264,8 @@ build_phase() {
   fi
 
   say "simulator .app (Release)"
-  if run_step "build: simulator Release .app" "$LOGS/build-sim-release.log" \
-      env -C "$APP_TREE" "$XTOOL_BIN" dev build --triple arm64-apple-ios-simulator \
-        --configuration release --receipt "$BUILD/receipt-sim-release.json"; then
+  if xtool_build "build: simulator Release .app" "$LOGS/build-sim-release.log" \
+      arm64-apple-ios-simulator release "$BUILD/receipt-sim-release.json"; then
     local app; app=$(find "$APP_TREE/xtool" -maxdepth 2 -name 'WireGuard.app' -type d | head -n1)
     if [[ -n "$app" ]]; then
       record PASS "build: Release .app produced" "$(du -sh "$app" | cut -f1)"
@@ -271,9 +305,8 @@ PY
   cp "$APP_TREE/build/go/libwg-go.a" "$BUILD/libwg-go-device.a" 2>/dev/null || true
   cp "$APP_TREE/build/go/receipt-arm64-apple-ios.json" "$BUILD/" 2>/dev/null || true
 
-  if run_step "build: device Release .ipa" "$LOGS/build-device-release.log" \
-      env -C "$APP_TREE" "$XTOOL_BIN" dev build --triple arm64-apple-ios \
-        --configuration release --ipa --receipt "$BUILD/receipt-device-release.json"; then
+  if xtool_build "build: device Release .ipa" "$LOGS/build-device-release.log" \
+      arm64-apple-ios release "$BUILD/receipt-device-release.json" --ipa; then
     local ipa; ipa=$(find "$APP_TREE" -maxdepth 3 -name 'WireGuard.ipa' | head -n1)
     if [[ -n "$ipa" ]]; then
       cp "$ipa" "$EVID/WireGuard-unsigned.ipa"
@@ -306,19 +339,24 @@ PY
 
   STEP=swiftpm
   say "SwiftPM evaluation (WireGuardKit package)"
-  swift package --package-path "$APP_TREE" dump-package > "$BUILD/swiftpm-dump.json" 2>"$LOGS/swiftpm-dump.log"
-  if [[ -s "$BUILD/swiftpm-dump.json" ]]; then
-    record PASS "swiftpm: manifest parses" "$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print(len(d.get("targets",[])),"targets")' "$BUILD/swiftpm-dump.json")"
+  if swift package --package-path "$APP_TREE" dump-package > "$BUILD/swiftpm-dump.json" 2>"$LOGS/swiftpm-dump.log"; then
+    record PASS "swiftpm: manifest parses" \
+      "$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print(len(d.get("targets",[])),"targets")' "$BUILD/swiftpm-dump.json")"
   else
-    record FAIL "swiftpm: manifest parses" "dump-package failed (see logs/swiftpm-dump.log)"
+    # Package.swift declares swift-tools-version:5.3 but uses .macOS(.v12)/.iOS(.v15), which are
+    # gated on PackageDescription 5.5: an application-side manifest defect that SwiftPM reports
+    # before any cross-compilation happens (the same on macOS).
+    record FINDING "swiftpm: manifest parses (app Package.swift invalid)" \
+      "$(grep -m2 -E "is unavailable" "$LOGS/swiftpm-dump.log" | tr '\n' ' ' | cut -c1-150)"
   fi
   swift sdk list > "$LOGS/swift-sdk-list.log" 2>&1 || true
-  local sdk_id; sdk_id=$(grep -Eo 'arm64-apple-ios-simulator[^ ]*' "$LOGS/swift-sdk-list.log" | head -n1)
-  if [[ -n "$sdk_id" ]]; then
-    run_step "swiftpm: build WireGuardKit ($sdk_id)" "$LOGS/swiftpm-build.log" \
-      swift build --package-path "$APP_TREE" --swift-sdk "$sdk_id" -c release --disable-automatic-resolution
+  local sdk_id; sdk_id=$(awk 'NR==1{print $1}' "$LOGS/swift-sdk-list.log")
+  if [[ -n "$sdk_id" && "$sdk_id" != "Not" ]]; then
+    run_step "swiftpm: build WireGuardKit ($sdk_id, arm64 simulator)" "$LOGS/swiftpm-build.log" \
+      swift build --package-path "$APP_TREE" --swift-sdk "$sdk_id" --triple arm64-apple-ios-simulator \
+        -c release --disable-automatic-resolution
   else
-    record SKIP "swiftpm: build WireGuardKit" "no arm64-apple-ios-simulator SDK id in 'swift sdk list'"
+    record SKIP "swiftpm: build WireGuardKit" "no SDK id in 'swift sdk list'"
   fi
 
   STEP=unit
@@ -332,24 +370,30 @@ PY
 
   local cc_bin; cc_bin=$(command -v cc || command -v clang-20)
   if [[ -n "$cc_bin" ]]; then
-    if run_step "unit: ringlogger C harness builds" "$LOGS/ringlogger-build.log" \
-        "$cc_bin" -O2 -Wall -Wextra -I"$APP_TREE/Sources/Shared/Logging" \
+    # The repository's own harness is stale: test_ringlogger.c calls view_lines_from_cursor()
+    # with 3 arguments while ringlogger.h (pinned) declares 4. Record it; never "fix" it.
+    if "$cc_bin" -O2 -I"$APP_TREE/Sources/Shared/Logging" \
         "$APP_TREE/Sources/Shared/Logging/ringlogger.c" \
-        "$APP_TREE/Sources/Shared/Logging/test_ringlogger.c" -o "$WORK_DIR/ringlogger_test"; then
-      "$WORK_DIR/ringlogger_test" write "qualification-probe" > "$UNIT/ringlogger-write.txt" 2>&1 || true
-      "$WORK_DIR/ringlogger_test" fork > "$UNIT/ringlogger-fork.txt" 2>&1 || true
-      local n; n=$(wc -l < "$UNIT/ringlogger-fork.txt")
-      "$WORK_DIR/ringlogger_test" follow > "$UNIT/ringlogger-follow.txt" 2>&1 &
-      local pid=$!; sleep 1; "$WORK_DIR/ringlogger_test" write "second-line" 2>/dev/null || true
-      sleep 1; kill "$pid" 2>/dev/null || true
-      if grep -q "second-line" "$UNIT/ringlogger-follow.txt" && [[ $n -ge 2000 ]]; then
-        record PASS "unit: ringlogger append/follow/fork" "$n fork lines"
+        "$APP_TREE/Sources/Shared/Logging/test_ringlogger.c" -o "$WORK_DIR/ringlogger_app_test" \
+        > "$LOGS/ringlogger-app-harness.log" 2>&1; then
+      record PASS "unit: repository test_ringlogger.c compiles" "unexpected"
+    else
+      record FINDING "unit: repository test_ringlogger.c does not compile (stale API)" \
+        "$(grep -m1 'too few arguments' "$LOGS/ringlogger-app-harness.log" | cut -c1-150)"
+    fi
+
+    if run_step "unit: harness ringlogger probe builds" "$LOGS/ringlogger-probe-build.log" \
+        "$cc_bin" -O2 -Wall -I"$APP_TREE/Sources/Shared/Logging" \
+        "$APP_TREE/Sources/Shared/Logging/ringlogger.c" \
+        "$APP_DIR/scripts/ringlogger_probe.c" -o "$WORK_DIR/ringlogger_probe"; then
+      if ( cd "$WORK_DIR" && ./ringlogger_probe ) > "$UNIT/ringlogger-probe.txt" 2>&1; then
+        record PASS "unit: ringlogger shared-memory log across fork" "$(tail -n1 "$UNIT/ringlogger-probe.txt")"
       else
-        record FAIL "unit: ringlogger append/follow/fork" "fork lines=$n"
+        record FAIL "unit: ringlogger shared-memory log across fork" "see unit/ringlogger-probe.txt"
       fi
     fi
   else
-    record SKIP "unit: ringlogger C harness" "no cc"
+    record SKIP "unit: ringlogger probe" "no cc"
   fi
 }
 

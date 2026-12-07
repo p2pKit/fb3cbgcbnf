@@ -179,21 +179,19 @@ if [[ "$SIZE" -lt 1000000 ]]; then
   exit 6
 fi
 
-cat > "$BUILD_ROOT/receipt-$TRIPLE.json" <<JSON
-{
-  "triple": "$TRIPLE",
-  "go_version": "$(go env GOVERSION)",
-  "goos": "ios",
-  "goarch": "$GOARCH",
-  "cgo_enabled": "1",
-  "cc": "$CC_BIN",
-  "cc_target": "$CGO_TARGET",
-  "sdkroot": "$SDKROOT",
-  "applied_runtime_patch": "goruntime-boottime-over-monotonic.diff",
-  "wireguard_go_version_header": "$(cat "$VERSION_H")",
-  "archive_bytes": $SIZE,
-  "staged_at": "$STAGE/libwg-go.a"
-}
-JSON
+python3 - "$BUILD_ROOT/receipt-$TRIPLE.json" "$TRIPLE" "$GOARCH" "$CC_BIN" "$CGO_TARGET" \
+         "$SDKROOT" "$SIZE" "$STAGE/libwg-go.a" "$VERSION_H" <<'PYRECEIPT'
+import json, sys, subprocess
+(path, triple, goarch, cc, cc_target, sdkroot, size, staged, version_h) = sys.argv[1:10]
+header = open(version_h).read().strip()
+ver = subprocess.run(["go", "env", "GOVERSION"], capture_output=True, text=True).stdout.strip()
+json.dump({
+    "triple": triple, "go_version": ver, "goos": "ios", "goarch": goarch,
+    "cgo_enabled": "1", "cc": cc, "cc_target": cc_target, "sdkroot": sdkroot,
+    "applied_runtime_patch": "goruntime-boottime-over-monotonic.diff",
+    "wireguard_go_version_header": header,
+    "archive_bytes": int(size), "staged_at": staged,
+}, open(path, "w"), indent=2)
+PYRECEIPT
 log "receipt: $BUILD_ROOT/receipt-$TRIPLE.json"
 log "OK"

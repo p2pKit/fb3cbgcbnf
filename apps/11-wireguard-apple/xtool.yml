@@ -115,6 +115,17 @@ host:
   #   highlighter.h               -> UI/macOS/View (portable C header, MOBILE_WGQUICK_SUBSET)
   #   wireguard-go-version.h      -> build/go (generated from go.mod by the harness)
   extraSwiftFlags:
+    # The app's C header re-declares `struct ctl_info` / `struct sockaddr_ctl` (from
+    # <sys/kern_control.h>) using u_int32_t/u_char without including <sys/types.h>. Under
+    # clang's implicit-module build of the bridging header's umbrella module, those typedefs
+    # are only visible if the module itself imports them, which fails with
+    # "declaration of 'u_int32_t' must be imported from module '_DarwinFoundation1...'".
+    # Xcode's bridging-header PCH step hides this; an explicit pre-include makes the typedefs
+    # visible in every translation unit including the module build. Harness-side, no source edit.
+    - -Xcc
+    - -include
+    - -Xcc
+    - sys/types.h
     - -Xcc
     - -ISources/WireGuardApp/ZipArchive/3rdparty/minizip
     - -Xcc
