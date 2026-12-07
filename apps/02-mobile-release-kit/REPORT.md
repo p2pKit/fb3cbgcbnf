@@ -90,6 +90,7 @@ Seven authorized runs on `ubuntu-24.04`, each decrypting the pinned Xcode 27.2 s
 | SDK payload sanity | `usr/lib/libSystem.tbd` present, `AppKit.framework/AppKit.tbd` present, `Foundation.framework/Headers` present, `Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx` present |
 | `xtool sdk install --slim` → `swift-sdk.json` | schema `4.0`; triples `arm64-apple-ios`, `arm64-apple-ios-simulator`, `x86_64-apple-ios-simulator`, **`arm64-apple-macosx`**, **`x86_64-apple-macosx`**; macOS `sdkRootPath` → `MacOSX27.2.sdk` |
 | `xtool sdk status` | `Darwin SDK is installed`, `Flavor: slim`, `darwinTools=1.1.0` |
+| Independent re-check (in-repo lane, registry digest `…c60cb98b…`) | `MacOSX.platform` present; 53,293 archive entries under it; exactly 1 `MacOSX*.sdk`; `xtool sdk install --slim` finalized `iPhoneOS27.2.sdk`, `iPhoneSimulator27.2.sdk`, **`MacOSX27.2.sdk`** and exported both macOS triples |
 
 **This closes the open baseline question:** the pinned store is *not* iOS-only, and xtool's
 slim importer does import macOS when the platform is present.
@@ -290,6 +291,14 @@ Sanitized artifacts (no SDK bytes; names, sizes, versions and command outcomes o
 | `campaign-02-mobile-release-kit-evidence` (rounds 1–7) | `SUMMARY.md`, `probes.tsv`, `probes.json`, per-probe logs: `P08_PLATFORMS`, `P08_METADATA`, `P09_TRIPLES`, `P10_MACOS*`, `P11_OBJC_*`, `P11_LINK_*`, `P24_LINK_IOS_CONTROL`, `P25_TBD_ARCH_TOKENS`, `P12_SWIFT_*`, `P26_LINKERS`, `P27/P28` minimal links, `P35_APP_LINK`, `P36_BINARY_FACTS`, `P37_EXEC_ON_LINUX`, `P38_TEST_LINK`, `P17_*`, `P19_PY_UNIT`, `P39_RELEASE_APP`, `P40_RELEASE_CLI`, `P41_RELEASE_FACTS`, `P42_RUNNER_LINKER`, `P43_BARE_LD64`, `P44_APP_LINK_DEFAULT` |
 | `qualify-02-ubuntu-tests` (p2pKit run 47727454909) | `node-desktop.log` (2,633 pass / 0 fail / 1 skip), `python-unit.log`, `python-macos-gated.log` |
 | `qualify-02-macos-boundary` (p2pKit run 47727454909) | no-store negative controls: tool matrix, ObjC-without-SDK, `-lSystem` failure, Swift stdlib failure, packaging matrix |
+| `qualify-02-xcode-store-audit` (p2pKit run [47745397200](https://github.com/p2pKit/fb3cbgcbnf/actions/runs/47745397200)) | independent store re-check against the re-sealed registry digest `…c60cb98b…`: archive member names, platform counts, xtool triple export, `xtool sdk install` log |
+| `qualify-02-ubuntu-tests` / `qualify-02-inventory` | Node + Python suites and the pinned-tree census |
+
+Note: mid-campaign the `QUALIFICATION_COMPONENT_REGISTRY_REF` variable in `p2pKit/fb3cbgcbnf`
+was repointed from `…@sha256:af4642ca…` to `…@sha256:c60cb98b…` (a re-seal of the same
+Xcode 27.2 / 27B52 store). The authoritative Phase B runs above used the central runner's
+own pinned variable; the in-repo lane re-checked the newer digest and found the same
+platform set, including `MacOSX27.2.sdk`.
 
 Key run links: [1](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47727461572) ·
 [2](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47731455364) ·

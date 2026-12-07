@@ -228,6 +228,11 @@
         "round": 7,
         "run_id": 47743671009,
         "purpose": "verification of campaign-14app-runner@7599c33 LLD 21 PATH fix"
+      },
+      {
+        "round": "in-repo",
+        "run_id": 47745397200,
+        "purpose": "independent store re-check against the re-sealed registry digest"
       }
     ]
   },
@@ -251,7 +256,17 @@
         "x86_64-apple-ios-simulator",
         "arm64-apple-macosx",
         "x86_64-apple-macosx"
-      ]
+      ],
+      "independent_recheck": {
+        "registry_digest": "\u2026@sha256:c60cb98b\u2026(re-seal)",
+        "macosx_platform_entries": 53293,
+        "macosx_sdk_count": 1,
+        "xtool_sdk_install": [
+          "iPhoneOS27.2.sdk",
+          "iPhoneSimulator27.2.sdk",
+          "MacOSX27.2.sdk"
+        ]
+      }
     },
     "xtool_macos_support": {
       "sdk_import": "xtool sdk install --slim exported macOS triples (macos_triples_present=yes) into darwin.artifactbundle/swift-sdk.json",
