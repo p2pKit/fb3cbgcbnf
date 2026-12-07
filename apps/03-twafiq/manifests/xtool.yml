@@ -15,7 +15,7 @@
 #   iosApp/iosApp/Info.plist
 version: 2
 product: Twafiq
-bundleID: me.twafiq.Twafiq
+bundleID: <REDACTED_BUNDLE_ID>
 host:
   moduleName: "Twafiq"
   executableName: "Twafiq"
@@ -28,8 +28,8 @@ host:
   debugSwiftDefines: ["DEBUG"]
   infoPath: "iosApp/iosApp/Info.plist"
   infoOverrides:
-    CFBundleDisplayName: "توافق"
-    CFBundleName: "توافق"
+    CFBundleDisplayName: "<REDACTED_DISPLAY_NAME>"
+    CFBundleName: "<REDACTED_DISPLAY_NAME>"
     CFBundleDevelopmentRegion: "ar"
     CFBundleLocalizations:
       - "ar"
@@ -60,7 +60,7 @@ frameworks:
     module: ":shared"
     name: "Shared"
     linkage: "static"
-    bundleID: "me.twafiq.Twafiq.Shared"
+    bundleID: "<REDACTED_SHARED_BUNDLE_ID>"
     preLinkTasks:
       - ":shared:compileKotlin{GradleTarget}"
     preLinkGradleArgs:

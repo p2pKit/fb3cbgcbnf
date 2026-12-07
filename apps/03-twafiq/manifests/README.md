@@ -6,10 +6,10 @@ business logic, no data model, no API endpoints or keys.
 
 What it expresses, taken from the app's own Xcode target and xcconfig:
 
-- product `Twafiq`, Release bundle identifier `me.twafiq.Twafiq`;
+- product `Twafiq`; the Release bundle identifier and display name are **redacted** here and exist only in the private branch;
 - deployment floor 15.0, marketing/build versions 1.0/1;
 - the two original Swift host sources (`iOSApp.swift`, `ContentView.swift`);
-- the original `Info.plist` overrides (Arabic display name/region/localization,
+- the original `Info.plist` overrides (redacted display name, localization,
   scene manifest, orientations, device family, frame-duration flag);
 - the original asset catalog and `AppIcon`, plus `PrivacyInfo.xcprivacy`;
 - the original Kotlin module `:shared` linked as a **static** `Shared.framework`

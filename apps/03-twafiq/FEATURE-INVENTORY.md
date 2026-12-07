@@ -14,10 +14,10 @@
 | Language / UI | Kotlin `2.4.10`, Compose Multiplatform `1.11.1`, Material 3; Swift host (2 Swift files) embedding a Compose `UIViewController`; forced RTL |
 | Modules | 14 Gradle modules: `shared`, `androidApp`, `desktopApp`, `core:{domain,database,matching,navigation,designsystem,backup,testing}`, `feature:{home,people,matches,settings}` |
 | Source size | 71 Kotlin files, ~27,200 lines; 27 test files / 279 `@Test` functions (22 `commonTest`, 5 `jvmTest`; no `iosTest`/`androidHostTest` sources) |
-| Persistence | Room `2.8.4` with bundled SQLite `2.6.2`; database `twafiq.db` under Application Support; JSON backups under a sibling `Backups` directory; 7 schema migrations |
+| Persistence | Room `2.8.4` with bundled SQLite `2.6.2`; a Room database under Application Support; JSON backups under a sibling `Backups` directory; 7 schema migrations |
 | DI / navigation | Koin `4.2.2`; Navigation 3 `1.1.x` with four independent tab stacks, typed routes, stale-token protection and a unified Back policy |
 | iOS deployment | `IPHONEOS_DEPLOYMENT_TARGET = 15.0`, `ARCHS = arm64`, device family 1,2 |
-| Bundle identity | Release `me.twafiq.Twafiq`; Debug appends `.debug`; display name is Arabic |
+| Bundle identity | Redacted in this public document; the private Debug variant uses a `.debug` suffix; the display name is localized |
 | Assets | `Assets.xcassets` with AppIcon/AccentColor; `PrivacyInfo.xcprivacy` (file-timestamp API only, no tracking, no collected data) |
 | Network / backend | None. No `URLSession`, no HTTP client, no backend, no accounts. No Android permissions and no iOS usage-description keys → no camera, photo, contacts, location, microphone, Bluetooth, notifications, tracking, or keychain use |
 | Native / third-party deps | No CocoaPods, Carthage, SwiftPM packages, `.xcframework`s, cinterop `.def`s, or custom Xcode build phases beyond the Gradle framework embed. No Firebase/analytics SDK |

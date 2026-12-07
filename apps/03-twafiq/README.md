@@ -8,8 +8,9 @@ using standard free `ubuntu-24.04` GitHub-hosted runners.
 - **Pinned source:** `1785d95b792aae529a5b9036edbe69ac833a11e3`
 - **Execution repository:** the application's own repository, isolated branch
   `qualify/ios-linux-campaign` (per the campaign's in-repo execution policy)
-- **Status:** **BLOCKED — platform credentials not provisioned** in the private
-  repository; Phase A complete, Phases B–E prepared but not executed.
+- **Status:** **PARTIAL** — Phase A complete; Debug simulator build and Phase B
+  verification pass. Release/device builds and Phases C–E are blocked by the
+  private-repo runner's 8 GB RAM / ~9–13 GB free disk (see `REPORT.md`).
 
 | Document | Contents |
 |---|---|

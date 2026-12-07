@@ -10,7 +10,7 @@
 ## Phase A — complete
 
 - Read the campaign `BASELINE.md` and all `shared/` provisioners; cloned the app read-only and pinned the exact commit.
-- Verified the build system: Gradle 9.4.1 + Kotlin Multiplatform 2.4.10 + Compose Multiplatform 1.11.1; an Xcode project whose only build phase runs `:shared:embedAndSignAppleFrameworkForXcode`; a static Kotlin `Shared.framework`; SwiftUI host with two Swift files; deployment floor 15.0; bundle `me.twafiq.Twafiq`.
+- Verified the build system: Gradle 9.4.1 + Kotlin Multiplatform 2.4.10 + Compose Multiplatform 1.11.1; an Xcode project whose only build phase runs `:shared:embedAndSignAppleFrameworkForXcode`; a static Kotlin `Shared.framework`; SwiftUI host with two Swift files; deployment floor 15.0; bundle identifier redacted in public documents.
 - Inventory: 14 Gradle modules, 71 Kotlin files (~27.2k lines), 27 test files / 279 tests, Room 2.8.4 + bundled SQLite 2.6.2, Koin 4.2.2, Navigation 3; no network/backend/permissions/hardware entitlements; no CocoaPods/Carthage/SwiftPM/cinterop.
 - Wrote the sanitized [`FEATURE-INVENTORY.md`](./FEATURE-INVENTORY.md), external [`manifests/xtool.yml`](./manifests/xtool.yml), [`TEST-PLAN.md`](./TEST-PLAN.md) and this checkpoint.
 - Prepared and pushed the read-only qualification scaffolding on `qualify/ios-linux-campaign` in `Apdelrahman1911/twafiq`:
@@ -24,60 +24,40 @@
 - Added a source-integrity guard: `build-ios.sh` refuses to build unless every app-owned path is byte-identical to the pinned commit; only `.qualification/**` and the workflow may differ.
 - Dispatched the workflow on push. The secret-free `preflight` and `host-tests` jobs ran on `ubuntu-24.04`.
 
-## Phase B — blocked on platform credentials
+## Phase B — credentials resolved; build partial
 
-**Verified with the GitHub API:** `Apdelrahman1911/twafiq` has **0 Actions secrets** and **0 Actions variables**.
+Credentials were provisioned after the first checkpoint:
 
-| Prerequisite | Status |
+- `QUALIFICATION_COMPONENT_AGE_IDENTITY` — present;
+- `IOS_LINUX_GHCR_TOKEN` — present;
+- `QUALIFICATION_COMPONENT_REGISTRY_REF` — present, re-keyed digest.
+
+Results:
+
+| Check | Result |
 |---|---|
-| `QUALIFICATION_COMPONENT_AGE_IDENTITY` (secret) | **absent** |
-| `IOS_LINUX_GHCR_TOKEN` (secret) | **absent** |
-| `QUALIFICATION_COMPONENT_REGISTRY_REF` (variable, optional) | absent; the workflow uses the public pinned Xcode digest |
+| Xcode store decrypt/install | PASS |
+| Kotlin/Native Linux overlay | PASS |
+| Debug ARM64 simulator `.app` | **PASS** — 74 MB, bundle/Mach-O verified, dSYM + K/N test binary |
+| Release simulator `.app` | **NOT COMPLETED** — runner shutdown during link (8 GB RAM) |
+| arm64 iPhoneOS Release `.ipa`/`.dSYM` | **NOT COMPLETED** — runner shutdown during link |
+| Host tests | **PASS** — 32 suites / 290 tests, 0 failures |
 
-Preflight evidence from run `47726363732`:
+## Phases C, D, E — blocked by runner disk
 
-```
-secret_QUALIFICATION_COMPONENT_AGE_IDENTITY=no
-secret_IOS_LINUX_GHCR_TOKEN=no
-var_QUALIFICATION_COMPONENT_REGISTRY_REF=no
-application_source_unchanged=yes
-```
-
-Credential-free GHCR probe from the same run:
+The runtime jobs downloaded the debug artifact, extracted the app and K/N test
+binary, and extracted Apple's simulator parts (`CoreSimulator 1174.21`, 192
+files). They then failed decrypting the pinned iOS 27.2 runtime:
 
 ```
-anonymous_qualification-xtool-ci_manifest_http=401
-anonymous_qualification-x86sim-ci_manifest_http=401
+write /mnt/x86sim/data/runtimes/ios-27.2-24B8117-arm64/decrypted/runtime:
+no space left on device
 ```
 
-The pinned images are private; the `IOS_LINUX_GHCR_TOKEN` secret is therefore
-mandatory for any build or simulator job.
-
-The pinned branch adds 39 qualification files (`.qualification/**` and one
-workflow); no app-owned path differs from `1785d95`.
-
-Because the age identity and GHCR token are absent, the workflow fails closed at
-`preflight`; the Apple SDK is never decrypted and the pinned xtool/x86sim images
-are never pulled. No `.app`, `.ipa`, `.dSYM`, simulator boot or UI test can be
-produced in this state. The exact provisioning commands are in
-[`PREREQUISITES.md`](./PREREQUISITES.md).
-
-Run history:
-
-| Run | Purpose | Result |
-|---|---|---|
-| [47725877656](https://github.com/Apdelrahman1911/twafiq/actions/runs/47725877656) | first probe; Android SDK package audit | preflight pass; host tests stopped at the SDK package step (corrected to `platforms;android-37.2`) |
-| [47726363732](https://github.com/Apdelrahman1911/twafiq/actions/runs/47726363732) | secret-free host tests | **pass**: 32 test suites, 290 tests, 0 failures/errors/skipped; debug APK produced |
-| [47727442646](https://github.com/Apdelrahman1911/twafiq/actions/runs/47727442646) | final probe on `3d0d6f1` (9m22s) | **pass**: preflight + 32 suites / 290 tests, 0 failures; anonymous GHCR 401 for both images |
-
-The host-test result is **not** an iOS build verdict: it exercises the shared
-Kotlin/JVM logic, Android host tests and the Android debug APK on the runner. It
-does not decrypt the Apple SDK or build a simulator `.app`.
-
-## Phases C, D, E — not executed
-
-They depend on a built simulator `.app` and therefore on Phase B. The drivers are
-prepared and will run unchanged once the two secrets are provisioned:
+The private free runner has ~9–13 GB free on a 72 GB root filesystem (60 GB used);
+`x86sim` requires about 45 GB. This is a hard capacity limit, not an app defect.
+The drivers are prepared and will run unchanged on a runner with ≥16 GB RAM and
+≥45 GB free disk:
 `run-simulator.sh` (install/launch/lifecycle/AX/functional), `twafiq_suite.py`,
 `run-perf.sh` (1x and 2x), and `run-native-tests.sh` (Kotlin/Native common tests).
 

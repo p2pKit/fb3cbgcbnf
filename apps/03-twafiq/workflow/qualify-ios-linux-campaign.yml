@@ -24,8 +24,12 @@ on:
       mode:
         description: Qualification depth
         type: choice
-        options: [probe, build, full]
+        options: [probe, build, full, runtime]
         default: probe
+      build_run_id:
+        description: Existing run ID holding twafiq-debug-export (runtime mode)
+        type: string
+        default: ''
   push:
     branches: ['qualify/ios-linux-campaign']
     paths:
@@ -34,9 +38,11 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
-  group: qualify-ios-${{ github.ref }}
+  # Each dispatch is independent; a stale canceled run cannot block a new one.
+  group: qualify-ios-${{ github.run_id }}
   cancel-in-progress: false
 
 defaults:
@@ -50,7 +56,7 @@ env:
   X86SIM_IMAGE: ghcr.io/ios-linux/qualification-x86sim-ci@sha256:2cd682e3532d7c21f5faffdb31a145eac6675aa6723c2478936f03e57c27cd0f
   X86SIM_SOURCE_REF: 0b82626e615b3f3547b6d52e8d2c9a41e78e8391
   UITA_SOURCE_REF: eb4aa1116513de6228b23a599782a7a2c2e16f41
-  PACKAGE_REGISTRY_REF: ${{ vars.QUALIFICATION_COMPONENT_REGISTRY_REF || 'ghcr.io/ios-linux/qualification-xcode-27.2-27b52-arm64@sha256:af4642caeb1be13b762374ab3b22caf4a01fc36baa21480a323e694ac162b74c' }}
+  PACKAGE_REGISTRY_REF: ${{ vars.QUALIFICATION_COMPONENT_REGISTRY_REF || 'ghcr.io/ios-linux/qualification-xcode-27.2-27b52-arm64@sha256:c60cb98b18e5f1b21547a0037d21f094dee8be14f5bc292bd5adf40d54524624' }}
   X86SIM_DATA: /mnt/x86sim/data
   X86SIM_CACHE: /mnt/x86sim/cache
   X86SIM_OCR: '0'
@@ -119,10 +125,10 @@ jobs:
             echo "secret_IOS_LINUX_GHCR_TOKEN=$has_token"
             echo "var_QUALIFICATION_COMPONENT_REGISTRY_REF=$has_var"
           } | tee evidence/credentials.txt
-          ready=no
-          if [ "$has_age" = yes ] && [ "$has_token" = yes ]; then ready=yes; fi
+          ready=false
+          if [ "$has_age" = yes ] && [ "$has_token" = yes ]; then ready=true; fi
           echo "ready=$ready" >> "$GITHUB_OUTPUT"
-          if [ "$ready" != yes ]; then
+          if [ "$ready" != true ]; then
             {
               echo "## Qualification prerequisite: BLOCKED"
               echo
@@ -227,7 +233,7 @@ jobs:
   build-simulator:
     name: Simulator build / ${{ matrix.configuration }}
     needs: preflight
-    if: ${{ needs.preflight.outputs.secrets_ready == 'true' && github.event_name == 'workflow_dispatch' && inputs.mode != 'probe' }}
+    if: ${{ needs.preflight.outputs.secrets_ready == 'true' && github.event_name == 'workflow_dispatch' && inputs.mode != 'probe' && inputs.mode != 'runtime' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     permissions:
@@ -257,6 +263,11 @@ jobs:
         with:
           distribution: zulu
           java-version: '21'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          packages: 'platforms;android-37.2 build-tools;37.0.0'
+          accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: false
       - uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128
         with:
           version: 1.4.0
@@ -279,16 +290,21 @@ jobs:
         if: always()
         with:
           name: twafiq-${{ matrix.configuration }}-export
-          path: |
-            ${{ runner.temp }}/twafiq-export/
-            .qualification/evidence/
+          path: ${{ runner.temp }}/twafiq-export/
+          retention-days: 14
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: twafiq-build-evidence-${{ matrix.configuration }}
+          path: .qualification/evidence/
           retention-days: 14
           if-no-files-found: warn
 
   build-device-ipa:
     name: ARM64 iPhoneOS Release IPA + dSYM
     needs: preflight
-    if: ${{ needs.preflight.outputs.secrets_ready == 'true' && github.event_name == 'workflow_dispatch' && inputs.mode != 'probe' }}
+    if: ${{ needs.preflight.outputs.secrets_ready == 'true' && github.event_name == 'workflow_dispatch' && inputs.mode != 'probe' && inputs.mode != 'runtime' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     permissions:
@@ -314,6 +330,11 @@ jobs:
         with:
           distribution: zulu
           java-version: '21'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          packages: 'platforms;android-37.2 build-tools;37.0.0'
+          accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: false
       - uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128
         with:
           version: 1.4.0
@@ -336,20 +357,26 @@ jobs:
         if: always()
         with:
           name: twafiq-device-release
-          path: |
-            ${{ runner.temp }}/twafiq-export/
-            .qualification/evidence/
+          path: ${{ runner.temp }}/twafiq-export/
+          retention-days: 14
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: twafiq-build-evidence-device
+          path: .qualification/evidence/
           retention-days: 14
           if-no-files-found: warn
 
   fidelity:
     name: ${{ matrix.label }} acceptance and performance
     needs: [preflight, build-simulator]
-    if: ${{ always() && needs.preflight.outputs.secrets_ready == 'true' && github.event_name == 'workflow_dispatch' && inputs.mode == 'full' }}
+    if: ${{ always() && needs.preflight.outputs.secrets_ready == 'true' && github.event_name == 'workflow_dispatch' && (inputs.mode == 'full' || inputs.mode == 'runtime') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     permissions:
       contents: read
+      actions: read
       packages: read
     strategy:
       fail-fast: false
@@ -415,13 +442,50 @@ jobs:
         with:
           name: twafiq-debug-export
           path: ${{ runner.temp }}/twafiq-debug
+          run-id: ${{ inputs.build_run_id != '' && inputs.build_run_id || github.run_id }}
+          github-token: ${{ github.token }}
       - name: Extract the debug app and native tests
         run: |
           mkdir -p "$RUNNER_TEMP/twafiq-debug/app"
-          tar -xzf "$RUNNER_TEMP/twafiq-debug/Twafiq-simulator-debug.app.tar.gz" -C "$RUNNER_TEMP/twafiq-debug/app"
+          app_tar=$(find "$RUNNER_TEMP/twafiq-debug" -name 'Twafiq-simulator-debug.app.tar.gz' -print -quit)
+          test -n "$app_tar"
+          tar -xzf "$app_tar" -C "$RUNNER_TEMP/twafiq-debug/app"
           test -d "$RUNNER_TEMP/twafiq-debug/app/Twafiq.app"
-          test -s "$RUNNER_TEMP/twafiq-debug/Twafiq-kotlin-tests.kexe"
-          cp "$RUNNER_TEMP/twafiq-debug/Twafiq-kotlin-tests.kexe" "$RUNNER_TEMP/twafiq-kotlin-tests.kexe"
+          kexe=$(find "$RUNNER_TEMP/twafiq-debug" -name 'Twafiq-kotlin-tests.kexe' -print -quit)
+          if [ -n "$kexe" ] && [ -s "$kexe" ]; then
+            cp "$kexe" "$RUNNER_TEMP/twafiq-kotlin-tests.kexe"
+            echo "native_test_binary=present" | tee "$RUNNER_TEMP/native-test-binary.txt"
+          else
+            echo "native_test_binary=absent" | tee "$RUNNER_TEMP/native-test-binary.txt"
+          fi
+      - name: Extract Apple's simulator parts from the private Xcode store
+        env:
+          PACKAGE_AGE_IDENTITY: ${{ secrets.QUALIFICATION_COMPONENT_AGE_IDENTITY }}
+          GH_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+        run: |
+          store=/mnt/x86sim/xcode-store
+          rm -rf "$store"
+          mkdir -p "$store"
+          bash .qualification/scripts/receive-xcode-registry.sh "$store"
+          (
+            cd "$store"
+            unzip -q artifact.zip XcodeSystemResources.pkg package.sha256
+            sha256sum --check package.sha256
+          )
+          export X86SIM_APPLESIM=/mnt/x86sim/data/applesim
+          mkdir -p "$X86SIM_APPLESIM"
+          x86sim ctl xip applesim "$store/XcodeSystemResources.pkg" --out "$X86SIM_APPLESIM"
+          echo "X86SIM_APPLESIM=$X86SIM_APPLESIM" >> "$GITHUB_ENV"
+          rm -rf "$store"
+
+      - name: Disk diagnostic
+        run: |
+          mkdir -p evidence
+          df -h / /mnt /mnt/x86sim 2>&1 | tee evidence/disk.txt
+          du -sh /mnt/x86sim/* 2>/dev/null | sort -h | tee -a evidence/disk.txt || true
+          du -sh /mnt/x86sim/data/* 2>/dev/null | sort -h | tee -a evidence/disk.txt || true
+          du -sh /* /opt/* /usr/local/* 2>/dev/null | sort -h | tail -40 | tee -a evidence/disk.txt || true
+
       - name: Boot the pinned simulator
         env:
           X86SIM_CI_DIR: ${{ runner.temp }}/baseline-tools/simulator
@@ -445,8 +509,13 @@ jobs:
       - name: Run Kotlin/Native tests in the guest (1x only)
         if: matrix.run_native == '1'
         run: |
-          bash .qualification/scripts/run-native-tests.sh "$DEVICE" \
-            "$RUNNER_TEMP/twafiq-kotlin-tests.kexe" evidence/native-tests
+          if [ -s "$RUNNER_TEMP/twafiq-kotlin-tests.kexe" ]; then
+            bash .qualification/scripts/run-native-tests.sh "$DEVICE" \
+              "$RUNNER_TEMP/twafiq-kotlin-tests.kexe" evidence/native-tests
+          else
+            mkdir -p evidence/native-tests
+            echo "native_tests=not-linked" | tee evidence/native-tests/native-tests-result.txt
+          fi
       - name: Install, launch, lifecycle and functional UI (Phase C + D)
         run: |
           bash .qualification/ui/run-simulator.sh "$DEVICE" \

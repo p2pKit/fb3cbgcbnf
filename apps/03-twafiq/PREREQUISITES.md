@@ -63,6 +63,22 @@ The pinned commit is `1785d95b792aae529a5b9036edbe69ac833a11e3`. Only
 differ. The manifest is copied to `xtool.yml` at build time (untracked). No app
 source, Gradle file, dependency, or SDK is modified.
 
+## Runner capacity (current blocker)
+
+The private repository's free `ubuntu-24.04` runner provides **2 vCPU / 8 GB RAM**
+and a 72 GB root filesystem with ~60 GB already used (9–13 GB free). The pinned
+qualification needs:
+
+- **≥16 GB RAM** for Release/device Kotlin/Native linking (8 GB runners receive a
+  shutdown signal during the xtool link), and
+- **≥45 GB free disk** for `x86sim`'s iOS 27.2 archive + decrypted image + unpacked
+  tree (current attempts fail with `no space left on device`).
+
+A standard public-repo 4 vCPU/16 GB runner satisfies both, but the private source
+must not run in a public repository. A larger private runner or an explicitly
+approved private-execution lane is required. This is not an app or platform
+defect.
+
 ## Confidentiality
 
 Job artifacts (screenshots, accessibility trees, UI labels, private data) stay in
