@@ -213,23 +213,35 @@ build_debug() {
     -derivedDataPath "$WORK_DIR/dd-debug" \
     CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build || true
 
-  # Retry once with the full SDK when the failure is the missing watchOS
-  # platform, and only then. Recorded as a distinct leg.
+  # The scheme builds the watchOS app too. Two read-only attempts to get past
+  # that without touching the project: build only the App target, and install
+  # the same decrypted Xcode.app without --slim (full Developer tree).
   if [ -z "$(find "$WORK_DIR/dd-debug/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name '*.app' 2>/dev/null | head -n1)" ] \
      && grep -q "Unable to find sdk 'watchos'" "$LOGS/build-debug-override.log" 2>/dev/null; then
-    if step sdk-install-full ensure_full_sdk; then
-      ls "$SDK_PLATFORMS" > "$EVIDENCE_DIR/sdk-platforms-after.txt" 2>&1 || true
-      leg build-debug-override-full-sdk "$(( $(remaining) - 600 ))" xcodebuild \
-        -project HomeAssistant.xcodeproj -scheme App-Debug -configuration Debug \
-        -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-        -derivedDataPath "$WORK_DIR/dd-debug-full" \
-        CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build || true
-    else
-      record sdk-install-full failed 0 "WatchOS platform unavailable in the pinned store"
+    # 1. Target-based build: no scheme, so only App and its dependencies are asked for.
+    leg build-debug-target "$(( $(remaining) - 900 ))" xcodebuild \
+      -project HomeAssistant.xcodeproj -target App -configuration Debug \
+      -sdk iphonesimulator \
+      -derivedDataPath "$WORK_DIR/dd-debug-target" \
+      CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build || true
+
+    # 2. Full SDK (needs the macOS platform slice in the store; see REPORT).
+    if [ -z "$(find "$WORK_DIR/dd-debug-target/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name '*.app' 2>/dev/null | head -n1)" ]; then
+      if step sdk-install-full ensure_full_sdk; then
+        ls "$SDK_PLATFORMS" > "$EVIDENCE_DIR/sdk-platforms-after.txt" 2>&1 || true
+        leg build-debug-full-sdk "$(( $(remaining) - 600 ))" xcodebuild \
+          -project HomeAssistant.xcodeproj -scheme App-Debug -configuration Debug \
+          -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+          -derivedDataPath "$WORK_DIR/dd-debug-full" \
+          CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build || true
+      else
+        record sdk-install-full failed 0 "full SDK unavailable; runner strips MacOSX.platform (extract_macos_sdk=false)"
+      fi
     fi
   fi
 
   DEBUG_APP=$(find "$WORK_DIR/dd-debug/Build/Products/Debug-iphonesimulator" \
+    "$WORK_DIR/dd-debug-target/Build/Products/Debug-iphonesimulator" \
     "$WORK_DIR/dd-debug-full/Build/Products/Debug-iphonesimulator" \
     -maxdepth 1 -name '*.app' 2>/dev/null | head -n1)
   if [ -n "$DEBUG_APP" ]; then
