@@ -676,6 +676,16 @@ say "13. Phase C/D/E on the real .app: device, install, launch, playback, lifecy
 REAL_APP="$XCB_APP_PATH"
 DEV=vlc09
 BUNDLE=com.example.vlc-ios
+RUNTIME_KIND=app
+# If the application could not be built, still exercise the device pipeline and the VLCKit
+# runtime with the SwiftPM probe app that links and embeds the same VLCKit.xcframework.
+if [[ ( -z "${REAL_APP:-}" || ! -d "$REAL_APP" ) && -n "${SPM_APP:-}" && -d "${SPM_APP:-}" ]]; then
+  REAL_APP="$SPM_APP"
+  BUNDLE=com.example.vlckitspmprobe
+  RUNTIME_KIND=probe
+  record runtime_fallback_app "$REAL_APP"
+  record runtime_fallback_bundle "$BUNDLE"
+fi
 if [[ -z "${REAL_APP:-}" || ! -d "$REAL_APP" ]]; then
   echo "no application bundle built; runtime phases skipped" | tee "$EV/logs/13-runtime-skipped.log"
 elif [[ "$PHASE" == "build" ]]; then
@@ -752,6 +762,7 @@ else
     timeout 60 "${X[@]}" --phone "$DEV" screenshot "$EV/devices/$name.png" 2>&1 | tail -1 || true
   }
 
+  if [[ "$RUNTIME_KIND" == "app" ]]; then
   tap_ui "Video" 13g-tab-video
   tap_ui "id:mediaCell" 13h-open-media
   sleep 8
@@ -780,6 +791,10 @@ else
   # UI settings tab + audio tab smoke checks (F-01 surface coverage)
   tap_ui "Settings" 13n-tab-settings
   tap_ui "Audio" 13o-tab-audio
+  else
+    echo "runtime kind=probe: VLC app UI steps skipped (no VLC.app)" | tee "$EV/logs/13g-probe-note.log"
+    tap_ui "xtool swift-only probe" 13g-probe-screen || true
+  fi
 fi
 
 # =============================================================================
