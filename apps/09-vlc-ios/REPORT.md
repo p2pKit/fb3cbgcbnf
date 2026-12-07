@@ -34,6 +34,7 @@ iOS Simulator `24B8117`, free `ubuntu-24.04` runners only, zero local builds, ze
 | 47745380503 → 47751364297 | **device booted, probe `.app` installed and launched (pid 3104, 2 039 MB RSS, 22 s)** | probe aborted with `SIGABRT` (console not yet captured); `x86sim start`/snapshot flow now correct |
 | 47753843165, 47754386806 | *no script execution* | provisioner regression during the `xtool a2809ec34` rollout: died right after `xtool-x86_64.AppImage: OK` (since fixed by the runner pin `2aa80ec`) |
 | **47759903293 / 47764001367** (pin `xtool d3a10c399`, `2aa80ec`) | **probe `.app` installed (rc=0) and launched (pid 3667); `#38` verified fixed** | probe aborts early with `SIGABRT` (§5); job exits 1 only in the runner's cleanup (`rm: cannot remove …/x86sim/cache/a64prefix-vlc09`, root-owned JIT cache) |
+| **47785909863** (pin `xtool d3a10c399`, `x86sim c598f9007`) | **13 `CompileXIB`; 9 files compiled via the new SweetPad fallback** (with warnings); job green (device teardown fixed the cleanup failure) | 2 hard errors remain: `displayP3` (worded "compiles yet" — the retry matches "encodes yet") and `<userGuides>` |
 
 Measured steps (latest run, `meta/*.json` in the artifact): pod install rc=0 / 30 s / 170 MB RSS;
 VLCKit resolve rc=0 / 85 s / 1.9 GB RSS; Swift Build workspace build rc=65 at the XIB stage;
@@ -48,7 +49,8 @@ Swift-only control app rc=0; SwiftPM+VLCKit app rc=0 (100 MB, `Frameworks/VLCKit
 | [ios-linux/xtool#38](https://github.com/ios-linux/xtool/issues/38#issuecomment-7474454975) | **fixed, verified** | On pin `xtool d3a10c399` the macro probe's built plist reads `CFBundleExecutable = 'VLCKitMacroProbe'`, `CFBundleIdentifier = 'com.example.macroprobe'`, versions `1.0.0`/`1`; `unexpanded references: []`; install succeeds. (Originally: `its executable "$(EXECUTABLE_NAME)" … is missing or not a Mach-O`.) |
 | ~~filed~~ | | | SwiftPM path copies `$(…)` in the host `Info.plist` literally, overriding `CFBundleExecutable`; the resulting `.app` is refused by `x86sim install` (`its executable "$(EXECUTABLE_NAME)" … is missing or not a Mach-O`). Repro kept in `probe-infoplist/`. |
 | [ios-linux/xtool#34](https://github.com/ios-linux/xtool/issues/34#issuecomment-7471186383) | **fixed, verified** | `command -v genstrings` → `/home/runner/work/_temp/baseline-tools/bin/genstrings`; the `Generate Localized Strings` phase passes; only the informational "runs every build" note remains. |
-| [ios-linux/xtool#30](https://github.com/ios-linux/xtool/issues/30#issuecomment-7471186884) | **open — current blocker** | `displayP3` color space unsupported by SweetPad `ibtool`. Affects 6 IB files: `VLCFirstStepsBaseViewController.xib` (fails first), `VLCDonationNagScreenViewController.xib`, `VLCEmptyLibraryView.xib`, `MovieCollectionViewCell.xib`, both launch storyboards. Comment includes the exact `ibtool` invocation, the XIB attribute, scope and acceptance criteria. |
+| [ios-linux/xtool#30](https://github.com/ios-linux/xtool/issues/30#issuecomment-7477685054) | **open — fix landed but only partly effective** | On `x86sim c598f9007` the SweetPad fallback normalized **9 of 13** XIBs (warnings only). Two still hard-fail: `the color space displayP3 isn't one SweetPad's ibtool compiles yet` (retry wrapper described as matching "encodes yet") and `<userGuides> in <view> 1 isn't something SweetPad's ibtool compiles yet` (element unmodelled). Verification comment posted with counts, exact strings and acceptance criteria. |
+| ~~previous~~ | | `displayP3` color space unsupported by SweetPad `ibtool`. Affects 6 IB files: `VLCFirstStepsBaseViewController.xib` (fails first), `VLCDonationNagScreenViewController.xib`, `VLCEmptyLibraryView.xib`, `MovieCollectionViewCell.xib`, both launch storyboards. Comment includes the exact `ibtool` invocation, the XIB attribute, scope and acceptance criteria. |
 | [ios-linux/xtool#26](https://github.com/ios-linux/xtool/issues/26#issuecomment-7470684529) | open (xtool v2 path) | ObjC pass lacks `-resource-dir`; root cause proven by a one-variable experiment (injecting the Darwin Clang resource dir makes the module errors vanish). Does **not** affect the Swift Build `xcodebuild` path used here. |
 | [ios-linux/xtool#21](https://github.com/ios-linux/xtool/issues/21) | open (filed by this agent) | `xtool.yml` v2 silently ignores `prefixHeader`/`scriptPhases`; proven by a probe that `#error`s unless the PCH is applied. |
 | [ios-linux/xtool#16](https://github.com/ios-linux/xtool/issues/16#issuecomment-7469577481) | open | Workspace/`.xcodeproj`+CocoaPods entry point for `xtool`; VLC evidence added (10 targets, 812 KB pbxproj, `pod install` rc=0 / 86 targets). Swifft Build already covers this on Linux. |
@@ -154,7 +156,13 @@ Wi-Fi sharing server, App Intents/WidgetKit/CarPlay/AlarmKit. Matrix F-01…F-14
 
 ---
 
-## 7. Runner cleanup regression (after a successful script)
+## 7. Runner cleanup (fixed by device teardown)
+
+The earlier `rm: cannot remove …/x86sim/cache/a64prefix-vlc09` failure at job exit is gone once
+the script deletes the device (`x86sim device delete vlc09 --stop`) — run 47785909863 finished
+**green** at the job level.
+
+
 
 On the current pin the script completes (`=== 11. verdict ===`, evidence written) but the
 workflow exits 1 in its cleanup:
@@ -202,8 +210,11 @@ Latest: [run 47742725195](https://github.com/ios-linux/ios-linux-qualification/a
 
 ## 9. Next steps
 
-1. **ios-linux/xtool#30** — teach SweetPad `ibtool` the `displayP3` (and related) color spaces;
-   this is the last blocker before a linkable `VLC.app`.
+1. **ios-linux/xtool#30** — two follow-ups after the first fix:
+   (a) make the retry wrapper match the messages the binary actually emits
+   (`… compiles yet`, not only `… encodes yet`), or branch on the error class instead of prose;
+   (b) tolerate `<userGuides>` in `<view>` (strip with a warning).
+   After those, the same command should produce `VLC.app` and stage 13 runs unchanged.
 2. On the next run, stage 13 runs unchanged and produces install/launch/playback/lifecycle
    evidence for F-01…F-14 and R-01…R-06 (1x, then 2x for R-02/R-06).
 3. Optional: upstream fix for the `Buildsystem/tools` case sensitivity so the phase works without

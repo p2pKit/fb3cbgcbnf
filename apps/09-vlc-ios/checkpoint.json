@@ -133,6 +133,19 @@
       "CFBundleIdentifier": "com.example.macroprobe",
       "unexpanded_references": [],
       "verdict": "fixed and verified on xtool d3a10c399"
+    },
+    "xib_compilation_p3": {
+      "run": 47785909863,
+      "pin": "xtool d3a10c399 / x86sim c598f9007",
+      "compilexib": 13,
+      "sweetpad_fallback_warnings": 9,
+      "hard_errors": 2,
+      "errors": [
+        "VLCFirstStepsBaseViewController.xib: the color space displayP3 isn't one SweetPad's ibtool compiles yet",
+        "VLCNetworkLoginViewController.xib: <userGuides> in <view> 1 isn't something SweetPad's ibtool compiles yet"
+      ],
+      "hypothesis": "retry wrapper matches 'encodes yet' while the binary emits 'compiles yet'",
+      "job_level": "success (device teardown fixed the runner cleanup failure)"
     }
   },
   "positive_capabilities": [
