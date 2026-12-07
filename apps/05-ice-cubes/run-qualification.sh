@@ -107,9 +107,12 @@ XTOOL_DIR=$(dirname "$XTOOL_BIN")
 export PATH="$XTOOL_DIR:$PATH"
 export LLVM_HOME=${LLVM_HOME:-/usr/lib/llvm-20}
 export TMPDIR=${TMPDIR:-$WORK_DIR/tmp}; mkdir -p "$TMPDIR"
-# x86sim data must live on the big disk (/mnt), not in $HOME.
-export X86SIM_DATA=${X86SIM_DATA:-/mnt/x86sim/data}
-export X86SIM_CACHE=${X86SIM_CACHE:-/mnt/x86sim/cache}
+# x86sim data/cache stay inside the private WORK_DIR: /mnt is not writable by the runner user on
+# this image (observed: "mkdir: cannot create directory '/mnt/x86sim': Permission denied"), and
+# the root filesystem has enough free space (~90 GB at run time) for the 27 GB runtime.
+export X86SIM_DATA=${X86SIM_DATA:-$WORK_DIR/x86sim/data}
+export X86SIM_CACHE=${X86SIM_CACHE:-$WORK_DIR/x86sim/cache}
+mkdir -p "$X86SIM_DATA" "$X86SIM_CACHE"
 export X86SIM_NO_AUTO_AOT=1
 export PYTHONDONTWRITEBYTECODE=1
 X86SIM_CI_DIR="$(cd "$(dirname "$X86SIM_BIN")/.." 2>/dev/null && pwd)/simulator"

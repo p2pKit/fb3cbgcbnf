@@ -54,11 +54,14 @@ let package = Package(
   ],
   products: [
     // One product per Xcode target; `xtool.yml` maps products → app / app-extension bundles.
-    .executable(name: "IceCubesApp", targets: ["IceCubesApp"]),
-    .executable(name: "IceCubesAppWidgetsExtension", targets: ["IceCubesAppWidgetsExtension"]),
-    .executable(name: "IceCubesNotifications", targets: ["IceCubesNotifications"]),
-    .executable(name: "IceCubesShareExtension", targets: ["IceCubesShareExtension"]),
-    .executable(name: "IceCubesActionExtension", targets: ["IceCubesActionExtension"]),
+    // xtool builds *library* products into app / app-extension bundles (see
+    // Examples/DemoSimple/Package.swift and Examples/DemoExtensions/Package.swift at 4af76c88).
+    // A `.executable` product is rejected with "No library products were found in the package".
+    .library(name: "IceCubesApp", targets: ["IceCubesApp"]),
+    .library(name: "IceCubesAppWidgetsExtension", targets: ["IceCubesAppWidgetsExtension"]),
+    .library(name: "IceCubesNotifications", targets: ["IceCubesNotifications"]),
+    .library(name: "IceCubesShareExtension", targets: ["IceCubesShareExtension"]),
+    .library(name: "IceCubesActionExtension", targets: ["IceCubesActionExtension"]),
   ],
   dependencies: [
     // Local packages, exactly as referenced by the Xcode project.
@@ -101,7 +104,7 @@ let package = Package(
     // The application itself. Sources = the synchronised `IceCubesApp/App` group (36 files).
     // `IceCubesApp/Info.plist`, asset catalogs, `Embeds/` and `Resources/` are excluded here and
     // supplied through `xtool.yml` (D2).
-    .executableTarget(
+    .target(
       name: "IceCubesApp",
       dependencies: [
         "IceCubesAppIntents",
@@ -131,7 +134,7 @@ let package = Package(
     ),
 
     // WidgetKit extension — 5 widgets (latest posts, mentions, lists, hashtag, account).
-    .executableTarget(
+    .target(
       name: "IceCubesAppWidgetsExtension",
       dependencies: [
         "IceCubesAppIntents",
@@ -148,7 +151,7 @@ let package = Package(
     ),
 
     // UNNotificationServiceExtension.
-    .executableTarget(
+    .target(
       name: "IceCubesNotifications",
       dependencies: [
         .product(name: "Models", package: "Models"),
@@ -161,7 +164,7 @@ let package = Package(
     ),
 
     // Share sheet extension.
-    .executableTarget(
+    .target(
       name: "IceCubesShareExtension",
       dependencies: [
         .product(name: "Models", package: "Models"),
@@ -176,7 +179,7 @@ let package = Package(
     ),
 
     // Action sheet extension (Objective-C-free: `ActionRequestHandler.swift` + `Action.js`).
-    .executableTarget(
+    .target(
       name: "IceCubesActionExtension",
       dependencies: [
         .product(name: "Models", package: "Models"),
