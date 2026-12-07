@@ -41,11 +41,13 @@ let package = Package(
 	name: "NNWQualification",
 	platforms: [.iOS(.v18)],
 	products: [
-		.executable(name: "NNWProbe", targets: ["NNWProbe"]),
+		// xtool v1 builds applications from an automatic library product; the
+		// library's @main entry point becomes the app executable.
+		.library(name: "NNWProbe", targets: ["NNWProbe"]),
 	],
 	dependencies: packageDependencies,
 	targets: [
-		.executableTarget(
+		.target(
 			name: "NNWProbe",
 			dependencies: targetDependencies,
 			path: "Sources/NNWProbe"

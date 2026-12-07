@@ -24,4 +24,9 @@ import ArticleExtractor
 import Images
 import NNWZipShim
 
-print("NetNewsWire module probe for iOS")
+@main
+struct NNWProbeMain {
+	static func main() {
+		print("NetNewsWire module probe for iOS")
+	}
+}
