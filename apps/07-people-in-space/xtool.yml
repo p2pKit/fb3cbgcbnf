@@ -49,8 +49,14 @@ host:
     - "PeopleInSpaceSwiftUI/PeopleInSpaceSwiftUI/ISSPositionScreen.swift"
     - "PeopleInSpaceSwiftUI/PeopleInSpaceSwiftUI/NativeISSMapView.swift"
     - "PeopleInSpaceSwiftUI/PeopleInSpaceSwiftUI/NativeViewFactory.swift"
-  assetCatalogs:
-    - "PeopleInSpaceSwiftUI/PeopleInSpaceSwiftUI/Assets.xcassets"
+  # The shipped catalog compiles to nothing: AppIcon.appiconset declares sizes but contains
+  # zero `filename` entries, and AccentColor.colorset has a universal entry with no colour
+  # components, which the Linux actool reports as "skipped by the Linux actool: no color
+  # defined". With no output, xtool's actool step fails on the missing Assets.car, so the
+  # catalog is not declared here. Nothing visual is lost: the UI uses SF Symbols and system
+  # colours only. Re-add this once the catalog contains real resources.
+  # assetCatalogs:
+  #   - "PeopleInSpaceSwiftUI/PeopleInSpaceSwiftUI/Assets.xcassets"
   infoPath: "PeopleInSpaceSwiftUI/PeopleInSpaceSwiftUI/Info.plist"
   debugSwiftDefines: ["DEBUG"]
   emitDSYM: true
