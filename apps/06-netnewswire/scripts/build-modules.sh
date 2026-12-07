@@ -168,7 +168,7 @@ for name in RSWeb Account Articles ArticlesDatabase ActivityLog CloudKitSync \
 	ArticleExtractor Images; do
 	stage_swift_framework "$name"
 done
-stage_swift_framework Zip Zip Minizip NNWZipShim
+stage_swift_framework Zip Minizip NNWZipShim
 
 # Clang module maps for the ObjC targets (their objects are in the parent
 # archives; these frameworks are compile-time only and not listed in xtool.yml).
