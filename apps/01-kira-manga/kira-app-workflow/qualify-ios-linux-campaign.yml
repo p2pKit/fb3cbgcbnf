@@ -229,7 +229,7 @@ jobs:
           bash .qualification/shared/setup/darwin-llvm.sh
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends squashfs-tools jq python3-yaml python3-pil nasm \
-            libssl-dev libxml2-dev zstd unzip
+            libssl-dev libxml2-dev zstd unzip librsvg2-bin
           bash .qualification/shared/setup/swift-linux.sh
 
       - name: Provision pinned xtool / x86sim / actool
