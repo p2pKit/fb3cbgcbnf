@@ -179,6 +179,13 @@ def main() -> int:
                 except Exception:  # noqa: BLE001
                     break
             time.sleep(0.5)
+        # The notification permission alert is a SpringBoard alert; click its
+        # button directly if the alert commands did not dismiss it.
+        try:
+            click_first(ui, selectors({"label": "Don’t Allow"}, {"label": "Don't Allow"},
+                                      {"label": "Allow"}, {"label": "OK"}), timeout_ms=6000)
+        except Exception:  # noqa: BLE001
+            pass
         screenshot(ui, evidence, "01b-after-alert")
 
         # -- add the local HTTP RSS feed -------------------------------------------
