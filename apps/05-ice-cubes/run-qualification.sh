@@ -57,6 +57,14 @@ json.dump(doc, open(path, "w"), indent=1)
 PY
 }
 
+# Pull the first error lines out of a step log so the summary is readable without the full log.
+extract_errors() { # <log> <name>
+  local log=$1 name=$2 out="$EVIDENCE_DIR/errors-${2//[:\/ ]/_}.txt"
+  [[ -f "$log" ]] || return 0
+  { grep -E "error:|ld64\.lld: error|BUILD FAILED|^Error:|exited\(" "$log" | head -12; } > "$out" || true
+  [[ -s "$out" ]] || rm -f "$out"
+}
+
 # run_step <name> <min-budget-seconds> <cmd...>
 # Skips (status=skipped-budget) when fewer than min-budget seconds remain.
 run_step() {
@@ -77,6 +85,7 @@ run_step() {
   if (( rc != 0 )); then
     echo "::warning::$name exited $rc (see ${name//[:\/ ]/_}.log)"
     FAILED=1
+    extract_errors "$log" "$name"
     journal "$name" "failed" "$((t1 - t0))" "$log" "exit=$rc"
   else
     journal "$name" "ok" "$((t1 - t0))" "$log"
@@ -171,7 +180,7 @@ if (( SWIFTBUILD )); then
   run_step "routeA:list" 120 xcodebuild -list -project "$SRC/IceCubesApp.xcodeproj"
   run_step "routeA:debug-sim" 1800 xcodebuild "${XCB[@]}" -configuration Debug \
     -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-    -derivedDataPath "$WORK_DIR/dd-debug" build
+    -derivedDataPath "$WORK_DIR/dd-debug" ENABLE_DEBUG_DYLIB=NO build
   run_step "routeA:release-sim" 1800 xcodebuild "${XCB[@]}" -configuration Release \
     -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
     -derivedDataPath "$WORK_DIR/dd-release" build
@@ -185,7 +194,8 @@ fi
 # Keep the simulator .app (Debug preferred, Release as evidence of a second configuration).
 SIM_APP=""
 for cfg in Debug Release; do
-  app=$(find "$WORK_DIR/dd-$cfg" -maxdepth 5 -name '*.app' -path '*iphonesimulator*' -print -quit 2>/dev/null)
+  lower=$(printf '%s' "$cfg" | tr 'A-Z' 'a-z')
+  app=$(find "$WORK_DIR/dd-$lower" -maxdepth 5 -name '*.app' -path '*iphonesimulator*' -print -quit 2>/dev/null)
   if [[ -n "$app" ]]; then
     echo "$cfg .app: $app" | tee -a "$EVIDENCE_DIR/host.txt"
     ( cd "$(dirname "$app")" && zip -qry "$ART/IceCubes-$cfg-simulator.app.zip" "$(basename "$app")" )
@@ -193,6 +203,21 @@ for cfg in Debug Release; do
 done
 SIM_APP=$(find "$WORK_DIR/dd-debug" -maxdepth 5 -name '*.app' -path '*iphonesimulator*' -print -quit 2>/dev/null)
 [[ -n "$SIM_APP" ]] || SIM_APP=$(find "$WORK_DIR/dd-release" -maxdepth 5 -name '*.app' -path '*iphonesimulator*' -print -quit 2>/dev/null)
+# A non-zero xcodebuild exit can still leave a complete bundle on disk (e.g. only the final
+# AppIntentsSSUTraining post-processing step failed). Such an app is used for Phase C/D/E and is
+# labelled accordingly in SUMMARY.md.
+if [[ -z "$SIM_APP" ]]; then
+  SIM_APP=$(find "$WORK_DIR" -maxdepth 6 -name 'Ice Cubes.app' -path '*iphonesimulator*' -print -quit 2>/dev/null)
+fi
+if [[ -n "$SIM_APP" ]]; then
+  {
+    echo "simulator_app=$SIM_APP"
+    echo "simulator_app_size_mb=$(du -sm "$SIM_APP" 2>/dev/null | cut -f1)"
+    echo "simulator_app_plugins=$(ls "$SIM_APP/PlugIns" 2>/dev/null | tr '\n' ' ')"
+    echo "simulator_app_macho=$(file "$SIM_APP/$(basename "$SIM_APP" .app)" 2>/dev/null)"
+  } >> "$EVIDENCE_DIR/host.txt"
+  ( cd "$(dirname "$SIM_APP")" && zip -qry "$ART/IceCubes-simulator.app.zip" "$(basename "$SIM_APP")" ) || true
+fi
 
 if [[ "$QUAL_PHASE" != "runtime" ]]; then
   DEV_APP=$(find "$WORK_DIR/dd-device" -maxdepth 5 -name '*.app' -path '*iphoneos*' -print -quit 2>/dev/null)
