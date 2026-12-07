@@ -1,0 +1,6 @@
+=== native Debug after #51 fix (run 47813153061) ===
+18508:CompileStoryboard /home/runner/work/_temp/campaign-private/work/app-source/iOSClient/Shares/NCShares.storyboard (in target 'Nextcloud' from project 'Nextcloud')
+18513:CompileStoryboard /home/runner/work/_temp/campaign-private/work/app-source/iOSClient/Share/NCShare.storyboard (in target 'Nextcloud' from project 'Nextcloud')
+18518:/home/runner/work/_temp/campaign-private/work/app-source/iOSClient/Share/NCShare.storyboard: error: unsupported scene object <switch>
+18536:** BUILD FAILED **
+18540:	CompileStoryboard /home/runner/work/_temp/campaign-private/work/app-source/iOSClient/Share/NCShare.storyboard (in target 'Nextcloud' from project 'Nextcloud')

@@ -14,7 +14,7 @@
 
 | Dimension | Verdict | Basis |
 |---|---|---|
-| **Build** | **BLOCKED — x86sim `ibtool` rejects an app-owned xib (after #49 fixed)** | With x86sim `585058e79` (PR #63), `exutil` works and **all eight extensions, including ExtensionKit `BackgroundUploadExtension`, link**. The build then fails compiling `iOSClient/Viewer/NCViewerPDF/NCViewerPDFSearchCell.xib`: `systemGrayColor has no fallback` and `<label> with constraints not supported`. Filed as `ios-linux/xtool#51`. #30, #47 and #49 are verified fixed. |
+| **Build** | **BLOCKED — x86sim `ibtool` rejects `<switch>` in `NCShare.storyboard` (after #51 fixed)** | With x86sim `36751f4945` (PR #64), all eight extensions link, all Swift compiles, all xibs compile, and the build reaches the app's storyboards. It fails on `iOSClient/Share/NCShare.storyboard`: `unsupported scene object <switch>`. Filed as `ios-linux/xtool#54`. #30, #47, #49 and #51 are verified fixed. |
 | **Runtime** | **NOT RUN — no simulator `.app` was produced** | x86sim install/launch/lifecycle never reachable |
 | **Feature** | **IMPLEMENTED IN SOURCE — NOT RUNTIME-VERIFIED** | All nine focus areas have real implementations; no runtime evidence can be claimed |
 | **Overall** | **BLOCKED (build)** | No app bundle, therefore no launch, feature or performance verdict |
@@ -57,7 +57,7 @@ No application source, project setting, dependency, `xtool`, `x86sim`, `metal2vu
 | Phase B sanitized logs (native + probe) | [`evidence/phase-b-native/`](./evidence/phase-b-native/) |
 | Phase B sanitized logs (xtool fallback) | [`evidence/phase-b/`](./evidence/phase-b/) |
 | Public Phase A run | https://github.com/p2pKit/fb3cbgcbnf/actions/runs/47728165244 |
-| Final Phase B run (native xcodebuild, after x86sim PR #63) | https://github.com/ios-linux/ios-linux-qualification/actions/runs/47803209359 |
+| Final Phase B run (native xcodebuild, after x86sim PR #64) | https://github.com/ios-linux/ios-linux-qualification/actions/runs/47813153061 |
 | Isolated `x86sim tool ibtool` probe (#30 v3) | https://github.com/ios-linux/ios-linux-qualification/actions/runs/47758210897 |
 | Final Phase B run (xtool fallback) | https://github.com/ios-linux/ios-linux-qualification/actions/runs/47732591252 |
 | Evidence artifact | `campaign-12-nextcloud-ios-evidence` (7-day retention) |
@@ -141,7 +141,8 @@ xcodebuild -project Nextcloud.xcodeproj -scheme Nextcloud -configuration Debug \
 | 47758210897 | isolated probe, x86sim PR #56 (`595fa3a5f`) | **#30 fixed: `injected 3 <barButtonItem> and 1 <navigationItem>`, nib written, exit 0** |
 | 47758779885 | native, x86sim PR #56 | xib passes; `'openssl/provider.h' file not found (in target 'Share')` |
 | 47771014486 | native, x86sim PR #61 (`45d3996ea`) | #47 fixed; all Swift/targets compile; ExtensionKit `exutil` missing |
-| **47803209359** | native, x86sim PR #63 (`585058e79`) | **#49 fixed: all extensions link (incl. ExtensionKit); app xib `NCViewerPDFSearchCell.xib` fails on `systemGrayColor` / `<label>` constraints (`#51`)** |
+| 47803209359 | native, x86sim PR #63 (`585058e79`) | #49 fixed: all extensions link (incl. ExtensionKit); app xib `NCViewerPDFSearchCell.xib` fails (`#51`) |
+| **47813153061** | native, x86sim PR #64 (`36751f4945`) | **#51 fixed; all xibs compile; app storyboard `NCShare.storyboard` fails on `unsupported scene object <switch>` (`#54`)** |
 
 The native route got substantially further: `xcodebuild` resolved the 124-target dependency
 graph, downloaded and compiled the SwiftPM packages (including Realm/Realm Core C++ and GRDB),
@@ -175,7 +176,9 @@ and produce the nib. With x86sim `45d3996ea` (PR #61), the Share extension also 
 stops at `AppExtensionPListGenerator` in earlier builds; with x86sim `585058e79` (PR #63) that
 is fixed and every extension links. The current failure is an app-owned xib,
 `NCViewerPDFSearchCell.xib`: `systemGrayColor has no fallback` and `<label> with constraints not
-supported`. Filed as `ios-linux/xtool#51`.
+supported`; with x86sim `36751f4945` (PR #64) that is fixed. The current failure is the app
+storyboard `NCShare.storyboard`: `unsupported scene object <switch>`. Filed as
+`ios-linux/xtool#54`.
 
 **Route B (pinned `xtool.yml` v2 host)** is blocked by the host compiler and dependency
 producer. It can compile an original Swift/Objective-C host, but it cannot express this
@@ -290,9 +293,11 @@ gh workflow run campaign-14app-runner.yml \
 - **[ios-linux/xtool#49](https://github.com/ios-linux/xtool/issues/49)** — Swift Build
   `xcodebuild`: missing `exutil` for ExtensionKit `AppExtensionPListGenerator`; **verified fixed
   on x86sim `585058e79` (PR #63)**.
-- **[ios-linux/xtool#51](https://github.com/ios-linux/xtool/issues/51)** — x86sim `ibtool` rejects
-  `NCViewerPDFSearchCell.xib` (`systemGrayColor` fallback, `<label>` with constraints); current
-  final build blocker.
+- **[ios-linux/xtool#51](https://github.com/ios-linux/xtool/issues/51)** — x86sim `ibtool` rejected
+  `NCViewerPDFSearchCell.xib` (`systemGrayColor` fallback, `<label>` with constraints);
+  **verified fixed on x86sim `36751f4945`**.
+- **[ios-linux/xtool#54](https://github.com/ios-linux/xtool/issues/54)** — x86sim `ibtool`
+  `NCShare.storyboard` unsupported scene object `<switch>`; current final build blocker.
 
 A separate dispatch (47762801014) failed before the script because the central runner's
 `campaign-14app-runner.yml` temporarily pinned a non-existent x86sim ref

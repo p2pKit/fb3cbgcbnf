@@ -5,7 +5,7 @@
 | Phase | State | Evidence |
 |---|---|---|
 | A — Source & feature inspection | **Complete** | `audit.json`, `AUDIT-SUMMARY.md`, `INVENTORY.md`, `BUILD-AUDIT.md`, generated `xtool.yml`; public audit run [47728165244](https://github.com/p2pKit/fb3cbgcbnf/actions/runs/47728165244) |
-| B — Build qualification | **Blocked at app xib `NCViewerPDFSearchCell.xib` (after #30/#47/#49 fixed)** | Native build [47803209359](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47803209359) (x86sim `585058e79`) links all eight extensions incl. ExtensionKit, then fails at `systemGrayColor has no fallback` / `<label> with constraints not supported`; earlier [47771014486](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47771014486) recorded the `exutil` gap; xtool fallback runs [47728166043](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47728166043), [47728847580](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47728847580), [47729695575](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47729695575), [47732591252](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47732591252) |
+| B — Build qualification | **Blocked at app storyboard `NCShare.storyboard` `unsupported scene object <switch>` (after #30/#47/#49/#51 fixed)** | Native build [47813153061](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47813153061) (x86sim `36751f4945`) compiles all Swift/xibs and links all extensions, then fails on the app storyboard; earlier [47803209359](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47803209359) recorded the xib gap; xtool fallback runs [47728166043](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47728166043), [47728847580](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47728847580), [47729695575](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47729695575), [47732591252](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47732591252) |
 | C — Install / launch / lifecycle | **Not reached** | Requires a simulator `.app` |
 | D — UITA feature testing | **Not reached** | Script and isolated Nextcloud server are ready (`uitest_nextcloud.py`, `run-runtime.sh`) |
 | E — 1x/2x performance & stability | **Not reached** | Metrics collection wired into `run-runtime.sh` |
@@ -45,7 +45,9 @@
 - [ios-linux/xtool#49](https://github.com/ios-linux/xtool/issues/49) — missing `exutil` for the
   ExtensionKit `BackgroundUploadExtension` plist generator; **verified fixed on x86sim `585058e79`**.
 - [ios-linux/xtool#51](https://github.com/ios-linux/xtool/issues/51) — x86sim `ibtool`
-  `NCViewerPDFSearchCell.xib` system-color/constraint gap; current final blocker.
+  `NCViewerPDFSearchCell.xib` system-color/constraint gap; **verified fixed on x86sim `36751f4945`**.
+- [ios-linux/xtool#54](https://github.com/ios-linux/xtool/issues/54) — x86sim `ibtool`
+  `NCShare.storyboard` `<switch>` gap; current final blocker.
 - [ios-linux/xtool#20](https://github.com/ios-linux/xtool/issues/20) — v2 original-host Objective-C
   header search and bridging-PCH framework search paths; includes the Nextcloud repro and logs.
 
