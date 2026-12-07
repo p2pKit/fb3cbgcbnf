@@ -233,3 +233,38 @@ creating and starting a device directly.
 | Run | [47739052978](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47739052978) |
 | Result | identical single error: `MessagesApplicationExtensionStub ... The file doesn't exist` |
 | Meaning | #27 reproduces on `xtool 4912891f` / `x86sim c9f3034c3`; the SDK fix is still outstanding |
+
+## R12 — first device boot and app execution
+
+| Field | Value |
+|---|---|
+| Run | [47740222850](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47740222850) |
+| Script | `run-runtime-probe.sh` |
+| Device | `ci-wikipedia-32664`, iPhone 17 Pro, iOS 27.2, 393×852 pt |
+| Timeline | harness build 80 s · `prepare` abort 3 s (AOT cache) · direct `device-wait-home` 292 s · install 22 s · launch 1 s |
+| Result | app on screen, accessibility tree captured, **no crash**; UITA session opened but the driver got `HTTP 401` (token newline inside the digest — fixed for R13) |
+
+Accessibility tree recorded by `x86sim capture` (copied to
+`evidence/runtime-harness-ax.txt`):
+
+```
+@e5  element "Nested bundles: WMFLocalizations_WMFNativeLocalizations.bundle" id=loc.bundles
+@e6  element "Localization bundles: 117 .lproj present"                        id=loc.lproj
+@e7  element "WMFNativeLocalizations: linked (CommonStrings.searchTitle = Search)" id=loc.module
+@e8  element "Dynamic Type: 17pt -> 17.0pt"                                   id=loc.dynamictype
+@e9  element "UIKit: UIViewController instantiated"                           id=loc.uikit
+@e10 element "Bundle: org.wikimedia.qualification.wikipedia14.loc"            id=loc.appversion
+@e11 text "القاهرة" id=loc.rtl.arabic
+@e12 text "ירושלים" id=loc.rtl.hebrew
+```
+
+Screenshot: `evidence/runtime-harness-ios27.2.png` (804×1748, 2×).
+App log: `no crash recorded for WikipediaLocalizationHarness`.
+
+## R13 — UITA assertion loop with the token digest fixed
+
+| Field | Value |
+|---|---|
+| Script | `run-runtime-probe.sh` (token written without a newline) |
+| Purpose | drive `tree.snapshot` / `element.*` against the running harness and assert the probe rows from the ui-test-actions side |
+| Result | dispatched; if it returned before this report was finalised, its `uita/report-harness-loc.md` is in the run artefact |

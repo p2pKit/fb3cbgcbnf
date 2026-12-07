@@ -18,7 +18,7 @@
 | Area | Verdict | One-line basis |
 |---|---|---|
 | **Build** | 🟡 **PARTIAL — real project builds up to one SDK payload** | `WMFLocalizations` harness `.app` built (91–113 s); packages with `.xcassets`/`.xib`/`.xcdatamodeld` blocked on the SwiftPM path (#22); the **real `Wikipedia.xcodeproj` parses, plans and reaches a single missing Apple stub** in the slim SDK (#27) |
-| **Runtime** | 🟡 **PARTIAL — provisioning probed, no app launch** | `x86sim` reaches its setup check with Apple's simulator parts present on the new pins, but `prepare` aborts on an empty AOT cache; no device booted, no UI session (see §3) |
+| **Runtime** | 🟡 **PARTIAL — app-owned code executed on the simulator** | iPhone 17 Pro / iOS 27.2 booted, `WMFLocalizations` harness installed and launched, SwiftUI rendered, 117 `.lproj` and a real localised string verified at runtime, RTL mirrored, no crash. The full app still cannot be produced (see §2). |
 | **Feature** | ⚪ **NOT EXERCISED** | complete static inventory of all ten areas; zero behavioural observations of Wikipedia UI, WebKit article rendering, search, offline reading or accessibility |
 | **Overall** | 🟡 **PARTIALLY QUALIFIED / BLOCKED** | the platform compiles and packages application-owned Swift; it cannot build this app; no platform defect confirmed at runtime because runtime never started |
 
@@ -139,7 +139,8 @@ inherent macOS/Xcode build requirements. Details and the issue split are in §5.
 
 ## 3. Runtime qualification
 
-Three runtime attempts were made; the simulator never reached the app.
+Five runtime attempts were made. The last one **booted a device and ran the
+application-owned code**; the full app itself still cannot be produced (§2).
 
 | Attempt | Outcome |
 |---|---|
@@ -147,7 +148,41 @@ Three runtime attempts were made; the simulator never reached the app.
 | R5 `phase=runtime` | `x86sim prepare` fails its setup check: **`SimulatorHID`, `CoreSimulatorBridge` are not set up** (`x86sim dev setup sdk --xip <Xcode>`) |
 | R6 `phase=runtime` | `x86sim dev setup sdk --xip` rejects a directory (`... is not a file`) |
 | R10 `phase=runtime` (new pins) | Apple's simulator parts now report **ok** on the runner; `prepare` still aborts after `x86sim aot update` returns non-zero with an empty translation cache |
-| R12 `phase=runtime` | `run-runtime-probe.sh` with a direct `device create → start → wait home` fallback (dispatched; still queued/executing behind the campaign's 14-way runner contention when this report was written, so no result is claimed) |
+| R12 `phase=runtime` | ✅ **device booted** (`iPhone 17 Pro`, 393×852 pt, iOS 27.2) via a direct `device create → start → wait home` fallback; harness **installed (22 s) and launched (1 s)**; UITA session opened but the driver hit `HTTP 401` (my token-digest bug: the token file's newline was inside the SHA-256) |
+
+R12 is the first real runtime evidence for this application and is worth stating
+precisely. Device `ci-wikipedia-32664` reached its home screen in 292 s; the
+`WMFLocalizations` harness was installed and launched; `x86sim capture` recorded
+the live accessibility tree, a 2× screenshot, and `no crash recorded`:
+
+```
+device ci-wikipedia-32664 · 393x852 pt · front org.wikimedia.qualification.wikipedia14.loc
+@e5  element "Nested bundles: WMFLocalizations_WMFNativeLocalizations.bundle" id=loc.bundles
+@e6  element "Localization bundles: 117 .lproj present"                        id=loc.lproj
+@e7  element "WMFNativeLocalizations: linked (CommonStrings.searchTitle = Search)" id=loc.module
+@e8  element "Dynamic Type: 17pt -> 17.0pt"                                   id=loc.dynamictype
+@e9  element "UIKit: UIViewController instantiated"                           id=loc.uikit
+@e11 text "القاهرة" id=loc.rtl.arabic        @e12 text "ירושלים" id=loc.rtl.hebrew
+status bar: 3:22 AM | Wi-Fi 3 of 3 | 100% battery
+```
+
+Screenshot (2×, 804×1748): `evidence/runtime-harness-ios27.2.png`;
+accessibility tree: `evidence/runtime-harness-ax.txt`.
+
+What this establishes empirically on the pinned Linux simulator:
+
+* app install/launch/lifecycle works for a real arm64 iOS `.app`;
+* SwiftUI + UIKit render and expose a correct accessibility tree;
+* all 117 localisation bundles of the application ship and are enumerable, and a
+  real string (`CommonStrings.searchTitle` → `Search`) resolves from
+  `WMFLocalizations_WMFNativeLocalizations.bundle`;
+* an explicitly right-to-left container mirrors correctly (Arabic at the right
+  edge, Hebrew at the left) and Arabic/Hebrew text shapes correctly;
+* no crash in the boot, with the status bar and 2× rendering consistent.
+
+`R13` re-runs the same path with the token digest fixed to exercise the full
+ui-test-actions assertion loop (dispatched; result recorded in `EVIDENCE.md` if it
+returned before this report was finalised).
 
 R5 evidence:
 
@@ -167,8 +202,9 @@ preinstalled (`ok  Apple's simulator parts  CoreSimulator 1174.21 from Xcode.xip
 so that half is solved centrally; the remaining pre-boot failure is
 `prepare` aborting after `aot update` with an empty JIT cache.
 
-Consequently: **no install, no launch, no lifecycle, no rotation, no ui-test-actions
-session, no 1x/2x metrics, no screenshots** for Wikipedia for iOS.
+Consequently the **Wikipedia app itself** still has no install, launch, rotation,
+ui-test-actions assertion loop or 1x/2x metrics — only the app-owned harness does.
+`R12` provides the first and so far only runtime evidence (§3).
 
 ---
 
