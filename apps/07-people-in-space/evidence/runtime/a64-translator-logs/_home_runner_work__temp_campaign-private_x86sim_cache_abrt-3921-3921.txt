@@ -1,0 +1,3 @@
+pid 3921 tid 3921 si_code -6 si_pid 0 rip 0x7ffff673c655 guest=1
+7ffff6701000-7ffff67ca000 r-xp 00000000 00:36 3470851                    /home/runner/work/_temp/campaign-private/x86sim/cache/a64prefix-pis07-1x/usr/lib/system/libsystem_kernel.dylib
+guest_pc 0x2fff81508 thunk _pthread_kill

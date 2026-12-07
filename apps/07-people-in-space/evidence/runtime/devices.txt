@@ -1,0 +1,3 @@
+device_1x=pis07-1x
+translator_conf=/home/runner/work/_temp/campaign-private/x86sim/data/var/device-a64-pis07-1x/translator.conf content=LOG_EXCEPTIONS=1;
+translator_conf=/home/runner/work/_temp/campaign-private/x86sim/data/var/run-a64-pis07-1x/translator.conf content=LOG_EXCEPTIONS=1;

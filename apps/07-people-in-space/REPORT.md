@@ -15,7 +15,7 @@
 | **Build — existing app configuration** | **BLOCKED (app-side)** | `common/src/iOSMain` is invisible to Kotlin's `iosMain` source set on a case-sensitive filesystem; the stock build fails with three "expect declaration … has no actual declaration" errors. |
 | **Build — external manifest + pinned integration** | **PASSED** | With `kotlin-linux-apple` (`XTOOL_CASE_INSENSITIVE_SOURCESETS=1`, patched 2.5.0-Beta2 backend) and the external `xtool.yml`, **Debug and Release simulator `.app` bundles build** (`Mach-O 64-bit arm64`, `dev.johnoreilly.peopleinspace`). |
 | **Runtime — install / launch / render** | **PASSED** | The app installs, cold-launches, and renders the live astronaut list with real data (7 rows, `person0…person6`), title, refresh button and both tabs. |
-| **Runtime — lifecycle / stability** | **FAILED** | The process aborts (`SIGABRT`) inside SwiftUI's `_UIHostingView` subview insertion / `CoreAutoLayout` shortly after the list renders. Every later journey (detail, tabs, background/foreground, relaunch, persistence) fails as a consequence. Tracked as [`ios-linux/xtool#60`](https://github.com/ios-linux/xtool/issues/60) with a triage ask. |
+| **Runtime — lifecycle / stability** | **FAILED** | Deterministic `SIGABRT` on tapping the **ISS Position** tab. With x86sim's new diagnostics (`5d8a2a702`, PR #97/#96) the crash resolves to `objc_exception_rethrow` at `CoreAutoLayout+0xa6d4` → UIKit `_addSubview:` → SwiftUI `_UIHostingView.swiftui_insertManagedSubview` → `DisplayList.ViewUpdater.updateItem`. `crash_info` is unpopulated (the abort path is rethrow → `___cxa_rethrow` → `std::terminate`). Tracked as [`ios-linux/xtool#60`](https://github.com/ios-linux/xtool/issues/60) with the captured lines and a concrete next probe. |
 | **Feature — list + networking + serialization + SQLDelight + Swift Export** | **PASSED** | Rows show astronaut name, craft, nationality and bio sourced from the Ktor endpoint, decoded by kotlinx.serialization, stored in SQLDelight and surfaced through Swift Export — all through the ARM64 JIT translator. |
 | **Feature — detail / ISS map / tab switching / offline** | **BLOCKED by the abort** | Not reachable beyond the first interaction; not claimed either way. |
 | **Performance (1x / 2x)** | **PARTIAL** | Launch journeys passed in both fidelities; in-app metrics could not be sampled because the process aborts mid-run. |
@@ -87,15 +87,23 @@ That single screen exercises: URLSession → Ktor Darwin → kotlinx.serializati
 Koin-resolved view model → `StateFlow` → Swift Export → SwiftUI `List`. All of it works under the
 ARM64→x86_64 JIT and Metal-over-Vulkan rendering.
 
-**Failed** — the process aborts with `SIGABRT` from an Objective-C exception rethrown in SwiftUI's
-hosting view while UIKit adds a subview:
+**Failed** — tapping **ISS Position** aborts deterministically (`iss_tap_crash: tapped=true,
+crashed=true`). x86sim's PR #97/#96 diagnostics resolved the crash site precisely:
 
 ```
-#8  CoreAutoLayout  -[NSISEngine withBehaviors:performModifications:]
-#9  UIKitCore       -[UIView _postMovedFromSuperview:]
-#11 SwiftUI         _UIHostingView.swiftui_insertManagedSubview(_:at:)
-#29 SwiftUI         _UIHostingView.layoutSubviews()
+objc_exception_rethrow: <rethrow> lr=0x1fa1626d4
+last ObjC exception: <rethrow> lr=0x1fa1626d4
+crash_info: (none populated across 1174 loaded images)
+  #8  0x1fa1626d4 cache (CoreAutoLayout+0xa6d4)     <- rethrow site
+  #9  0x1c4da935c cache (UIKitCore+0x12b235c)       UIView _postMovedFromSuperview:
+  #10 0x1c4db6244 cache (UIKitCore+0x12bf244)       _addSubview:positioned:relativeTo:
+  #11 0x1ca364c70 cache (SwiftUI+0xe24c70)          _UIHostingView.swiftui_insertManagedSubview
+  #13 0x1c7485898 cache (SwiftUICore+0x772898)      DisplayList.ViewUpdater.updateItem
 ```
+
+The original throw happens inside `CoreAutoLayout` and is caught before the rethrow, so the
+`NSException` name/reason never crosses the hooked `objc_exception_throw` entry point; the JIT can
+read it from the rethrow argument (`x0`). That is the next probe requested in `#60`.
 
 `x86sim app-state`: `last_exit { how: "SIGABRT", ran for 58453ms }`; the device returns to
 SpringBoard, so later journeys report `app_not_running` / `element_not_found` / `backend_failed`.

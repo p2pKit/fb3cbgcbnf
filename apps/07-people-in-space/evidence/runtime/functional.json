@@ -7,26 +7,35 @@
       "journey": "install_launch",
       "status": "passed",
       "detail": "cold launch reached a visible native hierarchy",
-      "cold_launch_ms": 1722,
+      "cold_launch_ms": 521,
       "state": null,
       "pid": null
     },
     {
+      "journey": "iss_tap_crash",
+      "status": "passed",
+      "detail": "tapped the ISS Position tab and observed the process state",
+      "tapped": true,
+      "crashed": true,
+      "visible_iss_labels": [],
+      "pid_before": null
+    },
+    {
       "journey": "people_list",
       "status": "failed",
-      "detail": "AssertionError: No astronaut rows with accessibility ids personN appeared within 30 s; the list is populated from the network on first launch",
+      "detail": "ClientError: HTTP 404 (element_not_found)",
       "screenshot": "failure-people_list.png"
     },
     {
       "journey": "person_detail",
       "status": "failed",
-      "detail": "AssertionError: No visible element containing 'Additional Information'",
+      "detail": "ClientError: HTTP 404 (element_not_found)",
       "screenshot": "failure-person_detail.png"
     },
     {
       "journey": "iss_position",
       "status": "failed",
-      "detail": "AssertionError: No visible element containing 'ISS Current Location'",
+      "detail": "ClientError: HTTP 404 (element_not_found)",
       "screenshot": "failure-iss_position.png"
     },
     {
@@ -51,7 +60,7 @@
       "journey": "persistence",
       "status": "failed",
       "detail": "no cached astronaut row was visible within 12 s of a relaunch",
-      "elapsed_ms": 12046
+      "elapsed_ms": 12048
     },
     {
       "journey": "crash_repro",
@@ -126,8 +135,8 @@
     ]
   },
   "summary": {
-    "journeys": 10,
-    "passed": 1,
+    "journeys": 11,
+    "passed": 2,
     "failed": 8,
     "documented_gap": 1,
     "status": "failed"
