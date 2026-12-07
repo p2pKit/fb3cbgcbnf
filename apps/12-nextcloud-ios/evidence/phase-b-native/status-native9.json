@@ -1,0 +1,12 @@
+{
+  "debug_sim": "failed",
+  "device_ipa": "not-run",
+  "native_debug": "failed",
+  "note": "",
+  "release_sim": "not-run",
+  "runtime": "blocked: no simulator .app",
+  "sim_rev": "170f631307b5c2e17781968dc567dcb25fe69e6d",
+  "source_commit": "3171ade58735a5e376f155e5bdc874d65bc27ea1",
+  "unit_tests": "not-run",
+  "xtool_rev": "9944ec859ee5006326ae75842c3b9d0631dad9e3"
+}

@@ -1,0 +1,5 @@
+=== custom colour symbol gap (run 47927880207) ===
+18434:/home/runner/work/_temp/campaign-private/work/app-source/iOSClient/Main/Collection Common/Cell/NCCellMain.swift:64:92: error: type 'Array<UIColor>.ArrayLiteralElement' (aka 'UIColor') has no member 'systemBackgroundInverted'
+18437: 64 |             cell.statusImg?.image = utility.loadImage(named: "play.circle.fill", colors: [.systemBackgroundInverted, .systemGray5])
+18438:    |                                                                                            `- error: type 'Array<UIColor>.ArrayLiteralElement' (aka 'UIColor') has no member 'systemBackgroundInverted'
+18557:** BUILD FAILED **
