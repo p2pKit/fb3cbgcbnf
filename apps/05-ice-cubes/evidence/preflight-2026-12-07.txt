@@ -1,0 +1,19 @@
+# Preflight evidence — recorded 2026-12-07T01:02:00Z
+
+$ gh secret list -R p2pKit/fb3cbgcbnf
+  (no rows above => zero repository secrets; exit=0)
+
+$ gh api repos/p2pKit/fb3cbgcbnf/actions/secrets --jq .total_count
+  0
+
+$ gh variable list -R p2pKit/fb3cbgcbnf
+  QUALIFICATION_COMPONENT_REGISTRY_REF	ghcr.io/ios-linux/qualification-xcode-27.2-27b52-arm64@sha256:af4642caeb1be13b762374ab3b22caf4a01fc36baa21480a323e694ac162b74c	2026-12-07T00:15:10Z
+
+$ gh api orgs/ios-linux/packages/container/qualification-xtool-ci  (proves the runner token cannot pull the pinned images itself)
+  {"message":"You need at least read:packages scope to get a package.","documentation_url":"https://docs.github.com/rest/packages/packages#get-a-package-for-an-organization","status":"403"}gh: You need at least read:packages scope to get a package. (HTTP 403)
+
+$ gh api repos/p2pKit/fb3cbgcbnf --jq .permissions   (admin on the repo, so the empty secret list is authoritative)
+  {"admin":true,"maintain":true,"pull":true,"push":true,"triage":true}
+
+$ git -C campaign/agent-05-ice-cubes/ice rev-parse HEAD
+  98098b9c4b5928f89f338203193c2bf40ab7f38c

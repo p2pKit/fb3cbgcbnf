@@ -1,0 +1,191 @@
+// ---------------------------------------------------------------------------------------------
+// EXPERIMENTAL external wrapper manifest for Ice Cubes — Route B ("xtool manifest, no app edits").
+//
+// This file is a TEMPLATE. `materialize.sh` copies it to the *root of an app checkout* as
+// `Package.swift`, because SwiftPM refuses target paths that escape the package root, and Ice
+// Cubes' sources live at fixed paths in the app repo. Nothing is written into the app's own
+// sources; the two added files (`Package.swift`, `xtool.yml`) are new, and `materialize.sh`
+// refuses to run on a dirty tree or when a `Package.swift` already exists.
+//
+// READ `README.md` FIRST. A build produced from this manifest is NOT a faithful Ice Cubes build.
+// Known, verified deviations from `IceCubesApp.xcodeproj` (see ../BUILD-ANALYSIS.md §4 Route B):
+//
+//   D1  Target membership is filesystem-synchronised in the real project
+//       (`PBXFileSystemSynchronizedRootGroup`, project.pbxproj:213-219 + exception sets :141-210).
+//       Here it is re-declared by hand, below. The four extensions do NOT get identical
+//       `IceCubesAppIntents` subsets: the real project gives
+//         • app        : everything except ListEntity.swift
+//         • widgets    : AppAccountEntity + ListEntity + TimelineFilterEntity only
+//         • notifications / share / action : none
+//       SwiftPM cannot compile one directory twice with different membership, so this manifest
+//       links a single `IceCubesAppIntents` library (a superset, ListEntity.swift included) into
+//       the app and the widgets extension. That is a semantic difference in the compiled binary.
+//   D2  Resources: the app's `.xcassets`, `Embeds/` and `Resources/` are copied verbatim through
+//       `xtool.yml` (`resources:`) rather than compiled by SwiftPM, so `actool` diagnostics for
+//       `AppIcon.solidimagestack` (Icon Composer / Xcode 26 format) are not exercised the way the
+//       real build exercises them.
+//   D3  `AppIcon.icon` (Icon Composer document) cannot be used at all: `xtool.yml:iconPath`
+//       accepts PNG only (PackSchema.swift validation). This manifest reuses the 1024×1024
+//       `AppIcon.icon/Assets/puple_cube.png` as a flat icon — dark/tinted/layered variants are
+//       lost.
+//   D4  Entitlements are attached per product from the app's own `.entitlements` files, but with
+//       no signing identity on Linux the App Group / Keychain / CloudKit / APS claims are inert.
+//   D5  Build settings that live in the project (deployment target 18.5, Swift 6 language mode,
+//       complete strict concurrency, GENERATE_INFOPLIST_FILE, ASSETCATALOG_* names, alternate
+//       icon metadata, UIAppFonts) are only partly expressible here; the rest are set in
+//       `xtool.yml` or are lost.
+//   D6  RevenueCat and WishKit ship `.xcframework` binary targets. Resolution under a
+//       SwiftPM-on-Linux Darwin destination is unverified at the pinned xtool revision.
+//   D7  `Localizable.xcstrings` (2.2 MB string catalog) is copied as a resource here, not compiled
+//       by `xcstringstool`, so per-locale `.strings` parity is not established.
+//
+// VERDICT ENCODING: any artifact built from this manifest must be labelled
+// `REDUCED-FIDELITY (external xtool manifest)` and must never be used to claim an app defect.
+// ---------------------------------------------------------------------------------------------
+// swift-tools-version: 6.2
+
+import PackageDescription
+
+let package = Package(
+  name: "IceCubesApp",
+  defaultLocalization: "en",
+  platforms: [
+    .iOS(.v18)
+  ],
+  products: [
+    // One product per Xcode target; `xtool.yml` maps products → app / app-extension bundles.
+    .executable(name: "IceCubesApp", targets: ["IceCubesApp"]),
+    .executable(name: "IceCubesAppWidgetsExtension", targets: ["IceCubesAppWidgetsExtension"]),
+    .executable(name: "IceCubesNotifications", targets: ["IceCubesNotifications"]),
+    .executable(name: "IceCubesShareExtension", targets: ["IceCubesShareExtension"]),
+    .executable(name: "IceCubesActionExtension", targets: ["IceCubesActionExtension"]),
+  ],
+  dependencies: [
+    // Local packages, exactly as referenced by the Xcode project.
+    .package(name: "Models", path: "Packages/Models"),
+    .package(name: "NetworkClient", path: "Packages/NetworkClient"),
+    .package(name: "Env", path: "Packages/Env"),
+    .package(name: "DesignSystem", path: "Packages/DesignSystem"),
+    .package(name: "AppAccount", path: "Packages/AppAccount"),
+    .package(name: "MediaUI", path: "Packages/MediaUI"),
+    .package(name: "StatusKit", path: "Packages/StatusKit"),
+    .package(name: "Timeline", path: "Packages/Timeline"),
+    .package(name: "Account", path: "Packages/Account"),
+    .package(name: "Explore", path: "Packages/Explore"),
+    .package(name: "Lists", path: "Packages/Lists"),
+    .package(name: "Notifications", path: "Packages/Notifications"),
+    .package(name: "Conversations", path: "Packages/Conversations"),
+
+    // Remote packages, pinned by the app's own Package.resolved. Versions repeated here so the
+    // wrapper resolves identically; `EmojiText` is a *branch* pin upstream (see BUILD-ANALYSIS §2.2).
+    .package(url: "https://github.com/evgenyneu/keychain-swift", from: "24.0.0"),
+    .package(url: "https://github.com/SFSafeSymbols/SFSafeSymbols", from: "7.0.0"),
+    .package(url: "https://github.com/RevenueCat/purchases-ios-spm", from: "5.89.0"),
+    .package(url: "https://github.com/wishkit/wishkit-ios.git", from: "5.2.1"),
+  ],
+  targets: [
+    // D1: superset of the app's `IceCubesAppIntents` membership (ListEntity.swift included).
+    .target(
+      name: "IceCubesAppIntents",
+      dependencies: [
+        .product(name: "Models", package: "Models"),
+        .product(name: "Env", package: "Env"),
+        .product(name: "StatusKit", package: "StatusKit"),
+        .product(name: "AppAccount", package: "AppAccount"),
+        .product(name: "NetworkClient", package: "NetworkClient"),
+        .product(name: "DesignSystem", package: "DesignSystem"),
+      ],
+      path: "IceCubesAppIntents"
+    ),
+
+    // The application itself. Sources = the synchronised `IceCubesApp/App` group (36 files).
+    // `IceCubesApp/Info.plist`, asset catalogs, `Embeds/` and `Resources/` are excluded here and
+    // supplied through `xtool.yml` (D2).
+    .executableTarget(
+      name: "IceCubesApp",
+      dependencies: [
+        "IceCubesAppIntents",
+        .product(name: "Account", package: "Account"),
+        .product(name: "AppAccount", package: "AppAccount"),
+        .product(name: "Conversations", package: "Conversations"),
+        .product(name: "DesignSystem", package: "DesignSystem"),
+        .product(name: "Env", package: "Env"),
+        .product(name: "Explore", package: "Explore"),
+        .product(name: "Lists", package: "Lists"),
+        .product(name: "MediaUI", package: "MediaUI"),
+        .product(name: "Models", package: "Models"),
+        .product(name: "NetworkClient", package: "NetworkClient"),
+        .product(name: "Notifications", package: "Notifications"),
+        .product(name: "StatusKit", package: "StatusKit"),
+        .product(name: "Timeline", package: "Timeline"),
+        .product(name: "KeychainSwift", package: "keychain-swift"),
+        .product(name: "SFSafeSymbols", package: "SFSafeSymbols"),
+        .product(name: "RevenueCat", package: "purchases-ios-spm"),
+        .product(name: "WishKit", package: "wishkit-ios"),
+      ],
+      path: "IceCubesApp/App",
+      swiftSettings: [
+        .swiftLanguageMode(.v6),
+        .unsafeFlags(["-strict-concurrency=complete"])
+      ]
+    ),
+
+    // WidgetKit extension — 5 widgets (latest posts, mentions, lists, hashtag, account).
+    .executableTarget(
+      name: "IceCubesAppWidgetsExtension",
+      dependencies: [
+        "IceCubesAppIntents",
+        .product(name: "Models", package: "Models"),
+        .product(name: "NetworkClient", package: "NetworkClient"),
+        .product(name: "Env", package: "Env"),
+        .product(name: "DesignSystem", package: "DesignSystem"),
+        .product(name: "StatusKit", package: "StatusKit"),
+        .product(name: "AppAccount", package: "AppAccount"),
+      ],
+      path: "IceCubesAppWidgetsExtension",
+      exclude: ["Info.plist", "Assets.xcassets"],
+      swiftSettings: [.swiftLanguageMode(.v6)]
+    ),
+
+    // UNNotificationServiceExtension.
+    .executableTarget(
+      name: "IceCubesNotifications",
+      dependencies: [
+        .product(name: "Models", package: "Models"),
+        .product(name: "NetworkClient", package: "NetworkClient"),
+        .product(name: "Env", package: "Env"),
+      ],
+      path: "IceCubesNotifications",
+      exclude: ["Info.plist"],
+      swiftSettings: [.swiftLanguageMode(.v6)]
+    ),
+
+    // Share sheet extension.
+    .executableTarget(
+      name: "IceCubesShareExtension",
+      dependencies: [
+        .product(name: "Models", package: "Models"),
+        .product(name: "NetworkClient", package: "NetworkClient"),
+        .product(name: "Env", package: "Env"),
+        .product(name: "AppAccount", package: "AppAccount"),
+        .product(name: "DesignSystem", package: "DesignSystem"),
+      ],
+      path: "IceCubesShareExtension",
+      exclude: ["Info.plist"],
+      swiftSettings: [.swiftLanguageMode(.v6)]
+    ),
+
+    // Action sheet extension (Objective-C-free: `ActionRequestHandler.swift` + `Action.js`).
+    .executableTarget(
+      name: "IceCubesActionExtension",
+      dependencies: [
+        .product(name: "Models", package: "Models"),
+        .product(name: "NetworkClient", package: "NetworkClient"),
+        .product(name: "Env", package: "Env"),
+      ],
+      path: "IceCubesActionExtension",
+      exclude: ["Info.plist"],
+      swiftSettings: [.swiftLanguageMode(.v6)]
+    ),
+  ]
+)

@@ -1,0 +1,68 @@
+# ---------------------------------------------------------------------------------------------
+# EXPERIMENTAL external xtool manifest for Ice Cubes — Route B (see ../BUILD-ANALYSIS.md §4).
+# TEMPLATE: `materialize.sh` copies this to the root of an app checkout as `xtool.yml`.
+#
+# Schema: xtool.yml v1 as parsed by `PackSchemaBase` at xtool 4af76c88
+#   (Sources/PackLib/PackSchema.swift: version, orgID|bundleID, product, infoPath,
+#    entitlementsPath, iconPath (PNG only), resources, extensions[].{product,bundleID,infoPath,
+#    resources,entitlementsPath}).
+#   v2 (`host:`/`frameworks:`/`resourceMappings:`) is deliberately NOT used: v2's `host` compiles
+#   an original host with swiftc against staged frameworks (KMP-style, `OriginalHostCompiler`),
+#   which does not describe a 5-product SwiftPM app; and `BundleAssembler` has no extension
+#   embedding path, while v1's generated-project packer (`XcodePacker.swift`) does.
+#
+# Products map 1:1 to the Xcode project's targets. Any artifact from this file is
+# REDUCED-FIDELITY and must not be used to assert an application defect.
+# ---------------------------------------------------------------------------------------------
+version: 1
+bundleID: com.example.icecubes.qualification
+product: IceCubesApp
+
+# D5: partial Info.plist declared by the app (custom URL scheme, UIAppFonts, background mode,
+# NSUserActivityTypes). `GENERATE_INFOPLIST_FILE = YES` in the project is emulated by xtool
+# merging its generated keys on top of this base.
+infoPath: IceCubesApp/Info.plist
+
+# D3: forced flat PNG icon; the Icon Composer document `AppIcon.icon` is not usable here.
+iconPath: AppIcon.icon/Assets/puple_cube.png
+
+# D4: the app's real entitlements. Inert without signing.
+entitlementsPath: IceCubesApp/App/IceCubesApp.entitlements
+
+# D2/D7: bundle resources copied verbatim (not compiled by SwiftPM).
+resources:
+  - IceCubesApp/Assets.xcassets
+  - IceCubesApp/Resources/Localization/Localizable.xcstrings
+  - IceCubesApp/Embeds
+  # `Preview Assets.xcassets` and `Info.plist` are intentionally absent.
+
+extensions:
+  - product: IceCubesAppWidgetsExtension
+    bundleID: com.example.icecubes.qualification.widgets
+    infoPath: IceCubesAppWidgetsExtension/Info.plist
+    entitlementsPath: IceCubesAppWidgetsExtension/IceCubesAppWidgetsExtensionExtension.entitlements
+    resources:
+      - IceCubesAppWidgetsExtension/Assets.xcassets
+
+  - product: IceCubesNotifications
+    bundleID: com.example.icecubes.qualification.notifications
+    infoPath: IceCubesNotifications/Info.plist
+    entitlementsPath: IceCubesNotifications/IceCubesNotifications.entitlements
+    resources:
+      - IceCubesApp/Embeds/glass.caf
+      - IceCubesApp/Embeds/glass.wav
+      - IceCubesApp/Resources/Localization/Localizable.xcstrings
+
+  - product: IceCubesShareExtension
+    bundleID: com.example.icecubes.qualification.share
+    infoPath: IceCubesShareExtension/Info.plist
+    entitlementsPath: IceCubesShareExtension/IceCubesShareExtension.entitlements
+    resources:
+      - IceCubesApp/Resources/Localization/Localizable.xcstrings
+
+  - product: IceCubesActionExtension
+    bundleID: com.example.icecubes.qualification.action
+    infoPath: IceCubesActionExtension/Info.plist
+    entitlementsPath: IceCubesActionExtension/IceCubesActionExtension.entitlements
+    resources:
+      - IceCubesActionExtension/Assets.xcassets

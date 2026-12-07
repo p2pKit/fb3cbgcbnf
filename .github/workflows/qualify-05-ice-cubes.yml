@@ -1,0 +1,327 @@
+# Independent qualification workflow — Agent 05, Ice Cubes (Dimillian/IceCubesApp).
+#
+#   Phase B  build:    Debug/Release simulator .app, unsigned arm64 device .ipa + .dSYM, SPM tests
+#   Phase C  runtime:  boot x86sim, install, cold/warm launch, AX tree, background/foreground, persistence
+#   Phase D  ui:       ui-test-actions (ios backend = x86sim) + apps/05-ice-cubes/ui-test/ice_cubes_uitest.py
+#   Phase E  perf:     the same scripted drive in 1x and 2x fidelity with performance.observations
+#
+# Only free ubuntu-24.04 GitHub-hosted runners. No macOS, no paid runners, no local builds.
+# The application is never modified: it is cloned at its pinned commit, and the only files added to
+# that checkout are the harness xcconfig and (for the manifest strategy) Package.swift + xtool.yml.
+#
+# PRECONDITION: repository secrets IOS_LINUX_GHCR_TOKEN and QUALIFICATION_COMPONENT_AGE_IDENTITY
+# must exist. The `preflight` job fails with an explicit message when they do not — that is a
+# harness prerequisite, never an application defect.
+name: Qualify 05 — Ice Cubes
+
+on:
+  workflow_dispatch:
+    inputs:
+      strategy:
+        description: Build strategy to exercise
+        type: choice
+        options: [native, manifest, both]
+        default: native
+      phases:
+        description: Comma-separated phases to run (build,runtime,ui,perf)
+        type: string
+        default: build,runtime,ui,perf
+      fidelity:
+        description: Simulator fidelity modes to measure (1x, 2x, or 1x,2x)
+        type: string
+        default: 1x,2x
+  push:
+    branches: [agent-05-ice-cubes]
+    paths:
+      - 'apps/05-ice-cubes/**'
+      - '.github/workflows/qualify-05-ice-cubes.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qualify-05-ice-cubes-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  APP_REPO: https://github.com/Dimillian/IceCubesApp.git
+  APP_COMMIT: 98098b9c4b5928f89f338203193c2bf40ab7f38c
+  BUNDLE_ID: com.example.icecubes.qualification
+  SIM_RUNTIME: 24B8117
+  STRATEGY: ${{ inputs.strategy || 'native' }}
+  PHASES: ${{ inputs.phases || 'build,runtime,ui,perf' }}
+  FIDELITIES: ${{ inputs.fidelity || '1x,2x' }}
+
+jobs:
+  # ---------------------------------------------------------------------------------------------
+  # 0. Gate: pinned components are unreachable without the two repository secrets.
+  # ---------------------------------------------------------------------------------------------
+  preflight:
+    name: Preflight (pinned baseline prerequisites)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Verify secrets, registry variable and pinned revisions
+        id: check
+        env:
+          GHCR_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+          AGE_IDENTITY: ${{ secrets.QUALIFICATION_COMPONENT_AGE_IDENTITY }}
+          REGISTRY_REF: ${{ vars.QUALIFICATION_COMPONENT_REGISTRY_REF }}
+        run: |
+          set -u
+          missing=()
+          [[ -n "${GHCR_TOKEN}"   ]] || missing+=("IOS_LINUX_GHCR_TOKEN")
+          [[ -n "${AGE_IDENTITY}" ]] || missing+=("QUALIFICATION_COMPONENT_AGE_IDENTITY")
+          [[ -n "${REGISTRY_REF}" ]] || missing+=("vars.QUALIFICATION_COMPONENT_REGISTRY_REF")
+          {
+            echo "### Preflight — Ice Cubes (Agent 05)"
+            echo
+            echo "| prerequisite | state |"
+            echo "|---|---|"
+            echo "| \`IOS_LINUX_GHCR_TOKEN\` | $([[ -n "${GHCR_TOKEN}"   ]] && echo present || echo **MISSING**) |"
+            echo "| \`QUALIFICATION_COMPONENT_AGE_IDENTITY\` | $([[ -n "${AGE_IDENTITY}" ]] && echo present || echo **MISSING**) |"
+            echo "| \`vars.QUALIFICATION_COMPONENT_REGISTRY_REF\` | ${REGISTRY_REF:-**MISSING**} |"
+            echo "| app commit | \`${APP_COMMIT}\` |"
+            echo "| xtool | \`4af76c8807293861beb9fe948b781477ec3d35bf\` |"
+            echo "| x86sim | \`0b82626e615b3f3547b6d52e8d2c9a41e78e8391\` |"
+            echo "| iOS simulator runtime | \`${SIM_RUNTIME}\` (iOS 27.2) |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if ((${#missing[@]})); then
+            echo "ready=0" >> "$GITHUB_OUTPUT"
+            for m in "${missing[@]}"; do echo "::error title=Prerequisite missing::$m is not provisioned in p2pKit/fb3cbgcbnf"; done
+            echo "::error title=Qualification blocked::Phases B–E cannot run: the pinned xtool/x86sim images and the encrypted Xcode 27.2 SDK store require the secrets listed above. This is NOT an Ice Cubes defect."
+            exit 1
+          fi
+          echo "ready=1" >> "$GITHUB_OUTPUT"
+
+  # ---------------------------------------------------------------------------------------------
+  # 1. Phase B — build qualification
+  # ---------------------------------------------------------------------------------------------
+  build:
+    name: Phase B — build (${{ inputs.strategy || 'native' }})
+    needs: preflight
+    if: needs.preflight.outputs.ready == '1' && contains(format(',{0},', inputs.phases || 'build,runtime,ui,perf'), ',build,')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Checkout Ice Cubes at the pinned commit
+        run: |
+          git init --quiet "$RUNNER_TEMP/ice"
+          git -C "$RUNNER_TEMP/ice" remote add origin "$APP_REPO"
+          git -C "$RUNNER_TEMP/ice" fetch --quiet --depth 1 origin "$APP_COMMIT"
+          git -C "$RUNNER_TEMP/ice" checkout --quiet --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/ice" rev-parse HEAD)" = "$APP_COMMIT"
+
+      - name: Provision pinned baseline (Swift 6.4.3, LLVM 20, xtool, Xcode 27.2 SDK)
+        env:
+          GHCR_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+          AGE_IDENTITY: ${{ secrets.QUALIFICATION_COMPONENT_AGE_IDENTITY }}
+          QUALIFICATION_COMPONENT_REGISTRY_REF: ${{ vars.QUALIFICATION_COMPONENT_REGISTRY_REF }}
+        run: bash "$GITHUB_WORKSPACE/apps/05-ice-cubes/ci/setup-baseline.sh" --mode sdk
+
+      - name: Record host facts
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          {
+            echo "commit=$APP_COMMIT"
+            echo "runner=$(uname -a)"
+            echo "cpus=$(nproc) mem_gib=$(awk '/MemTotal/{printf "%.1f", $2/1048576}' /proc/meminfo)"
+            echo "swift=$(swift --version | head -1)"
+            echo "xtool=$(xtool --version 2>&1 | head -1)"
+            echo "xcodebuild=$(xcodebuild -version 2>&1 | head -2 | tr '\n' ' ')"
+          } > "$RUNNER_TEMP/out/host.txt"
+          cat "$RUNNER_TEMP/out/host.txt"
+
+      - name: Build — native simulator (Debug + Release .app)
+        if: contains(fromJSON('["native","both"]'), env.STRATEGY)
+        env:
+          APP_SRC: ${{ runner.temp }}/ice
+          BUNDLE_PREFIX: ${{ env.BUNDLE_ID }}
+        run: bash "$GITHUB_WORKSPACE/apps/05-ice-cubes/ci/build.sh" native-sim
+
+      - name: Build — native device (arm64 Release, unsigned .ipa + .dSYM)
+        if: contains(fromJSON('["native","both"]'), env.STRATEGY)
+        env:
+          APP_SRC: ${{ runner.temp }}/ice
+          BUNDLE_PREFIX: ${{ env.BUNDLE_ID }}
+        run: bash "$GITHUB_WORKSPACE/apps/05-ice-cubes/ci/build.sh" native-device
+
+      - name: Build — external xtool manifest (REDUCED-FIDELITY)
+        if: contains(fromJSON('["manifest","both"]'), env.STRATEGY)
+        env:
+          APP_SRC: ${{ runner.temp }}/ice
+        run: bash "$GITHUB_WORKSPACE/apps/05-ice-cubes/ci/build.sh" manifest
+
+      - name: Upload build evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ice-cubes-build-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/out/build-report.json
+            ${{ runner.temp }}/out/logs
+            ${{ runner.temp }}/out/host.txt
+            ${{ runner.temp }}/out/artifacts
+          retention-days: 14
+          if-no-files-found: warn
+
+  # ---------------------------------------------------------------------------------------------
+  # 2. Phases C/D/E — simulator runtime, functional UI, accessibility, performance
+  # ---------------------------------------------------------------------------------------------
+  runtime:
+    name: Phases C/D/E — runtime, UI, performance
+    needs: [preflight, build]
+    if: |
+      needs.preflight.outputs.ready == '1' && (
+        contains(format(',{0},', inputs.phases || 'build,runtime,ui,perf'), ',runtime,') ||
+        contains(format(',{0},', inputs.phases || 'build,runtime,ui,perf'), ',ui,') ||
+        contains(format(',{0},', inputs.phases || 'build,runtime,ui,perf'), ',perf,'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Download the built simulator app
+        uses: actions/download-artifact@v4
+        with:
+          name: ice-cubes-build-${{ github.run_id }}
+          path: ${{ runner.temp }}/build-artifacts
+
+      - name: Provision pinned simulator
+        env:
+          GHCR_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+        run: bash "$GITHUB_WORKSPACE/apps/05-ice-cubes/ci/setup-baseline.sh" --mode sim
+
+      - name: Unpack the simulator app
+        run: |
+          set -euo pipefail
+          app_zip=$(find "$RUNNER_TEMP/build-artifacts" -name '*-simulator.app.zip' -print -quit)
+          if [[ -z "$app_zip" ]]; then
+            echo "::error title=No app::Phase B produced no simulator .app — Phase C/D/E cannot run"
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/ice-app"
+          unzip -q "$app_zip" -d "$RUNNER_TEMP/ice-app"
+          if [[ ! -d "$RUNNER_TEMP/ice-app/Ice Cubes.app" ]]; then
+            echo "::error title=Unexpected bundle::expected 'Ice Cubes.app' in the artifact"
+            ls -la "$RUNNER_TEMP/ice-app"
+            exit 1
+          fi
+          {
+            echo "APP_BUNDLE=$RUNNER_TEMP/ice-app/Ice Cubes.app"
+            echo "APP_ID=$BUNDLE_ID"
+            echo "X86SIM_BIN=$RUNNER_TEMP/x86sim-ci/bin/x86sim"
+          } >> "$GITHUB_ENV"
+
+      - name: Phase C — cold/warm launch, AX tree, lifecycle (x86sim direct)
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/evidence"
+          device=$(cat "$RUNNER_TEMP/x86sim-device.txt")
+          t0=$(date +%s%3N)
+          "$X86SIM_BIN" --phone "$device" install "$APP_BUNDLE"
+          t1=$(date +%s%3N)
+          "$X86SIM_BIN" --phone "$device" app "$APP_ID"
+          "$X86SIM_BIN" --phone "$device" snapshot --json > "$RUNNER_TEMP/evidence/cold-tree.json"
+          "$X86SIM_BIN" --phone "$device" screenshot "$RUNNER_TEMP/evidence/cold-launch.png"
+          t2=$(date +%s%3N)
+          "$X86SIM_BIN" --phone "$device" home
+          t3=$(date +%s%3N)
+          "$X86SIM_BIN" --phone "$device" app "$APP_ID"
+          t4=$(date +%s%3N)
+          "$X86SIM_BIN" --phone "$device" snapshot --json > "$RUNNER_TEMP/evidence/warm-tree.json"
+          {
+            echo "| Phase C metric | ms |"
+            echo "|---|---|"
+            echo "| install | $((t1 - t0)) |"
+            echo "| cold launch → first AX tree | $((t2 - t1)) |"
+            echo "| home → relaunch | $((t4 - t3)) |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Create the UI session token
+        id: token
+        run: |
+          set -euo pipefail
+          TOKEN_FILE="$RUNNER_TEMP/ui-token"
+          umask 077
+          python3 -c 'import secrets;print(secrets.token_hex(32))' > "$TOKEN_FILE"
+          sha=$(python3 -c 'import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],"rb").read().strip()).hexdigest())' "$TOKEN_FILE")
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "TOKEN_FILE=$TOKEN_FILE" >> "$GITHUB_ENV"
+
+      - name: Open the ui-test-actions session (ios / x86sim)
+        id: uita
+        uses: ui-test-actions/ui-test-actions@eb4aa1116513de6228b23a599782a7a2c2e16f41
+        with:
+          target: ios
+          ios-backend: x86sim
+          ios-x86sim-path: ${{ runner.temp }}/x86sim-ci/bin/x86sim
+          token-sha256: ${{ steps.token.outputs.sha }}
+          duration-minutes: '45'
+          startup-timeout-seconds: '300'
+          app-ids: ${{ env.BUNDLE_ID }}
+          app-installs: '{"com.example.icecubes.qualification":"${{ runner.temp }}/ice-app/Ice Cubes.app"}'
+          launch: bash "$GITHUB_WORKSPACE/apps/05-ice-cubes/ci/launch-in-session.sh"
+          ready: bash "$GITHUB_WORKSPACE/apps/05-ice-cubes/ci/ready-in-session.sh"
+
+      - name: Locate the session connection artifact
+        run: |
+          set -euo pipefail
+          found=$(find "$RUNNER_TEMP" "$GITHUB_WORKSPACE" -maxdepth 3 -name 'connection.json' -print -quit 2>/dev/null || true)
+          if [[ -z "$found" ]]; then
+            echo "::warning title=UI session::connection.json not found next to the runner; Phase D/E skipped"
+            echo "UITA_READY=0" >> "$GITHUB_ENV"
+          else
+            echo "UITA_READY=1" >> "$GITHUB_ENV"
+            echo "UITA_CONNECTION=$found" >> "$GITHUB_ENV"
+          fi
+
+      - name: Phase D/E — functional, accessibility and performance probe
+        if: env.UITA_READY == '1'
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/evidence/ui"
+          for f in ${FIDELITIES//,/ }; do
+            echo "::group::fidelity $f"
+            python3 "$GITHUB_WORKSPACE/apps/05-ice-cubes/ui-test/ice_cubes_uitest.py" \
+              --connection "$UITA_CONNECTION" --token-file "$TOKEN_FILE" \
+              --bundle-id "$BUNDLE_ID" --fidelity "$f" \
+              --evidence "$RUNNER_TEMP/evidence/ui/$f" \
+              --out "$RUNNER_TEMP/evidence/ui/results-$f.json"
+            echo "::endgroup::"
+          done
+
+      - name: Collect simulator diagnostics
+        if: always()
+        run: |
+          X86SIM_CI_DIR="$RUNNER_TEMP/x86sim-ci" \
+            bash "$GITHUB_WORKSPACE/.deps/x86sim/ci/x86sim-ci.sh" collect "$RUNNER_TEMP/evidence/x86sim" || true
+          X86SIM_CI_DIR="$RUNNER_TEMP/x86sim-ci" \
+            bash "$GITHUB_WORKSPACE/.deps/x86sim/ci/x86sim-ci.sh" down || true
+
+      - name: Upload runtime / UI / performance evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ice-cubes-runtime-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/evidence
+            ${{ runner.temp }}/out/logs
+          retention-days: 14
+          if-no-files-found: warn
