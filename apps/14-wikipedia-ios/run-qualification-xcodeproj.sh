@@ -137,8 +137,10 @@ export X86SIM_NO_AUTO_AOT=1
 record "x86sim_ci_dir=$X86SIM_CI_DIR"
 
 if [[ -d "${XCODE_APP_DIR:-/nonexistent}" ]]; then
+  # `dev setup sdk --xip` insists on a file; the xcrt setup entry point accepts
+  # the extracted Xcode.app directory and extracts Apple's simulator parts.
   run_capped x86sim-setup-sim-parts 1200 \
-    bash -c "x86sim dev setup sdk --xip '$XCODE_APP_DIR'"
+    x86sim ctl xcrt setup --xip "$XCODE_APP_DIR"
 fi
 
 X86SIM_CI="$GITHUB_WORKSPACE/.deps/x86sim/ci/x86sim-ci.sh"
