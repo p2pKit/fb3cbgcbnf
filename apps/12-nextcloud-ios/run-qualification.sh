@@ -162,16 +162,34 @@ native_build() {
     -destination "$destination" -derivedDataPath "$derived" \
     CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
     CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
-    SDKROOT="$sdk" "${extra[@]}" build 2>&1 | tee "$EVIDENCE_DIR/logs/native-$configuration.log"
+    SDKROOT="$sdk" "${extra[@]}" "${NATIVE_EXTRA_SETTINGS[@]}" build 2>&1 | tee "$EVIDENCE_DIR/logs/native-$configuration.log"
   local status=${PIPESTATUS[0]}
   set -e
   return "$status"
 }
 
+NATIVE_EXTRA_SETTINGS=()
 if [[ -n "$XCODEBUILD" ]]; then
   STAGE_NATIVE_DEBUG="failed"
-  log "=== native xcodebuild: Debug simulator ==="
   NATIVE_DD_DEBUG="$WORK_DIR/dd-debug"
+  # Swift Build did not pass the OpenSSL binaryTarget's Headers to the Share
+  # extension's Clang dependency scanner (the app target compiled it, Share did
+  # not).  Resolve packages first, then give every target the same header path
+  # Xcode derives from the package product.  This is harness build
+  # configuration; no project or dependency is modified.
+  log "resolving Swift packages for the native build"
+  set +e
+  "$XCODEBUILD" -project "$SOURCE_DIR/Nextcloud.xcodeproj" -scheme "$SCHEME" \
+    -derivedDataPath "$NATIVE_DD_DEBUG" -resolvePackageDependencies \
+    > "$EVIDENCE_DIR/logs/native-resolve.log" 2>&1
+  set -e
+  OPENSSL_FW=$(find "$NATIVE_DD_DEBUG/SourcePackages/artifacts" -type d -name 'OpenSSL.framework' 2>/dev/null \
+    | grep -m1 'simulator' || true)
+  if [[ -n "$OPENSSL_FW" ]]; then
+    NATIVE_EXTRA_SETTINGS+=("OTHER_CFLAGS=-I$OPENSSL_FW/Headers -I$OPENSSL_FW/Headers/openssl")
+    log "OpenSSL headers -> $OPENSSL_FW/Headers"
+  fi
+  log "=== native xcodebuild: Debug simulator ==="
   if native_build Debug iphonesimulator "generic/platform=iOS Simulator" "$NATIVE_DD_DEBUG"; then
     candidate="$NATIVE_DD_DEBUG/Build/Products/Debug-iphonesimulator/${APP_TARGET}.app"
     if [[ -d "$candidate" ]]; then
