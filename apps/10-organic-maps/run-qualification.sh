@@ -150,8 +150,8 @@ import PackageDescription
 let package = Package(
   name: "ProbeApp",
   platforms: [.iOS(.v15)],
-  products: [.executable(name: "ProbeApp", targets: ["ProbeApp"])],
-  targets: [.executableTarget(name: "ProbeApp", path: "Sources/ProbeApp")]
+  products: [.library(name: "ProbeApp", targets: ["ProbeApp"])],
+  targets: [.target(name: "ProbeApp", path: "Sources/ProbeApp")]
 )
 SWIFT
 cat > "$SPM_DIR/xtool.yml" <<'YAML'
@@ -180,9 +180,13 @@ if [ -d "$OM_DIR/xcode/omim.xcworkspace" ]; then
   (
     cd "$OM_DIR"
     run_capture "workspace attempt (--workspace)" "$EVIDENCE_DIR/om-workspace-attempt.log" \
-      "${XTOOL_BIN:-xtool}" dev build --workspace xcode/omim.xcworkspace --scheme OMaps -c Debug
+      "${XTOOL_BIN:-xtool}" dev build --workspace xcode/omim.xcworkspace --scheme OMaps -c debug
     run_capture "scheme attempt (no Package.swift)" "$EVIDENCE_DIR/om-scheme-attempt.log" \
-      "${XTOOL_BIN:-xtool}" dev build --scheme OMaps -c Debug
+      "${XTOOL_BIN:-xtool}" dev build --scheme OMaps -c debug
+    {
+      echo "workspace_flag_accepted=$(grep -c -- '--workspace' "$EVIDENCE_DIR/xtool-dev-build-help.txt" || true)"
+      echo "scheme_flag_accepted=$(grep -c -- '--scheme' "$EVIDENCE_DIR/xtool-dev-build-help.txt" || true)"
+    } >> "$EVIDENCE_DIR/om-workspace-facts.txt"
   )
   {
     echo "workspace_present=yes"
@@ -251,6 +255,9 @@ CMAKE
     -DCMAKE_SYSTEM_NAME=iOS \
     -DCMAKE_OSX_SYSROOT="$SDKROOT_SIM" \
     -DCMAKE_OSX_ARCHITECTURES=arm64 \
+    -DCMAKE_C_COMPILER_TARGET=arm64-apple-ios-simulator \
+    -DCMAKE_CXX_COMPILER_TARGET=arm64-apple-ios-simulator \
+    -DCMAKE_OBJCXX_COMPILER_TARGET=arm64-apple-ios-simulator \
     -DCMAKE_C_COMPILER="${LLVM_HOME:-/usr/lib/llvm-20}/bin/clang" \
     -DCMAKE_CXX_COMPILER="${LLVM_HOME:-/usr/lib/llvm-20}/bin/clang++" \
     -DCMAKE_OBJCXX_COMPILER="${LLVM_HOME:-/usr/lib/llvm-20}/bin/clang++" 2>&1
