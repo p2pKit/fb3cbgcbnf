@@ -123,8 +123,21 @@ XML
   end=$(date +%s)
   printf '%s exit=%s seconds=%s\n' "$name" "$rc" "$((end - start))" | tee -a "$result"
   if (( rc != 0 )); then
-    grep -m3 -E "not an executable file|error:|fatal error" "$evidence/swb-probe-$name.log" \
-      | sed 's/^/    /' | tee -a "$result" >&2
+    grep -m2 -E "not an executable file|error: Build failed|fatal error" "$evidence/swb-probe-$name.log" \
+      | cut -c1-220 | sed 's/^/    /' | tee -a "$result" >&2
+    # Characterise the staged host tool so the failure is attributable.
+    staged="$dir/xtool/.xtool-tmp"
+    if [[ -d "$staged" ]]; then
+      {
+        echo "    staged host tools in $staged:"
+        ls -la "$staged" | head -12 | sed 's/^/      /'
+        for f in "$staged"/*; do
+          [[ -e "$f" || -L "$f" ]] || continue
+          printf '      %s -> %s\n' "$(basename "$f")" "$(readlink "$f" 2>/dev/null || echo '(not a symlink)')"
+          stat -c '      mode=%A size=%s' "$f" 2>/dev/null
+        done
+      } >> "$result"
+    fi
   fi
 }
 
