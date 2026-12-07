@@ -14,7 +14,7 @@
 
 | Dimension | Verdict | Basis |
 |---|---|---|
-| **Build** | **BLOCKED — external build system cannot represent this Xcode project** | Six real Actions runs; final run fails at `no such module 'NextcloudKit'`; source audit identifies further non-expressible inputs (generated Swift/Obj-C header, intent codegen, extensions, xibs/stringsdict/icon) |
+| **Build** | **BLOCKED — x86sim Swift Build/`ibtool` cannot compile a required xib** | Native `xcodebuild` route (Swift Build) resolves the project, SDK, 124-target graph, SwiftPM packages and Realm, then fails at `CompileXIB` on `TLPhotosPickerViewController.xib` (`<barButtonItem> isn't a view`). The pinned xtool v2 route separately fails at `no such module 'NextcloudKit'` (documented as #20). |
 | **Runtime** | **NOT RUN — no simulator `.app` was produced** | x86sim install/launch/lifecycle never reachable |
 | **Feature** | **IMPLEMENTED IN SOURCE — NOT RUNTIME-VERIFIED** | All nine focus areas have real implementations; no runtime evidence can be claimed |
 | **Overall** | **BLOCKED (build)** | No app bundle, therefore no launch, feature or performance verdict |
@@ -56,7 +56,8 @@ No application source, project setting, dependency, `xtool`, `x86sim`, `metal2vu
 | Generated Release manifest | [`xtool.yml`](./xtool.yml) |
 | Phase B sanitized logs | [`evidence/phase-b/`](./evidence/phase-b/) |
 | Public Phase A run | https://github.com/p2pKit/fb3cbgcbnf/actions/runs/47728165244 |
-| Final Phase B run | https://github.com/ios-linux/ios-linux-qualification/actions/runs/47732591252 |
+| Final Phase B run (native xcodebuild) | https://github.com/ios-linux/ios-linux-qualification/actions/runs/47735960273 |
+| Final Phase B run (xtool fallback) | https://github.com/ios-linux/ios-linux-qualification/actions/runs/47732591252 |
 | Evidence artifact | `campaign-12-nextcloud-ios-evidence` (7-day retention) |
 
 ---
@@ -105,44 +106,67 @@ The full mapping with file paths is in [`INVENTORY.md`](./INVENTORY.md).
 
 ### 3.1 What was attempted
 
-`run-qualification.sh` (invoked by the centralized runner after it decrypted the Xcode 27.2
-store, installed the slim SDK, provisioned xtool/x86sim/actool and unset all secrets):
+Two build routes were executed on the centralized Ubuntu 24.04 runner:
 
-1. Clone `nextcloud/ios@3171ade58` and verify the commit.
-2. Fetch Firebase's public mock `GoogleService-Info.plist`.
-3. Run the static audit and generate the external manifest.
-4. Stage the exact pinned OpenSSL 3.6.5000 xcframework.
-5. `xtool dev build --configuration debug --triple arm64-apple-ios-simulator`.
-6. On success: Release simulator, device `.ipa`/`.dSYM`, then runtime.
+**Route A — native `xcodebuild` on Apple's open-source Swift Build** (`x86sim dev setup swiftbuild`, ~60 seconds). This understands the real project graph: targets, embedded extensions, SwiftPM packages, Info.plist processing, intentbuilder, ibtool and actool. The command was:
+
+```bash
+xcodebuild -project Nextcloud.xcodeproj -scheme Nextcloud -configuration Debug \
+  -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+  -derivedDataPath "$WORK_DIR/dd-debug" \
+  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+  CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" SDKROOT=iphonesimulator \
+  ENABLE_DEBUG_DYLIB=NO build
+```
+
+`SDKROOT` is passed explicitly because this project (unlike some Xcode projects) does not set `SDKROOT = iphoneos` at project/target level; without it the Linux `xcodebuild` resolved product types for platform `linux`. `ENABLE_DEBUG_DYLIB=NO` is the explicitly labelled workaround for `ios-linux/xtool#18`.
+
+**Route B — pinned `xtool.yml` v2 original host**, kept as the diagnostic fallback and to preserve the `OriginalHostCompiler` evidence in `ios-linux/xtool#20`.
 
 ### 3.2 Empirical failure chain
 
-| Run | Configuration change | First failure |
+| Run | Route / change | First failure |
 |---|---|---|
-| [47727533430](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47727533430) | initial | harness bug: mock Firebase plist parsed as JSON |
-| [47728166043](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47728166043) | plist parsed with `plistlib` | `'NCEndToEndEncryption.h' file not found` (bridging-header PCH; no Clang include paths) |
-| [47728847580](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47728847580) | Xcode header-map equivalent added | `'OpenSSL/OpenSSL.h' file not found` (binary package absent) |
-| [47729695575](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47729695575) | OpenSSL xcframework declared | still not found; `swiftc -F` is not forwarded to the Clang importer |
-| [47730256347](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47730256347) | `-Xcc -F` importer path added | **`no such module 'NextcloudKit'`** after a 5-minute whole-module compile |
-| [47732591252](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47732591252) | status-reporting fix; same build | same `NextcloudKit` failure (canonical run/artifact) |
+| [47727533430](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47727533430) | xtool, first attempt | harness bug: mock Firebase plist parsed as JSON |
+| [47728166043](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47728166043) | xtool, plist fixed | `'NCEndToEndEncryption.h' file not found` (no Clang include paths) |
+| [47728847580](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47728847580) | xtool, header-map paths | `'OpenSSL/OpenSSL.h' file not found` (binary package absent) |
+| [47729695575](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47729695575) | xtool, OpenSSL declared | still missing; `swiftc -F` not forwarded to the Clang importer |
+| [47732591252](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47732591252) | xtool, `-Xcc -F` added | **`no such module 'NextcloudKit'`** after a 5-minute whole-module compile |
+| **47735960273** | **native `xcodebuild` + Swift Build** | **`CompileXIB …/TLPhotosPickerViewController.xib: error: <barButtonItem> isn't a view SweetPad's ibtool compiles yet`** |
 
-Exact final diagnostic (sanitized):
+The native route got substantially further: `xcodebuild` resolved the 124-target dependency
+graph, downloaded and compiled the SwiftPM packages (including Realm/Realm Core C++ and GRDB),
+and reached the resource compilation phase. It failed while compiling a xib inside the pinned
+`TLPhotoPicker 2.2.1` dependency, before linking the app or any extension.
+
+Exact diagnostic (sanitized):
 
 ```
-Compiling original host 'Nextcloud' for arm64-apple-ios17.0-simulator...
-.../BackgroundUploadExtension/NCBackgroundUploadExtensionManager.swift:7:8:
-error: no such module 'NextcloudKit'
-Error: exited(1)
+CompileXIB .../SourcePackages/checkouts/TLPhotoPicker/TLPhotoPicker/Classes/TLPhotosPickerViewController.xib
+  (in target 'TLPhotoPicker_TLPhotoPicker' from project 'TLPhotoPicker')
+warning: ibtool: <placeholder> has unsupported subelement(s) ['connections'] ...
+/* com.apple.ibtool.errors */
+.../TLPhotosPickerViewController.xib: error: <barButtonItem> isn't a view SweetPad's ibtool compiles yet
+** BUILD FAILED **
 ```
 
 Result: **no Debug simulator `.app`**, therefore Release simulator, device `.ipa`/`.dSYM`, unit
-tests and all runtime phases were not attempted. The per-stage status is in
-[`evidence/phase-b/SUMMARY.md`](./evidence/phase-b/SUMMARY.md).
+tests and all runtime phases were not attempted. The two routes now fail for independent
+reasons; both are recorded rather than collapsed.
 
-### 3.3 Why this is structural, not a one-line manifest fix
+### 3.3 Why both routes are blocked
 
-The pinned `xtool.yml` v2 host path can compile an original Swift/Objective-C host, but it
-cannot express this project's build semantics:
+**Route A (native `xcodebuild`)** is blocked by the x86sim `ibtool` implementation, not by the
+application: `TLPhotosPickerViewController.xib` contains a standalone `<barButtonItem>` object
+that Apple's `ibtool` compiles and x86sim's compiler refuses. The dependency is pinned and the
+qualification is read-only, so the xib cannot be patched or excluded without changing the app's
+functionality. The app also carries 25 xibs of its own, so even replacing this one dependency
+would not make the project generally buildable on this tool. Filed as
+`ios-linux/xtool#30`.
+
+**Route B (pinned `xtool.yml` v2 host)** is blocked by the host compiler and dependency
+producer. It can compile an original Swift/Objective-C host, but it cannot express this
+project's build semantics:
 
 1. **B1 — generated Swift header / Objective-C header map.** Four `.m` files (including the
    E2EE implementation) import `NCBridgeSwift.h`, which imports the generated
@@ -240,13 +264,16 @@ gh workflow run campaign-14app-runner.yml \
 
 - **[ios-linux/xtool#20](https://github.com/ios-linux/xtool/issues/20)** — v2 original-host build:
   the Objective-C pass has no header search, and the bridging PCH misses prebuilt framework
-  search paths (Nextcloud for iOS). This is the new campaign target for xtool gaps; it includes
-  the exact dispatch command, the two observed errors, source-line evidence, and a proposed fix.
-  Related broad tracking is `ios-linux/xtool#16` (multi-target Xcode projects); #20 is the
-  narrower pinned-v2 `OriginalHostCompiler` defect report.
+  search paths (Nextcloud for iOS). Includes the exact dispatch command, observed errors,
+  source-line evidence, and proposed fixes.
+- **[ios-linux/xtool#30](https://github.com/ios-linux/xtool/issues/30)** — Swift Build
+  `xcodebuild`: `ibtool` cannot compile a standalone `<barButtonItem>` in
+  `TLPhotoPicker.xib`, blocking Nextcloud before link. Includes the native command, log, source
+  lines and run artifact. Related but distinct from #22 (non-executable tools) and #16
+  (workspace intake).
 
-No issue was filed in `p2pKit/fb3cbgcbnf` because this is not an application defect, and no
-upstream `xtool-org/xtool` activity was performed.
+No issue was filed in `p2pKit/fb3cbgcbnf` because neither is an application defect. No upstream
+`xtool-org/xtool` activity was performed.
 
 ---
 

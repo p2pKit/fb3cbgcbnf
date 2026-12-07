@@ -1,0 +1,49 @@
+=== xtool native xcodebuild Debug failure (excerpt) ===
+3615:CompileXIB /home/runner/work/_temp/campaign-private/work/dd-debug/SourcePackages/checkouts/TLPhotoPicker/TLPhotoPicker/Classes/TLPhotosPickerViewController.xib (in target 'TLPhotoPicker_TLPhotoPicker' from project 'TLPhotoPicker')
+3618:warning: ibtool: <placeholder> has unsupported subelement(s) ['connections'] (TLPhotosPickerViewController.xib object #0); compiled with sweetpad's ibtool instead (loads in UIKit, not byte-identical to Apple's ibtool)
+3620:/home/runner/work/_temp/campaign-private/work/dd-debug/SourcePackages/checkouts/TLPhotoPicker/TLPhotoPicker/Classes/TLPhotosPickerViewController.xib: error: <barButtonItem> isn't a view SweetPad's ibtool compiles yet
+3630:** BUILD FAILED **
+3633:The following build commands failed:
+3634:	CompileXIB /home/runner/work/_temp/campaign-private/work/dd-debug/SourcePackages/checkouts/TLPhotoPicker/TLPhotoPicker/Classes/TLPhotosPickerViewController.xib (in target 'TLPhotoPicker_TLPhotoPicker' from project 'TLPhotoPicker')
+
+=== last 40 lines ===
+    /usr/share/swift/usr/bin/clang++ -target arm64-apple-ios15.0-simulator -r -isysroot /home/runner/work/_temp/campaign-private/config/swiftpm/swift-sdks/darwin.artifactbundle/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.2.sdk -resource-dir /home/runner/work/_temp/campaign-private/config/swiftpm/swift-sdks/darwin.artifactbundle/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/clang -O0 -w -F/home/runner/work/_temp/campaign-private/work/dd-debug/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator -F/home/runner/work/_temp/campaign-private/work/dd-debug/Build/Products/Debug-iphonesimulator -iframework /home/runner/work/_temp/campaign-private/config/swiftpm/swift-sdks/darwin.artifactbundle/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks -iframework /home/runner/work/_temp/campaign-private/config/swiftpm/swift-sdks/darwin.artifactbundle/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.2.sdk/Developer/Library/Frameworks -filelist /home/runner/work/_temp/campaign-private/work/dd-debug/Build/Intermediates.noindex/RealmDatabase.build/Debug-iphonesimulator/s2geometry-t.build/Objects-normal/arm64/s2geometry.LinkFileList -nostdlib -Xlinker -object_path_lto -Xlinker /home/runner/work/_temp/campaign-private/work/dd-debug/Build/Intermediates.noindex/RealmDatabase.build/Debug-iphonesimulator/s2geometry-t.build/Objects-normal/arm64/s2geometry_lto.o -Xlinker -no_deduplicate -Xlinker -objc_abi_version -Xlinker 2 -Xlinker -dependency_info -Xlinker /home/runner/work/_temp/campaign-private/work/dd-debug/Build/Intermediates.noindex/RealmDatabase.build/Debug-iphonesimulator/s2geometry-t.build/Objects-normal/arm64/s2geometry_dependency_info.dat -fuse-ld\=lld --ld-path\=/home/runner/work/_temp/campaign-private/work/dd-debug/Build/Intermediates.noindex/SweetPad/Tools/3431e045868cd24b/ld64.lld -o /home/runner/work/_temp/campaign-private/work/dd-debug/Build/Products/Debug-iphonesimulator/s2geometry.o
+
+PrecompileModule /home/runner/work/_temp/campaign-private/work/dd-debug/Build/Intermediates.noindex/ExplicitPrecompiledModules/MachO-1J34RZU17OYQEMSIJ4K104PX1.scan
+    cd /
+    builtin-precompileModule /home/runner/work/_temp/campaign-private/work/dd-debug/Build/Intermediates.noindex/ExplicitPrecompiledModules/MachO-1J34RZU17OYQEMSIJ4K104PX1.scan
+
+MkDir /home/runner/work/_temp/campaign-private/work/dd-debug/Build/Intermediates.noindex/TLPhotoPicker.build/Debug-iphonesimulator/TLPhotoPicker_TLPhotoPicker-b.build/assetcatalog_output/unthinned (in target 'TLPhotoPicker_TLPhotoPicker' from project 'TLPhotoPicker')
+    cd /home/runner/work/_temp/campaign-private/work/dd-debug/SourcePackages/checkouts/TLPhotoPicker
+    /bin/mkdir -p /home/runner/work/_temp/campaign-private/work/dd-debug/Build/Intermediates.noindex/TLPhotoPicker.build/Debug-iphonesimulator/TLPhotoPicker_TLPhotoPicker-b.build/assetcatalog_output/unthinned
+
+MkDir /home/runner/work/_temp/campaign-private/work/dd-debug/Build/Intermediates.noindex/TLPhotoPicker.build/Debug-iphonesimulator/TLPhotoPicker_TLPhotoPicker-b.build/assetcatalog_output/thinned (in target 'TLPhotoPicker_TLPhotoPicker' from project 'TLPhotoPicker')
+    cd /home/runner/work/_temp/campaign-private/work/dd-debug/SourcePackages/checkouts/TLPhotoPicker
+    /bin/mkdir -p /home/runner/work/_temp/campaign-private/work/dd-debug/Build/Intermediates.noindex/TLPhotoPicker.build/Debug-iphonesimulator/TLPhotoPicker_TLPhotoPicker-b.build/assetcatalog_output/thinned
+
+CpResource /home/runner/work/_temp/campaign-private/work/dd-debug/Build/Products/Debug-iphonesimulator/TLPhotoPicker_TLPhotoPicker.bundle/PrivacyInfo.xcprivacy /home/runner/work/_temp/campaign-private/work/dd-debug/SourcePackages/checkouts/TLPhotoPicker/TLPhotoPicker/Resources/PrivacyInfo.xcprivacy (in target 'TLPhotoPicker_TLPhotoPicker' from project 'TLPhotoPicker')
+    cd /home/runner/work/_temp/campaign-private/work/dd-debug/SourcePackages/checkouts/TLPhotoPicker
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /home/runner/work/_temp/campaign-private/work/dd-debug/SourcePackages/checkouts/TLPhotoPicker/TLPhotoPicker/Resources/PrivacyInfo.xcprivacy /home/runner/work/_temp/campaign-private/work/dd-debug/Build/Products/Debug-iphonesimulator/TLPhotoPicker_TLPhotoPicker.bundle
+
+CompileXIB /home/runner/work/_temp/campaign-private/work/dd-debug/SourcePackages/checkouts/TLPhotoPicker/TLPhotoPicker/Classes/TLPhotosPickerViewController.xib (in target 'TLPhotoPicker_TLPhotoPicker' from project 'TLPhotoPicker')
+    cd /home/runner/work/_temp/campaign-private/work/dd-debug/SourcePackages/checkouts/TLPhotoPicker
+    /home/runner/work/_temp/campaign-private/config/swiftpm/swift-sdks/darwin.artifactbundle/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/bin/ibtool --errors --warnings --notices --module TLPhotoPicker_TLPhotoPicker --output-partial-info-plist /home/runner/work/_temp/campaign-private/work/dd-debug/Build/Intermediates.noindex/TLPhotoPicker.build/Debug-iphonesimulator/TLPhotoPicker_TLPhotoPicker-b.build/TLPhotosPickerViewController-PartialInfo.plist --auto-activate-custom-fonts --target-device iphone --target-device ipad --minimum-deployment-target 15.0 --output-format human-readable-text --compile /home/runner/work/_temp/campaign-private/work/dd-debug/Build/Products/Debug-iphonesimulator/TLPhotoPicker_TLPhotoPicker.bundle/TLPhotosPickerViewController.nib /home/runner/work/_temp/campaign-private/work/dd-debug/SourcePackages/checkouts/TLPhotoPicker/TLPhotoPicker/Classes/TLPhotosPickerViewController.xib
+warning: ibtool: <placeholder> has unsupported subelement(s) ['connections'] (TLPhotosPickerViewController.xib object #0); compiled with sweetpad's ibtool instead (loads in UIKit, not byte-identical to Apple's ibtool)
+/* com.apple.ibtool.errors */
+/home/runner/work/_temp/campaign-private/work/dd-debug/SourcePackages/checkouts/TLPhotoPicker/TLPhotoPicker/Classes/TLPhotosPickerViewController.xib: error: <barButtonItem> isn't a view SweetPad's ibtool compiles yet
+
+PruneExplicitPrecompiledModules /home/runner/work/_temp/campaign-private/work/dd-debug/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules
+
+PruneExplicitPrecompiledModules /home/runner/work/_temp/campaign-private/work/dd-debug/Build/Intermediates.noindex/ExplicitPrecompiledModules
+
+PruneExplicitPrecompiledModules /home/runner/work/_temp/campaign-private/work/dd-debug/SDKExplicitPrecompiledModules
+
+note: Run script build phase 'Run Script' will be run during every build because the option to run the script phase "Based on dependency analysis" is unchecked.
+warning: Run script build phase 'Crashlytics dSYM Upload' will be run during every build because it does not specify any outputs. To address this issue, either add output dependencies to the script phase, or configure it to run in every build by unchecking "Based on dependency analysis" in the script phase.
+** BUILD FAILED **
+
+
+The following build commands failed:
+	CompileXIB /home/runner/work/_temp/campaign-private/work/dd-debug/SourcePackages/checkouts/TLPhotoPicker/TLPhotoPicker/Classes/TLPhotosPickerViewController.xib (in target 'TLPhotoPicker_TLPhotoPicker' from project 'TLPhotoPicker')
+	Building project Nextcloud with scheme Nextcloud
+(2 failures)
