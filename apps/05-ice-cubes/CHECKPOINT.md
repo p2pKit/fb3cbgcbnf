@@ -18,7 +18,9 @@ Last updated: 2026-12-07 (Phase A complete; Phases B–E blocked on a harness pr
 `gh secret list -R p2pKit/fb3cbgcbnf` returns **zero** rows, and
 `gh api repos/p2pKit/fb3cbgcbnf/actions/secrets --jq .total_count` returns **0** while the authenticated
 account holds `admin` on the repository — so the empty result is authoritative, not a permissions artefact.
-Recorded verbatim in `evidence/preflight-2026-12-07.txt`.
+Recorded verbatim in `evidence/preflight-2026-12-07.txt`, and reproduced by the workflow's own preflight on a
+free `ubuntu-24.04` runner: [run 47726551202](https://github.com/p2pKit/fb3cbgcbnf/actions/runs/47726551202)
+(6 s, two `::error::` annotations, build/runtime jobs skipped by design).
 
 Two repository secrets must be provisioned in `p2pKit/fb3cbgcbnf` before any build or runtime phase can run:
 

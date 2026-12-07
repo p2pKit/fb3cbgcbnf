@@ -29,6 +29,12 @@ permission artefact: `gh secret list -R p2pKit/fb3cbgcbnf` (no rows) and
 `gh api repos/p2pKit/fb3cbgcbnf/actions/secrets --jq .total_count` → `0`. Transcript:
 [`evidence/preflight-2026-12-07.txt`](evidence/preflight-2026-12-07.txt).
 
+Confirmed inside GitHub Actions as well: the workflow's own preflight ran on a free `ubuntu-24.04` runner and failed
+with exactly two annotations — `IOS_LINUX_GHCR_TOKEN is not provisioned` and
+`QUALIFICATION_COMPONENT_AGE_IDENTITY is not provisioned` — while `vars.QUALIFICATION_COMPONENT_REGISTRY_REF`
+resolved correctly. Run: [qualify run 47726551202](https://github.com/p2pKit/fb3cbgcbnf/actions/runs/47726551202).
+The build and runtime jobs were correctly skipped (`needs.preflight.outputs.ready == '1'`).
+
 **Static assessment of the app itself: buildable in principle, with no unsupported build system.**
 Ice Cubes is a clean, script-free, five-target Xcode project (app + 4 app extensions) over an ordinary SwiftPM graph
 (13 local packages, 18 resolved remote pins, 5 test targets). There is no CocoaPods/Carthage/Tuist/Bazel/CMake/Go,

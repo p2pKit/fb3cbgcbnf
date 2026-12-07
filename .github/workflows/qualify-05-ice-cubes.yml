@@ -63,7 +63,7 @@ jobs:
     outputs:
       ready: ${{ steps.check.outputs.ready }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
 
@@ -104,13 +104,13 @@ jobs:
   # 1. Phase B — build qualification
   # ---------------------------------------------------------------------------------------------
   build:
-    name: Phase B — build (${{ inputs.strategy || 'native' }})
+    name: Phase B — build
     needs: preflight
     if: needs.preflight.outputs.ready == '1' && contains(format(',{0},', inputs.phases || 'build,runtime,ui,perf'), ',build,')
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
 
@@ -189,7 +189,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
 
