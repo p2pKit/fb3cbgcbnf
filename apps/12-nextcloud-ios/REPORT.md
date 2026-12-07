@@ -123,7 +123,8 @@ store, installed the slim SDK, provisioned xtool/x86sim/actool and unset all sec
 | [47728166043](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47728166043) | plist parsed with `plistlib` | `'NCEndToEndEncryption.h' file not found` (bridging-header PCH; no Clang include paths) |
 | [47728847580](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47728847580) | Xcode header-map equivalent added | `'OpenSSL/OpenSSL.h' file not found` (binary package absent) |
 | [47729695575](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47729695575) | OpenSSL xcframework declared | still not found; `swiftc -F` is not forwarded to the Clang importer |
-| [47732591252](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47732591252) | `-Xcc -F` importer path added | **`no such module 'NextcloudKit'`** after a 5-minute whole-module compile |
+| [47730256347](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47730256347) | `-Xcc -F` importer path added | **`no such module 'NextcloudKit'`** after a 5-minute whole-module compile |
+| [47732591252](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47732591252) | status-reporting fix; same build | same `NextcloudKit` failure (canonical run/artifact) |
 
 Exact final diagnostic (sanitized):
 

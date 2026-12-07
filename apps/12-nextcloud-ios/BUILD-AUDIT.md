@@ -184,7 +184,7 @@ fetch_ios_runtime=false
 ```
 
 `run-qualification.sh` clones the pinned commit, downloads the mock Firebase plist, generates the
-manifest, and invokes `xtool dev build` for the Debug simulator target first. Four runs were used
+manifest, and invokes `xtool dev build` for the Debug simulator target first. Six runs were used
 to isolate the failure chain:
 
 | Run | Change | Observed failure |
@@ -193,7 +193,8 @@ to isolate the failure chain:
 | [47728166043](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47728166043) | plist fixed | `'NCEndToEndEncryption.h' file not found` while building the bridging-header PCH; no header search paths |
 | [47728847580](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47728847580) | header-map paths added | `'OpenSSL/OpenSSL.h' file not found`; binary package was not staged |
 | [47729695575](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47729695575) | OpenSSL xcframework declared | still `'OpenSSL/OpenSSL.h' file not found`; `swiftc -F` is not forwarded to the Clang importer |
-| [47732591252](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47732591252) | `-Xcc -F` importer path added | **`no such module 'NextcloudKit'`** after a 5-minute whole-module compile |
+| [47730256347](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47730256347) | `-Xcc -F` importer path added | **`no such module 'NextcloudKit'`** after a 5-minute whole-module compile |
+| [47732591252](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47732591252) | status-reporting fix; same build | same `NextcloudKit` failure (canonical artifact) |
 
 The last run is the decisive empirical result: with the bridging header and OpenSSL resolved, the
 Swift host cannot see the source-built SwiftPM modules. That is B5, exactly as predicted. The
