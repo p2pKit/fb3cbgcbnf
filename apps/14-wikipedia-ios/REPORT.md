@@ -286,6 +286,15 @@ error is gone and the same XIB advances to a single standard attribute,
 `<button enabled>` (see <https://github.com/ios-linux/xtool/issues/42#issuecomment-7475342145>).
 The 5-package matrix remains green (78/69/69/70/73 s).
 
+**x86sim `217b6c9322` (PR #72)** fixes the cross-hierarchy constraint lookup: the
+`UqM-eZ-wld → BWO-2h-I64` error is gone and `WMFEditorToolbarExpandingView.xib`
+compiles with only cosmetic warnings. **Every XIB-level item raised in this
+qualification is now closed**; the build advances to
+`WMFComponents/Sources/WMFComponents/Assets.xcassets`, where `actool` aborts with
+`Failed to rasterise SVG asset … rsvg-convert … No such file or directory`
+(no rasteriser on the runner) — filed as
+<https://github.com/ios-linux/xtool/issues/61>.
+
 **x86sim `d6144206` (PR #70)** adds native `<scrollView>` support;
 `WMFEditorToolbarExpandingView.xib` now processes the scroll view and its layout
 guides (cosmetics downgraded to warnings) and stops on constraint ordering:

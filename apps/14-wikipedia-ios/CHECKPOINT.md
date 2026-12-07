@@ -9,7 +9,7 @@
 | Platform baseline | `xtool 4af76c88…`, `x86sim 0b82626e6…`, `metal2vulkan e6a538c6b`, `ui-test-actions eb4aa111…`, Xcode `27.2/27B52`, runtime `24B8117` |
 | Phase A status | **complete** |
 | Phase B status | **executed twice** via `ios-linux/ios-linux-qualification`: SwiftPM slice builds (strings-only `.app`); resource-bearing packages blocked (`ios-linux/xtool#22`); real `Wikipedia.xcodeproj` reaches a single missing Apple stub in the slim SDK (`ios-linux/xtool#27`) |
-| Phase C–E status | **partially reached** — iPhone 17 Pro / iOS 27.2 boots, the localisation harness installs, launches and renders (117 `.lproj`, RTL, no crash); the full app is not produced. Latest `#42` state after PR #70: `WMFFindAndReplaceView.xib` and `<scrollView>` both work; `WMFEditorToolbarExpandingView.xib` stops on constraint ordering (`no frame for item …; Apple's order unknown`), needing a two-pass compile |
+| Phase C–E status | **partially reached** — iPhone 17 Pro / iOS 27.2 boots, the localisation harness installs, launches and renders (117 `.lproj`, RTL, no crash); the full app is not produced. Latest state: **#42 closed for this workload** — both the long-running XIB and `WMFEditorToolbarExpandingView.xib` compile (verified on PR #72). Next blocker is `actool` SVG rasterisation needing `rsvg-convert` on the runner (`ios-linux/xtool#61`) |
 
 ## Artefacts written
 
