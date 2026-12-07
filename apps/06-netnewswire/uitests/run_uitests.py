@@ -52,13 +52,21 @@ def selectors(*candidates):
 
 
 def wait_element(ui, candidates, timeout_ms=8000, state="present"):
+    # The command contract caps a single element.wait at 30 s; poll in chunks.
+    deadline = time.monotonic() + timeout_ms / 1000
     last = None
-    for selector in candidates:
-        try:
-            reply(ui, "element.wait", {"selector": selector, "state": state, "timeout_ms": timeout_ms})
-            return selector
-        except Exception as error:  # noqa: BLE001
-            last = error
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        chunk = int(min(30000, max(100, remaining * 1000)))
+        for selector in candidates:
+            try:
+                reply(ui, "element.wait", {"selector": selector, "state": state, "timeout_ms": chunk})
+                return selector
+            except Exception as error:  # noqa: BLE001
+                last = error
+        time.sleep(0.25)
     raise last or RuntimeError("element not found")
 
 
