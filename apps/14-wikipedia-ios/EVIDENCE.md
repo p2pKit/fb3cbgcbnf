@@ -389,3 +389,20 @@ error: ibtool: <button> has unsupported attribute(s) ['enabled']
 
 Published on
 <https://github.com/ios-linux/xtool/issues/42#issuecomment-7475342145>.
+
+## R25 — PR #72 dispatch blocked by a runner pin mismatch
+
+| Field | Value |
+|---|---|
+| Run | [47857031656](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47857031656) |
+| Runner | `ios-linux/ios-linux-qualification@24f73290` |
+| Result | failed in **Provision pinned baseline tools (xtool 138ac0b76, x86sim d61442063)** before the qualification script ran |
+
+`X86SIM_IMAGE` is the PR #72 digest
+`sha256:ec1d0f305442458f0f35a43f9b923a131eb63470047ddbfb4e70387dcbce9a24`, but the
+workflow's x86sim `ref:` (line ~95) and the revision assertion (line ~181) still
+name `d614420630…` (PR #70), so the image-annotation check fails and the job stops.
+
+Reported on <https://github.com/ios-linux/xtool/issues/42#issuecomment-7487480533>.
+Last green verification remains R24 (PR #70), where the only remaining error was the
+cross-hierarchy constraint that PR #72 targets.
