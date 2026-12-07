@@ -244,11 +244,18 @@ jobs:
           REFRESH_LOCKS: ${{ (github.event_name == 'push' || inputs.refresh_dependencies) && '1' || '0' }}
         run: bash .qualification/apps/01-kira-manga/scripts/qualify.sh
 
-      - name: Confirm the application tree is unchanged
+      - name: Confirm no application source or build configuration changed
         if: always()
         run: |
-          git diff --exit-code -- . ':(exclude).github/workflows/qualify-ios-linux-campaign.yml'
-          git status --porcelain | grep -vE '^(\?\?|!!) (\.option-a/|xtool\.yml)' || true
+          set -euo pipefail
+          # The lock refresh legitimately rewrites the dependency files; every other tracked
+          # file must be byte-identical to the branch head.
+          git diff --exit-code -- . \
+            ':(exclude).github/workflows/qualify-ios-linux-campaign.yml' \
+            ':(exclude)gradle/verification-metadata.xml' \
+            ':(exclude)**/gradle.lockfile'
+          echo "regenerated dependency files:"
+          git status --porcelain --untracked-files=no | grep -E 'verification-metadata|gradle.lockfile' || true
 
       - name: Upload simulator handoff (sanitized)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

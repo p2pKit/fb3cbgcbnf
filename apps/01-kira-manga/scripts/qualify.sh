@@ -119,8 +119,11 @@ if [[ ${REFRESH_LOCKS:-0} == 1 ]]; then
   # build. This records exactly what resolved on this runner; the files are uploaded for review
   # and commit. It never disables verification for the build itself.
   mkdir -p "$RUNNER_TEMP/kira-export/deps"
+  # settings.gradle.kts refuses to run unless the start parameter is STRICT; writing metadata
+  # takes precedence over verification inside Gradle.
   "$XTOOL_NATIVE_TOOL" gradle "$app_root/gradlew" \
     --no-daemon --no-configuration-cache \
+    --dependency-verification=strict \
     --write-locks --write-verification-metadata sha256 \
     -PkiraUseMavenLocal=false -Pandroid.builder.sdkDownload=false \
     -Pkotlin.compiler.execution.strategy=in-process \
