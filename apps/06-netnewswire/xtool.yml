@@ -321,4 +321,4 @@ frameworks:
   - producer: prebuilt
     name: "Zip"
     frameworkPath: ".nnw-stage/frameworks/Zip.framework"
-    linkage: static
+    linkage: dynamic

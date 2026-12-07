@@ -64,13 +64,12 @@ expected_bundle = ("com.ranchero.NetNewsWire.iOS-DEBUG" if "simulator" in triple
                    else "com.ranchero.NetNewsWire.iOS")
 if info.get("CFBundleIdentifier") != expected_bundle:
     errors.append("unexpected bundle id " + str(info.get("CFBundleIdentifier")))
-for required in ("Main.storyboardc", "LaunchScreenPhone.storyboardc", "LaunchScreenPad.storyboardc",
+for required in ("Base.lproj/Main.storyboardc", "Base.lproj/LaunchScreenPhone.storyboardc",
+                 "Base.lproj/LaunchScreenPad.storyboardc", "Inspector.storyboardc",
                  "Assets.car", "template.html", "stylesheet.css", "core.css", "main.js",
                  "ContentRules.json", "DefaultFeeds.opml", "GlobalKeyboardShortcuts.plist"):
     if not (app / required).exists():
         errors.append("missing bundle resource " + required)
-if not (app / "Inspector.storyboardc").exists():
-    errors.append("missing Inspector.storyboardc")
 frameworks = sorted(p.name for p in (app / "Frameworks").glob("*.framework"))
 for required in ("RSCore.framework", "Account.framework", "Images.framework"):
     if required not in frameworks:
@@ -80,7 +79,7 @@ result = {
     "executable": info.get("CFBundleExecutable"),
     "minimum_os": info.get("MinimumOSVersion"),
     "device_family": info.get("UIDeviceFamily"),
-    "storyboards": sorted(p.name for p in app.glob("*.storyboardc")),
+    "storyboards": sorted(p.name for p in app.glob("**/*.storyboardc")),
     "dylibs": frameworks,
     "resources_present": all((app / r).exists() for r in ("Assets.car", "template.html", "DefaultFeeds.opml")),
     "errors": errors,

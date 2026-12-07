@@ -24,7 +24,14 @@ export X86SIM_CACHE=${X86SIM_CACHE:-/mnt/x86sim/cache}
 export X86SIM_NO_AUTO_AOT=${X86SIM_NO_AUTO_AOT:-1}
 export X86SIM_OS_LOG=${X86SIM_OS_LOG:-none}
 export LP_NUM_THREADS=${LP_NUM_THREADS:-2}
-mkdir -p "$X86SIM_DATA" "$X86SIM_CACHE"
+if [[ ! -d "$X86SIM_DATA" ]]; then
+	sudo install -d -o "$(id -u)" -g "$(id -g)" "$X86SIM_DATA" "$X86SIM_CACHE" 2>/dev/null || true
+fi
+mkdir -p "$X86SIM_DATA" "$X86SIM_CACHE" 2>/dev/null || {
+	export X86SIM_DATA="$WORK_DIR/x86sim/data"
+	export X86SIM_CACHE="$WORK_DIR/x86sim/cache"
+	mkdir -p "$X86SIM_DATA" "$X86SIM_CACHE"
+}
 
 phase_start=$(date +%s)
 say() { printf '\n===== %s =====\n' "$*"; }
@@ -130,7 +137,7 @@ run_mode() {
 
 	x86sim device delete "$device" --stop >/dev/null 2>&1 || true
 	x86sim device create --model "iPhone 17 Pro" "$device" 2>&1 | tee "$out/device-create.log"
-	x86sim fidelity "$device" "$fidelity" 2>&1 | tee "$out/device-fidelity.log"
+	x86sim fidelity "$fidelity" 2>&1 | tee "$out/device-fidelity.log"
 	x86sim start "$device" --wait 180 2>&1 | tee "$out/device-start.log"
 	x86sim --phone "$device" wait home 900 2>&1 | tee "$out/device-home.log"
 
