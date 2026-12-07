@@ -217,6 +217,51 @@ receipt = {
 print(json.dumps(receipt, indent=2, sort_keys=True))
 PY
 
+step "Release simulator build (non-fatal; evidence only)"
+release_status=skipped
+if [[ ${BUILD_RELEASE:-1} == 1 ]]; then
+  if ( cd "$app" && timeout 3600 "$XTOOL_BIN" dev build \
+        --configuration release \
+        --triple arm64-apple-ios-simulator \
+        --receipt .option-a/receipt-release.json ) > "$EXPORT_DIR/xtool-build-release.log" 2>&1; then
+    release_status=ok
+    if [[ -d $app/xtool/$PRODUCT_NAME ]]; then
+      python3 -B "$man/scripts/verify_app.py" "$app/xtool/$PRODUCT_NAME" "$BUNDLE_ID_DEBUG" "Kira" \
+        "$EXPORT_DIR/app-receipt-release.json" >> "$EXPORT_DIR/xtool-build-release.log" 2>&1 || release_status=verify-failed
+      tar --format=gnu -C "$(dirname "$app/xtool/$PRODUCT_NAME")" -czf "$EXPORT_DIR/Kira-release.app.tgz" "$PRODUCT_NAME" || true
+      cp "$app/.option-a/receipt-release.json" "$EXPORT_DIR/xtool-receipt-release.json" 2>/dev/null || true
+    fi
+  else
+    release_status=failed
+  fi
+  sanitize "$EXPORT_DIR/xtool-build-release.log" "$EXPORT_DIR/xtool-build-release.sanitized.log" || true
+fi
+printf 'release_build=%s\n' "$release_status" | tee "$EXPORT_DIR/release-build-status.txt"
+
+step "arm64 iPhoneOS Release .ipa + .dSYM (non-fatal; evidence only)"
+ipa_status=skipped
+if [[ ${BUILD_IPA:-1} == 1 ]]; then
+  if ( cd "$app" && timeout 3600 "$XTOOL_BIN" dev build \
+        --configuration release \
+        --triple arm64-apple-ios \
+        --ipa \
+        --receipt .option-a/receipt-ipa.json ) > "$EXPORT_DIR/xtool-build-ipa.log" 2>&1; then
+    ipa=$(find "$app/xtool" -maxdepth 1 -name '*.ipa' -print -quit || true)
+    if [[ -n $ipa ]]; then
+      ipa_status=ok
+      cp "$ipa" "$EXPORT_DIR/" || true
+      [[ -d ${ipa%.ipa}.app.dSYM ]] && cp -a "${ipa%.ipa}.app.dSYM" "$EXPORT_DIR/" || true
+      cp "$app/.option-a/receipt-ipa.json" "$EXPORT_DIR/xtool-receipt-ipa.json" 2>/dev/null || true
+    else
+      ipa_status=no-ipa-produced
+    fi
+  else
+    ipa_status=failed
+  fi
+  sanitize "$EXPORT_DIR/xtool-build-ipa.log" "$EXPORT_DIR/xtool-build-ipa.sanitized.log" || true
+fi
+printf 'device_ipa=%s\n' "$ipa_status" | tee "$EXPORT_DIR/ipa-status.txt"
+
 step "sanitize logs"
 grep -viE 'token|password|secret|identity|authorization' "$root/xtool-build.log" \
   > "$RUNNER_TEMP/kira-export/xtool-build.log" || true

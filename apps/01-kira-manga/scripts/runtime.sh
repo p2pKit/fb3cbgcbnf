@@ -125,7 +125,19 @@ sleep 8
 timeout 60 "$sim" --phone "$device" capture qa ring stop > "$evidence/logs/ring-stop.txt" || true
 
 step "UI Test Actions session"
-trap 'touch "$work/stop" 2>/dev/null || true; [[ -n ${session_pid:-} ]] && kill "$session_pid" 2>/dev/null || true; "$sim" stop "$device" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
+cleanup_runtime() {
+  local status=$?
+  touch "$work/stop" 2>/dev/null || true
+  [[ -n ${session_pid:-} ]] && kill "$session_pid" 2>/dev/null || true
+  # Never leave simulator daemons behind: they would hold the step open.
+  if [[ -n ${ci_script:-} && -x ${ci_script:-} ]]; then
+    timeout 120 bash "$ci_script" down --delete >/dev/null 2>&1 || true
+  fi
+  [[ -n ${device:-} ]] && timeout 60 "$sim" stop "$device" >/dev/null 2>&1 || true
+  rm -rf "$work"
+  return "$status"
+}
+trap cleanup_runtime EXIT
 upstream="$work/ui-test-actions"
 cp -a "$uita" "$upstream"
 git -C "$upstream" apply "$platform/integrations/ui-test-actions/x86sim-session.patch"
