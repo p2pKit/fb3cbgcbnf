@@ -159,6 +159,49 @@ exec "$NNW_REAL_SWIFT" "$@"
 SWIFT_WRAPPER
 chmod 755 "$WORK_DIR/bin/swift"
 export PATH="$WORK_DIR/bin:$PATH"
+
+# The encrypted store is a raw Xcode SDK tree. x86sim normally patches the
+# installed SDK for Swift Build on Linux (no tapi, explicit strings encoding);
+# apply the same documented SDK defaults to this disposable installation.
+if [[ -n "${SWIFT_SDK_BUNDLE:-}" ]]; then
+	python3 - "$SWIFT_SDK_BUNDLE" <<'PATCH_SDK'
+import json
+import plistlib
+import sys
+from pathlib import Path
+
+bundle = Path(sys.argv[1])
+defaults = {
+    "GENERATE_INTERMEDIATE_TEXT_BASED_STUBS": "NO",
+    "GENERATE_TEXT_BASED_STUBS": "NO",
+    "STRINGS_FILE_INPUT_ENCODING": "utf-8",
+    "STRINGS_FILE_OUTPUT_ENCODING": "binary",
+}
+for plist in bundle.glob("Developer/Platforms/*.platform/Developer/SDKs/*.sdk/SDKSettings.plist"):
+    try:
+        data = plistlib.loads(plist.read_bytes())
+    except Exception:
+        continue
+    props = data.setdefault("DefaultProperties", {})
+    changed = False
+    for key, value in defaults.items():
+        if props.get(key) != value:
+            props[key] = value
+            changed = True
+    if changed:
+        plist.write_bytes(plistlib.dumps(data, fmt=plistlib.FMT_BINARY))
+for js in bundle.glob("Developer/Platforms/*.platform/Developer/SDKs/*.sdk/SDKSettings.json"):
+    try:
+        data = json.loads(js.read_text())
+    except Exception:
+        continue
+    props = data.setdefault("DefaultProperties", {})
+    for key, value in defaults.items():
+        props[key] = value
+    js.write_text(json.dumps(data, indent=1) + "\n")
+print("patched Swift SDK default properties")
+PATCH_SDK
+fi
 export PYTHONDONTWRITEBYTECODE=1
 export X86SIM_NO_AUTO_AOT=${X86SIM_NO_AUTO_AOT:-1}
 export X86SIM_OS_LOG=${X86SIM_OS_LOG:-none}
