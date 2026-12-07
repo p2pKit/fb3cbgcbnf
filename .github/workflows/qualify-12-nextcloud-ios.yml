@@ -1,0 +1,123 @@
+name: Qualify Nextcloud for iOS (12) — static Phase A
+
+# Phase B-E executes on the authorized central runner
+# (ios-linux/ios-linux-qualification/.github/workflows/campaign-14app-runner.yml),
+# which holds the encrypted Xcode store identity and the GHCR package token.
+# This public workflow intentionally has no access to those secrets; it performs
+# the read-only Phase A audit and validates the scripts the central runner calls.
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [agent-12-nextcloud-ios]
+    paths:
+      - "apps/12-nextcloud-ios/**"
+      - ".github/workflows/qualify-12-nextcloud-ios.yml"
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  APP_REPOSITORY: nextcloud/ios
+  APP_COMMIT: 3171ade58735a5e376f155e5bdc874d65bc27ea1
+  XTOOL_COMMIT: 4af76c8807293861beb9fe948b781477ec3d35bf
+  X86SIM_COMMIT: 0b82626e615b3f3547b6d52e8d2c9a41e78e8391
+  UITA_COMMIT: eb4aa1116513de6228b23a599782a7a2c2e16f41
+
+jobs:
+  static-audit:
+    name: Phase A source & build-system audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out qualification repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - name: Check out pinned nextcloud/ios
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: ${{ env.APP_REPOSITORY }}
+          ref: ${{ env.APP_COMMIT }}
+          path: apps/12-nextcloud-ios/app-source
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Check out pinned xtool source (read-only capability citations)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: ios-linux/xtool
+          ref: ${{ env.XTOOL_COMMIT }}
+          path: .deps/xtool
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12"
+
+      - name: Validate harness scripts
+        working-directory: apps/12-nextcloud-ios
+        run: |
+          set -euo pipefail
+          bash -n run-qualification.sh
+          bash -n run-runtime.sh
+          python3 -m py_compile pbxproj.py audit_project.py prepare_build.py uitest_nextcloud.py
+
+      - name: Generate manifests from the pinned project
+        working-directory: apps/12-nextcloud-ios
+        run: |
+          set -euo pipefail
+          python3 prepare_build.py --source app-source --configuration release \
+            --output xtool.yml --notes build-notes.json
+          python3 prepare_build.py --source app-source --configuration debug \
+            --output xtool-debug.yml --notes build-notes-debug.json
+
+      - name: Run static audit
+        working-directory: apps/12-nextcloud-ios
+        run: |
+          set -euo pipefail
+          python3 audit_project.py \
+            --source app-source \
+            --xtool "$GITHUB_WORKSPACE/.deps/xtool" \
+            --json audit.json \
+            --markdown AUDIT-SUMMARY.md > /dev/null
+
+      - name: Summarize
+        working-directory: apps/12-nextcloud-ios
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          data = json.load(open("audit.json", encoding="utf-8"))
+          print("## Nextcloud for iOS — static Phase A audit\n")
+          print(f"- Revision: `{data['revision']}`")
+          print(f"- Targets: {len(data['project']['targets'])}")
+          print(f"- App target: {data['app_target']['swift_sources']} Swift, "
+                f"{data['app_target']['objc_sources']} Objective-C")
+          print(f"- SwiftPM pins: {data['dependencies']['count']} "
+                f"({data['dependencies']['build_from_source']} source-built)")
+          print("\n### Expected build-system blockers\n")
+          for blocker in data["blockers"]:
+              print(f"- **{blocker['id']}** {blocker['title']}")
+          print("\nPhase B-E is executed by the central runner; see REPORT.md.")
+          PY
+
+      - name: Upload audit evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: nextcloud-ios-phase-a-audit
+          path: |
+            apps/12-nextcloud-ios/audit.json
+            apps/12-nextcloud-ios/AUDIT-SUMMARY.md
+            apps/12-nextcloud-ios/xtool.yml
+            apps/12-nextcloud-ios/xtool-debug.yml
+            apps/12-nextcloud-ios/build-notes.json
+            apps/12-nextcloud-ios/build-notes-debug.json
+          retention-days: 14

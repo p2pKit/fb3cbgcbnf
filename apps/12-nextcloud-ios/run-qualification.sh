@@ -77,12 +77,12 @@ if [[ ! -s "$SOURCE_DIR/GoogleService-Info.plist" ]]; then
     -o "$SOURCE_DIR/GoogleService-Info.plist"
 fi
 python3 - "$SOURCE_DIR/GoogleService-Info.plist" <<'PY'
-import json, sys
-with open(sys.argv[1], encoding="utf-8") as stream:
-    data = json.load(stream)
-if not data.get("GOOGLE_APP_ID"):
+import plistlib, sys
+with open(sys.argv[1], "rb") as stream:
+    data = plistlib.load(stream)
+if not data.get("GOOGLE_APP_ID") and not data.get("PROJECT_ID"):
     raise SystemExit("mock GoogleService-Info.plist is invalid")
-print("GoogleService-Info.plist: OK")
+print("GoogleService-Info.plist: OK", sorted(data)[:4])
 PY
 
 # ------------------------------------------------------------- static audit
