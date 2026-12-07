@@ -1,0 +1,385 @@
+#!/usr/bin/env bash
+# Ice Cubes — Phases B–E executed inside ios-linux/ios-linux-qualification
+# (`campaign-14app-runner.yml`). Everything below runs on a free ubuntu-24.04 runner.
+#
+# Contract (exported by the central runner before this script is invoked):
+#   CAMPAIGN_DIR  checkout of p2pKit/fb3cbgcbnf at the agent branch
+#   APP_DIR       $CAMPAIGN_DIR/apps/05-ice-cubes  (this directory)
+#   EVIDENCE_DIR  sanitized evidence directory (uploaded as campaign-05-ice-cubes-evidence)
+#   WORK_DIR      private scratch dir (wiped by the runner)
+#   XCODE_APP_DIR decrypted Xcode 27.2 (27B52), SWIFT_SDK_BUNDLE, SDKROOT_SIM, SDKROOT_IOS
+#   XTOOL_BIN, X86SIM_BIN, ACTOOL_BIN, UITA_DIR, LLVM_HOME, QUAL_PHASE, QUAL_MODE
+#   PACKAGE_AGE_IDENTITY / GH_TOKEN are unset by the runner: no secret reaches this script.
+#
+# Phase selection: QUAL_PHASE=build | runtime | all      Fidelity: QUAL_MODE=1x | 2x | both
+#
+# Rules honoured here:
+#   * the application is cloned at its pinned commit and never source-edited;
+#   * the only files added inside that checkout are the harness xcconfig and, for the manifest
+#     strategy, Package.swift + xtool.yml (see xtool/README.md, deviations D1–D7);
+#   * every step is time-boxed against a global budget so the job's 120-minute cap cannot be hit
+#     mid-step; skipped work is recorded as SKIPPED-BUDGET, never as success;
+#   * results, logs, screenshots, metrics and (small) artifacts go to $EVIDENCE_DIR only.
+set -uo pipefail
+
+# ----------------------------------------------------------------------------- contract / inputs
+: "${CAMPAIGN_DIR:?}" "${APP_DIR:?}" "${EVIDENCE_DIR:?}" "${WORK_DIR:?}" "${XTOOL_BIN:?}" "${SWIFT_SDK_BUNDLE:?}"
+QUAL_PHASE=${QUAL_PHASE:-all}
+QUAL_MODE=${QUAL_MODE:-both}
+APP_REPO=https://github.com/Dimillian/IceCubesApp.git
+APP_COMMIT=98098b9c4b5928f89f338203193c2bf40ab7f38c
+BUNDLE_ID=com.example.icecubes.qualification
+BUDGET=${QUAL_BUDGET_SECONDS:-6900}          # 115 min: the job cap is 120
+SRC=$WORK_DIR/ice
+LOGS=$EVIDENCE_DIR/logs
+ART=$EVIDENCE_DIR/artifacts
+RESULTS=$EVIDENCE_DIR/build-report.json
+START=$(date +%s)
+FAILED=0
+
+mkdir -p "$LOGS" "$ART" "$EVIDENCE_DIR/phase-cde" "$WORK_DIR"
+[[ -f "$RESULTS" ]] || printf '{"steps":[]}\n' > "$RESULTS"
+
+group() { echo "::group::$*"; }
+endgroup() { echo "::endgroup::"; }
+elapsed() { echo $(( $(date +%s) - START )); }
+remaining() { echo $(( BUDGET - $(elapsed) )); }
+note() { echo "### $*"; }
+
+journal() { # name status seconds log note
+  python3 - "$RESULTS" "$1" "$2" "$3" "$4" "${5:-}" <<'PY'
+import json, sys
+path, name, status, secs, log, note = sys.argv[1:7]
+doc = json.load(open(path))
+doc.setdefault("steps", []).append(
+    {"name": name, "status": status, "seconds": float(secs), "log": log, "note": note})
+json.dump(doc, open(path, "w"), indent=1)
+PY
+}
+
+# run_step <name> <min-budget-seconds> <cmd...>
+# Skips (status=skipped-budget) when fewer than min-budget seconds remain.
+run_step() {
+  local name=$1 need=$2; shift 2
+  local left; left=$(remaining)
+  if (( left < need )); then
+    note "SKIPPED-BUDGET: $name needs ~${need}s, ${left}s left"
+    journal "$name" "skipped-budget" 0 "" "remaining=${left}s need=${need}s"
+    return 0
+  fi
+  local log="$LOGS/${name//[:\/ ]/_}.log" t0 t1 rc timeout_s
+  timeout_s=$(( left - 30 ))
+  group "$name (budget ${timeout_s}s)"
+  t0=$(date +%s)
+  timeout --signal=TERM --kill-after=30 "$timeout_s" "$@" 2>&1 | tee "$log"
+  rc=${PIPESTATUS[0]}
+  t1=$(date +%s)
+  if (( rc != 0 )); then
+    echo "::warning::$name exited $rc (see ${name//[:\/ ]/_}.log)"
+    FAILED=1
+    journal "$name" "failed" "$((t1 - t0))" "$log" "exit=$rc"
+  else
+    journal "$name" "ok" "$((t1 - t0))" "$log"
+  fi
+  endgroup
+  return 0
+}
+
+# ---------------------------------------------------------------------------------- 0. preflight
+group "preflight"
+{
+  echo "=== Ice Cubes Phase B–E ==="
+  echo "commit=$APP_COMMIT phase=$QUAL_PHASE mode=$QUAL_MODE budget=${BUDGET}s"
+  echo "uname: $(uname -a)"
+  echo "cpus=$(nproc) mem_gib=$(awk '/MemTotal/{printf "%.1f", $2/1048576}' /proc/meminfo)"
+  df -h / /mnt 2>/dev/null | sed 's/^/disk: /'
+  echo "swift: $(swift --version 2>&1 | head -1)"
+  echo "xtool: $("$XTOOL_BIN" --version 2>&1 | head -1)"
+  echo "x86sim: ${X86SIM_BIN:-absent}"
+  echo "sdk bundle: $SWIFT_SDK_BUNDLE"
+  ls "$SWIFT_SDK_BUNDLE" 2>/dev/null | sed 's/^/sdk: /'
+  echo "SDKROOT_SIM=${SDKROOT_SIM:-} SDKROOT_IOS=${SDKROOT_IOS:-}"
+  echo "PACKAGE_AGE_IDENTITY=${PACKAGE_AGE_IDENTITY:-<unset>} GH_TOKEN=${GH_TOKEN:-<unset>}"
+} | tee "$EVIDENCE_DIR/host.txt"
+endgroup
+
+XTOOL_DIR=$(dirname "$XTOOL_BIN")
+export PATH="$XTOOL_DIR:$PATH"
+export LLVM_HOME=${LLVM_HOME:-/usr/lib/llvm-20}
+export TMPDIR=${TMPDIR:-$WORK_DIR/tmp}; mkdir -p "$TMPDIR"
+# x86sim data must live on the big disk (/mnt), not in $HOME.
+export X86SIM_DATA=${X86SIM_DATA:-/mnt/x86sim/data}
+export X86SIM_CACHE=${X86SIM_CACHE:-/mnt/x86sim/cache}
+export X86SIM_NO_AUTO_AOT=1
+export PYTHONDONTWRITEBYTECODE=1
+X86SIM_CI_DIR="$(cd "$(dirname "$X86SIM_BIN")/.." 2>/dev/null && pwd)/simulator"
+export X86SIM_CI_DIR
+
+# ------------------------------------------------------------------------------- 1. app checkout
+group "checkout Ice Cubes @ $APP_COMMIT"
+if [[ -d "$SRC/.git" ]]; then
+  git -C "$SRC" fetch --quiet --depth 1 origin "$APP_COMMIT" && git -C "$SRC" checkout --quiet --detach FETCH_HEAD
+else
+  git init --quiet "$SRC"
+  git -C "$SRC" remote add origin "$APP_REPO"
+  git -C "$SRC" fetch --quiet --depth 1 origin "$APP_COMMIT"
+  git -C "$SRC" checkout --quiet --detach FETCH_HEAD
+fi
+actual=$(git -C "$SRC" rev-parse HEAD)
+echo "checkout=$actual" | tee -a "$EVIDENCE_DIR/host.txt"
+if [[ "$actual" != "$APP_COMMIT" ]]; then
+  echo "::error::checkout is $actual, expected $APP_COMMIT"; exit 1
+fi
+endgroup
+
+# BUILD-ANALYSIS.md §1.3: both project configs reference a git-ignored base xcconfig, and the four
+# extension targets take DEVELOPMENT_TEAM/BUNDLE_ID_PREFIX from it. Harness input, not a source edit.
+if [[ ! -f "$SRC/IceCubesApp.xcconfig" ]]; then
+  cat > "$SRC/IceCubesApp.xcconfig" <<XCCONFIG
+DEVELOPMENT_TEAM = QUALIFY00
+BUNDLE_ID_PREFIX = com.example.icecubes.qualification
+XCCONFIG
+fi
+
+XCB=(
+  -project "$SRC/IceCubesApp.xcodeproj"
+  -scheme IceCubesApp
+  "BUNDLE_ID_PREFIX=com.example.icecubes.qualification"
+  "DEVELOPMENT_TEAM="
+  "CODE_SIGNING_ALLOWED=NO"
+  "CODE_SIGNING_REQUIRED=NO"
+  "CODE_SIGN_IDENTITY="
+)
+
+# ------------------------------------------------------- 2. Xcode-project engine (Swift Build)
+# Route A: the only faithful build. `x86sim dev setup swiftbuild` installs Apple's open-source
+# Swift Build plus the xcodebuild/xcrun wrappers (~220 MB, documented in x86sim docs/BUILDING-APPS.md).
+SWIFTBUILD=0
+run_step "routeA:swiftbuild-setup" 240 x86sim dev setup swiftbuild
+if [[ -x "$HOME/.local/share/x86sim-dev/bin/xcodebuild" ]]; then
+  SWIFTBUILD=1
+  export PATH="$HOME/.local/share/x86sim-dev/bin:$PATH"
+  note "swiftbuild ready: $(xcodebuild -version 2>&1 | tr '\n' ' ')"
+else
+  journal "routeA:swiftbuild-missing" "blocked" 0 "" "xcodebuild wrapper not installed"
+fi
+
+if (( SWIFTBUILD )); then
+  run_step "routeA:list" 120 xcodebuild -list -project "$SRC/IceCubesApp.xcodeproj"
+  run_step "routeA:resolve" 900 xcodebuild -resolvePackageDependencies "${XCB[@]}"
+  run_step "routeA:debug-sim" 1800 xcodebuild "${XCB[@]}" -configuration Debug \
+    -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+    -derivedDataPath "$WORK_DIR/dd-debug" build
+  run_step "routeA:release-sim" 1800 xcodebuild "${XCB[@]}" -configuration Release \
+    -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+    -derivedDataPath "$WORK_DIR/dd-release" build
+  if [[ "$QUAL_PHASE" != "runtime" ]]; then
+    run_step "routeA:release-device" 1800 xcodebuild "${XCB[@]}" -configuration Release \
+      -sdk iphoneos -destination 'generic/platform=iOS' ARCHS=arm64 \
+      -derivedDataPath "$WORK_DIR/dd-device" build
+  fi
+fi
+
+# Keep the simulator .app (Debug preferred, Release as evidence of a second configuration).
+SIM_APP=""
+for cfg in Debug Release; do
+  app=$(find "$WORK_DIR/dd-$cfg" -maxdepth 5 -name '*.app' -path '*iphonesimulator*' -print -quit 2>/dev/null)
+  if [[ -n "$app" ]]; then
+    echo "$cfg .app: $app" | tee -a "$EVIDENCE_DIR/host.txt"
+    ( cd "$(dirname "$app")" && zip -qry "$ART/IceCubes-$cfg-simulator.app.zip" "$(basename "$app")" )
+  fi
+done
+SIM_APP=$(find "$WORK_DIR/dd-debug" -maxdepth 5 -name '*.app' -path '*iphonesimulator*' -print -quit 2>/dev/null)
+[[ -n "$SIM_APP" ]] || SIM_APP=$(find "$WORK_DIR/dd-release" -maxdepth 5 -name '*.app' -path '*iphonesimulator*' -print -quit 2>/dev/null)
+
+if [[ "$QUAL_PHASE" != "runtime" ]]; then
+  DEV_APP=$(find "$WORK_DIR/dd-device" -maxdepth 5 -name '*.app' -path '*iphoneos*' -print -quit 2>/dev/null)
+  if [[ -n "$DEV_APP" ]]; then
+    rm -rf "$WORK_DIR/Payload"; mkdir -p "$WORK_DIR/Payload"
+    cp -R "$DEV_APP" "$WORK_DIR/Payload/"
+    ( cd "$WORK_DIR" && zip -qry "$ART/IceCubes-Release-unsigned.ipa" Payload )
+    rm -rf "$WORK_DIR/Payload"
+    find "$WORK_DIR/dd-device" -maxdepth 6 -name '*.dSYM' -print0 2>/dev/null |
+      while IFS= read -r -d '' d; do
+        ( cd "$(dirname "$d")" && zip -qry "$ART/dSYMs-Release.zip" "$(basename "$d")" )
+      done
+  fi
+fi
+
+# --------------------------------------------------- 3. External xtool manifest (REDUCED-FIDELITY)
+# Written for the assignment's "existing config vs external manifest" separation. Never used to
+# assert a defect: it compiles a different product (xtool/README.md, deviations D1–D7).
+run_step "routeB:materialise" 120 "$APP_DIR/xtool/materialize.sh" "$SRC"
+(
+  cd "$SRC" || exit 1
+  run_step "routeB:resolve" 900 swift package resolve
+  run_step "routeB:build-debug" 1800 xtool dev build --configuration debug
+)
+MANIFEST_APP=$(find "$SRC" -maxdepth 5 -name '*.app' -print -quit 2>/dev/null)
+if [[ -n "$MANIFEST_APP" ]]; then
+  printf 'reduced-fidelity: NOT the IceCubesApp.xcodeproj product\n' > "$ART/MANIFEST-FIDELITY.txt"
+  ( cd "$(dirname "$MANIFEST_APP")" && zip -qry "$ART/IceCubes-manifest-REDUCED-FIDELITY.app.zip" "$(basename "$MANIFEST_APP")" )
+fi
+
+# ------------------------------------------------------------------------ 4. Phase C/D/E runtime
+if [[ "$QUAL_PHASE" == "build" ]]; then
+  note "QUAL_PHASE=build — runtime phases not requested"
+elif [[ ! -x "${X86SIM_BIN:-}" ]]; then
+  journal "runtime:unavailable" "blocked" 0 "" "x86sim was not provisioned (provision_x86sim=false)"
+elif [[ -z "$SIM_APP" ]]; then
+  journal "runtime:no-app" "blocked" 0 "" "no simulator .app; Phase C/D/E cannot run"
+else
+  # x86sim's CI helper (prepare/boot/collect/down) ships in the runner's .deps checkout; locate it
+  # once instead of guessing a path (it is outside the campaign repo).
+  CI_SCRIPT=$(find "$RUNNER_TEMP/.." "$HOME" /home/runner/work -maxdepth 6 \
+      -name x86sim-ci.sh -path '*x86sim/ci/*' 2>/dev/null | head -1)
+  [[ -n "$CI_SCRIPT" ]] || CI_SCRIPT=$(find / -maxdepth 7 -name x86sim-ci.sh -path '*x86sim/ci/*' 2>/dev/null | head -1)
+  if [[ -z "$CI_SCRIPT" ]]; then
+    journal "runtime:no-ci-script" "blocked" 0 "" "x86sim-ci.sh not found"
+  fi
+
+  if [[ -n "$CI_SCRIPT" && ! -f "$EVIDENCE_DIR/runtime-fetch.txt" ]]; then
+    run_step "runtime:fetch" 1500 bash "$CAMPAIGN_DIR/shared/setup/x86sim-fetch-runtime.sh" "$EVIDENCE_DIR" 24B8117
+  fi
+
+  probe_fidelity() { # <1x|2x>
+    local fid=$1 fidelity=fast
+    [[ "$fid" == "2x" ]] && fidelity=high
+    export X86SIM_CI_FIDELITY=$fidelity
+    export X86SIM_CI_MODEL="iPhone 17 Pro"
+    local out="$EVIDENCE_DIR/phase-cde/$fid"
+    mkdir -p "$out"
+
+    run_step "runtime:$fid:prepare" 1400 bash "$CI_SCRIPT" prepare
+
+    local names device
+    names=$(bash "$CI_SCRIPT" boot 1 2>/dev/null | tail -1)
+    device=${names%%,*}
+    if [[ -z "$device" ]]; then
+      journal "runtime:$fid:boot" "failed" 0 "" "no device name from x86sim-ci.sh boot"
+      return 0
+    fi
+    printf '%s\n' "$device" > "$WORK_DIR/device-$fid.txt"
+    echo "device=$device fidelity=$fid" | tee -a "$EVIDENCE_DIR/host.txt"
+
+    run_step "runtime:$fid:install" 300 "$X86SIM_BIN" --phone "$device" install "$SIM_APP"
+
+    local t0 t1
+    t0=$(date +%s%3N)
+    run_step "runtime:$fid:launch" 180 "$X86SIM_BIN" --phone "$device" app "$BUNDLE_ID"
+    t1=$(date +%s%3N)
+    {
+      echo "### Phase C metrics ($fid)"
+      echo "- cold launch (dispatch → app front): $((t1 - t0)) ms"
+      echo "- device: \`$device\`, fidelity: \`$fid\`"
+    } >> "$EVIDENCE_DIR/phase-cde/summary.md"
+
+    run_step "runtime:$fid:ax-tree" 180 bash -c \
+      "'$X86SIM_BIN' --phone '$device' snapshot --json > '$out/launch-tree.json'"
+    run_step "runtime:$fid:screenshot" 180 "$X86SIM_BIN" --phone "$device" screenshot "$out/launch.png"
+
+    # lifecycle: home → relaunch, then terminate → relaunch
+    run_step "runtime:$fid:home" 120 "$X86SIM_BIN" --phone "$device" home
+    t0=$(date +%s%3N)
+    run_step "runtime:$fid:relaunch" 180 "$X86SIM_BIN" --phone "$device" app "$BUNDLE_ID"
+    t1=$(date +%s%3N)
+    echo "- warm relaunch: $((t1 - t0)) ms" >> "$EVIDENCE_DIR/phase-cde/summary.md"
+    run_step "runtime:$fid:terminate" 120 "$X86SIM_BIN" --phone "$device" terminate "$BUNDLE_ID"
+
+    # Phase D/E through ui-test-actions (ios / x86sim backend) driven by our probe script.
+    if [[ -d "${UITA_DIR:-}" && -f "$UITA_DIR/lifecycle.py" ]]; then
+      local token_sha conn_out="$WORK_DIR/github-output-$fid"
+      token_sha=$(python3 -c 'import secrets,hashlib;print(hashlib.sha256(secrets.token_hex(32).encode()).hexdigest())')
+      python3 -c 'import secrets;print(secrets.token_hex(32))' > "$WORK_DIR/ui-token-$fid"
+      chmod 600 "$WORK_DIR/ui-token-$fid"
+      : > "$conn_out"
+      echo "::group::uita session ($fid)"
+      (
+        export UI_TEST_ACTION_PATH="$UITA_DIR" RUNNER_TEMP="$WORK_DIR" GITHUB_OUTPUT="$conn_out"
+        export UI_TEST_TARGET=ios UI_TEST_IOS_BACKEND=x86sim UI_TEST_IOS_X86SIM="$X86SIM_BIN"
+        export UI_TEST_DEVICE="$device" UI_TEST_APP_IDS="$BUNDLE_ID"
+        export UI_TEST_APP_INSTALLS="{\"$BUNDLE_ID\":\"$SIM_APP\"}"
+        export UI_TEST_TOKEN_SHA256="$token_sha" UI_TEST_DURATION=25 UI_TEST_STARTUP_TIMEOUT=240
+        export UI_TEST_LAUNCH="'$X86SIM_BIN' --phone '$device' install '$SIM_APP'; '$X86SIM_BIN' --phone '$device' app '$BUNDLE_ID'"
+        export UI_TEST_READY="'$X86SIM_BIN' --phone '$device' app-state '$BUNDLE_ID' --json | grep -q '\"running\": *true'"
+        export PYTHONUNBUFFERED=1
+        python3 "$UITA_DIR/lifecycle.py" start
+      ) 2>&1 | tee "$LOGS/uita-start-$fid.log"
+      conn=$(sed -n 's/^file=//p' "$conn_out" | head -1)
+      if [[ -n "$conn" && -f "$conn" ]]; then
+        cp -f "$conn" "$out/connection.json"
+        run_step "phaseDE:$fid" 1500 python3 "$APP_DIR/ui-test/ice_cubes_uitest.py" \
+          --connection "$conn" --token-file "$WORK_DIR/ui-token-$fid" \
+          --agent-py "$UITA_DIR/agent.py" --bundle-id "$BUNDLE_ID" --fidelity "$fid" \
+          --evidence "$out/ui" --out "$out/ui-results.json"
+        # stop the session cleanly
+        touch "$(dirname "$conn")/stop" || true
+        sleep 2
+      else
+        journal "phaseDE:$fid" "blocked" 0 "" "ui-test-actions session did not produce connection.json"
+      fi
+      echo "::endgroup::"
+    else
+      journal "phaseDE:$fid" "blocked" 0 "" "UITA_DIR not present"
+    fi
+
+    run_step "runtime:$fid:collect" 300 bash -c \
+      "X86SIM_CI_DIR='$X86SIM_CI_DIR' bash '$CI_SCRIPT' collect '$out/x86sim'"
+    run_step "runtime:$fid:down" 180 bash -c \
+      "X86SIM_CI_DIR='$X86SIM_CI_DIR' bash '$CI_SCRIPT' down --delete"
+  }
+
+  if [[ -n "$CI_SCRIPT" ]]; then
+    case "$QUAL_MODE" in
+      1x) probe_fidelity 1x ;;
+      2x) probe_fidelity 2x ;;
+      both)
+        probe_fidelity 1x
+        if (( $(remaining) > 1800 )); then probe_fidelity 2x
+        else journal "runtime:2x" "skipped-budget" 0 "" "remaining=$(remaining)s"; fi
+        ;;
+    esac
+  fi
+fi
+
+# ------------------------------------------------------------------------------- 5. SPM tests
+if (( SWIFTBUILD )) && [[ "$QUAL_PHASE" != "build" ]] && (( $(remaining) > 900 )); then
+  for pkg in Models NetworkClient Env StatusKit Account Timeline; do
+    [[ -f "$SRC/Packages/$pkg/Package.swift" ]] || continue
+    run_step "tests:$pkg" 600 x86sim dev test --xctest "$SRC/Packages/$pkg"
+  done
+else
+  journal "tests:spm" "skipped" 0 "" "needs a booted device and remaining budget; phase=$QUAL_PHASE"
+fi
+
+# ---------------------------------------------------------------------------------- 6. summary
+python3 - "$RESULTS" "$FAILED" "$QUAL_PHASE" "$QUAL_MODE" "$(elapsed)" "$SIM_APP" <<'PY'
+import json, sys
+path, failed, phase, mode, elapsed, sim_app = sys.argv[1:7]
+doc = json.load(open(path))
+doc.update({
+    "application": "Ice Cubes", "commit": "98098b9c4b5928f89f338203193c2bf40ab7f38c",
+    "phase": phase, "mode": mode, "elapsed_seconds": int(elapsed),
+    "status": "failed" if failed == "1" else "ok",
+    "simulator_app": sim_app or None,
+    "counts": {s: sum(1 for x in doc["steps"] if x["status"] == s)
+               for s in ("ok", "failed", "skipped", "skipped-budget", "blocked")},
+})
+json.dump(doc, open(path, "w"), indent=1)
+print(json.dumps(doc["counts"]))
+PY
+
+{
+  echo "## Ice Cubes — Phase $QUAL_PHASE ($QUAL_MODE)"
+  echo
+  echo "| step | status | seconds |"
+  echo "|---|---|---|"
+  python3 - "$RESULTS" <<'PY'
+import json, sys
+for s in json.load(open(sys.argv[1]))["steps"]:
+    print(f"| {s['name']} | {s['status']} | {s['seconds']:.0f} |")
+PY
+} >> "$EVIDENCE_DIR/SUMMARY.md"
+
+echo "run-qualification: finished in $(elapsed)s (failures=${FAILED})"
+exit 0
