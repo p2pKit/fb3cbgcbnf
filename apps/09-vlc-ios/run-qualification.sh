@@ -697,14 +697,33 @@ if [[ -x "${X86SIM_BIN:-}" ]]; then
     measure 12d2-xcodebuild-icon-fallback "$WK/vlc-build" -- "${XCB_ENV[@]}" "${XCB_IBTOOL[@]}" \
       "$X86SIM_BIN" tool xcodebuild -workspace VLC.xcworkspace -scheme VLC-iOS-no-watch \
       -configuration Debug -sdk iphonesimulator -destination "generic/platform=iOS Simulator" \
-      ASSETCATALOG_COMPILER_APPICON_NAME=AppIcon "EXCLUDED_SOURCE_FILE_NAMES=*.icon" \
+      "ASSETCATALOG_COMPILER_APPICON_NAME=" \
+      "EXCLUDED_SOURCE_FILE_NAMES=VLC26.icon VLC26-christmas.icon VLC26-dev-blue.icon" \
       ENABLE_DEBUG_DYLIB=NO CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
       -derivedDataPath "$WK/vlc-build/DerivedData" build \
       2>&1 | tee "$EV/logs/12d2-xcodebuild-icon-fallback.console.log"
     XCB2_RC=$(rc_of 12d2-xcodebuild-icon-fallback)
     record xcodebuild_build_rc "$XCB2_RC"
-    record build_variant "icon-fallback"
+    record build_variant "icon-fallback-empty"
     XCB_RC="$XCB2_RC"
+
+    # Last resort: drop the icon-name requirement per target by pointing at the app's classic
+    # set only, and make the asset catalogs tolerate a missing icon for the extension targets.
+    if [[ "$XCB_RC" != "0" ]]; then
+      echo "retrying with icons excluded entirely" | tee "$EV/logs/12d3-icon-off.log"
+      measure 12d3-xcodebuild-icon-off "$WK/vlc-build" -- "${XCB_ENV[@]}" "${XCB_IBTOOL[@]}" \
+        "$X86SIM_BIN" tool xcodebuild -workspace VLC.xcworkspace -scheme VLC-iOS-no-watch \
+        -configuration Debug -sdk iphonesimulator -destination "generic/platform=iOS Simulator" \
+        "ASSETCATALOG_COMPILER_APPICON_NAME=" "ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME=" \
+        "EXCLUDED_SOURCE_FILE_NAMES=*.icon" \
+        ENABLE_DEBUG_DYLIB=NO CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+        -derivedDataPath "$WK/vlc-build/DerivedData" build \
+        2>&1 | tee "$EV/logs/12d3-xcodebuild-icon-off.console.log"
+      XCB3_RC=$(rc_of 12d3-xcodebuild-icon-off)
+      record xcodebuild_build_rc "$XCB3_RC"
+      record build_variant "icon-off"
+      XCB_RC="$XCB3_RC"
+    fi
   fi
   # IB tool + SwiftPM summary (after the build): the pinned SDK ibtool retries SweetPad with a normalized document. Record
   # the retry/error counts so a later reader is not misled by first-attempt stderr.
