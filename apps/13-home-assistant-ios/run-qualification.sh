@@ -179,7 +179,27 @@ leg resolve-packages 1500 xcodebuild -resolvePackageDependencies \
 # 4. Build legs
 # ---------------------------------------------------------------------------
 DEBUG_APP=""
+SDK_PLATFORMS="$SWIFT_SDK_BUNDLE/Developer/Platforms"
+
+sdk_has_watchos() { [ -d "$SDK_PLATFORMS/WatchOS.platform" ]; }
+
+ensure_full_sdk() {
+  # The campaign runner installs xtool's *slim* SDK (iOS slices only). This
+  # project's scheme also builds its watchOS app and widget extension, so the
+  # missing WatchOS platform aborts the graph with "Unable to find sdk
+  # 'watchos'". Installing the same decrypted Xcode.app without --slim keeps a
+  # full Developer tree (hard links, same filesystem) — still the pinned store,
+  # no application or platform modification.
+  if sdk_has_watchos; then return 0; fi
+  [ -n "${XCODE_APP_DIR:-}" ] && [ -d "${XCODE_APP_DIR:-}" ] || return 1
+  say "full Darwin SDK requested: installing $XCODE_APP_DIR (WatchOS platform absent from slim bundle)"
+  xtool sdk install "$XCODE_APP_DIR" >"$LOGS/sdk-install-full.log" 2>&1 || true
+  sdk_has_watchos
+}
+
 build_debug() {
+  ls "$SDK_PLATFORMS" > "$EVIDENCE_DIR/sdk-platforms-before.txt" 2>&1 || true
+
   # As configured: signing and entitlements untouched.
   leg build-debug-configured 420 xcodebuild \
     -project HomeAssistant.xcodeproj -scheme App-Debug -configuration Debug \
@@ -193,7 +213,25 @@ build_debug() {
     -derivedDataPath "$WORK_DIR/dd-debug" \
     CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build || true
 
-  DEBUG_APP=$(find "$WORK_DIR/dd-debug/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name '*.app' 2>/dev/null | head -n1)
+  # Retry once with the full SDK when the failure is the missing watchOS
+  # platform, and only then. Recorded as a distinct leg.
+  if [ -z "$(find "$WORK_DIR/dd-debug/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name '*.app' 2>/dev/null | head -n1)" ] \
+     && grep -q "Unable to find sdk 'watchos'" "$LOGS/build-debug-override.log" 2>/dev/null; then
+    if step sdk-install-full ensure_full_sdk; then
+      ls "$SDK_PLATFORMS" > "$EVIDENCE_DIR/sdk-platforms-after.txt" 2>&1 || true
+      leg build-debug-override-full-sdk "$(( $(remaining) - 600 ))" xcodebuild \
+        -project HomeAssistant.xcodeproj -scheme App-Debug -configuration Debug \
+        -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+        -derivedDataPath "$WORK_DIR/dd-debug-full" \
+        CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build || true
+    else
+      record sdk-install-full failed 0 "WatchOS platform unavailable in the pinned store"
+    fi
+  fi
+
+  DEBUG_APP=$(find "$WORK_DIR/dd-debug/Build/Products/Debug-iphonesimulator" \
+    "$WORK_DIR/dd-debug-full/Build/Products/Debug-iphonesimulator" \
+    -maxdepth 1 -name '*.app' 2>/dev/null | head -n1)
   if [ -n "$DEBUG_APP" ]; then
     {
       echo "app=$DEBUG_APP"
