@@ -287,7 +287,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        fidelity: ${{ fromJSON(inputs.fidelity == 'both' && '["1x","2x"]' || format('["{0}"]', inputs.fidelity)) }}
+        fidelity: ${{ fromJSON((inputs.fidelity == 'both' || inputs.fidelity == '') && '["1x","2x"]' || format('["{0}"]', inputs.fidelity)) }}
     env:
       FIDELITY: ${{ matrix.fidelity }}
       KIRA_ACTIVATION_LINK: ${{ inputs.activation_link }}
