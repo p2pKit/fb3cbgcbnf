@@ -114,7 +114,16 @@
       "failing_phase": "CompileXIB VLCFirstStepsBaseViewController.xib",
       "error": "the color space displayP3 isn't one SweetPad's ibtool compiles yet"
     },
-    "genstrings": "present at /home/runner/work/_temp/baseline-tools/bin/genstrings (fix verified)"
+    "genstrings": "present at /home/runner/work/_temp/baseline-tools/bin/genstrings (fix verified)",
+    "probe_runtime": {
+      "install_rc": 0,
+      "launch_rc": 0,
+      "pid": 3104,
+      "rss_mb": 2039,
+      "alive_s": 22,
+      "outcome": "SIGABRT (translator backtrace); console capture pending",
+      "note": "probe app links/embeds VLCKit 4.0.0-a27; not an app verdict"
+    }
   },
   "positive_capabilities": [
     "Swift-only app via xtool.yml v2 builds",
@@ -133,6 +142,11 @@
         "repo": "ios-linux/xtool",
         "number": 34,
         "title": "Apple genstrings is absent from the pinned toolchain"
+      },
+      {
+        "repo": "ios-linux/xtool",
+        "number": 38,
+        "title": "SwiftPM path does not expand $(...) in Info.plist"
       }
     ],
     "commented": [
@@ -167,5 +181,15 @@
     "feature": "static inventory complete, runtime untested",
     "overall": "blocked"
   },
-  "runtime_risks_note": "device stage implemented (create/start/wait home/install/launch/snapshot/tap/screenshot/recordVideo); not executed because no .app"
+  "runtime_risks_note": "device stage implemented (create/start/wait home/install/launch/snapshot/tap/screenshot/recordVideo); not executed because no .app",
+  "runner_blocker": {
+    "since": "2026-12-07T05:08Z",
+    "baseline": "xtool a2809ec34 / x86sim afeb2c074",
+    "symptom": "provisioning exits 1 immediately after 'xtool-x86_64.AppImage: OK' (AppImage offset/unsquashfs step)",
+    "runs": [
+      47753843165,
+      47754386806
+    ],
+    "last_good_run": 47751364297
+  }
 }

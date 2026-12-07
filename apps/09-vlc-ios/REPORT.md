@@ -14,7 +14,7 @@ iOS Simulator `24B8117`, free `ubuntu-24.04` runners only, zero local builds, ze
 
 | Dimension | Verdict | Basis |
 |---|---|---|
-| **Build** | **BLOCKED — one platform cause remaining** | Real workspace build now compiles the whole project (**563 build commands, 473 `CompileC` objects, all 86 pod targets**) and stops in Interface Builder compilation: SweetPad `ibtool` rejects `displayP3` (`ios-linux/xtool#30` comment). |
+| **Build** | **BLOCKED — one platform cause remaining (plus a runner regression, see §9)** | Real workspace build now compiles the whole project (**563 build commands, 473 `CompileC` objects, all 86 pod targets**) and stops in Interface Builder compilation: SweetPad `ibtool` rejects `displayP3` (`ios-linux/xtool#30` comment). |
 | **Runtime** | **NOT REACHED** | No `.app` yet: the XIB failure aborts the target before link/final assembly. Device stage is implemented and ready (`x86sim device create/start → wait home → install → launch → snapshot/tap → record`). |
 | **Feature** | **STATIC INVENTORY COMPLETE; runtime untested** | Full multimedia/feature map + 14 checkpoints; fixtures generated and verified. |
 | **Overall** | **BLOCKED — 1 open platform defect, 2 earlier ones fixed/verified** | `genstrings` fix verified (`#34` comment); ObjC `-resource-dir` root cause proven (`#26` comment); `displayP3` reported (`#30` comment). |
@@ -31,6 +31,8 @@ iOS Simulator `24B8117`, free `ubuntu-24.04` runners only, zero local builds, ze
 | 47734897620 | **543 compiles** (pods included) | script phase path referenced `Buildsystem/tools` vs `Buildsystem/Tools` (app-side case bug) |
 | 47736464422 | past the case bug | `genstrings` absent (platform) → filed **#34** |
 | **47742725195** | **563 build commands, 473 `CompileC`, 10 `CompileXIB`; `genstrings` phase passes** | `ibtool`: `error: the color space displayP3 isn't one SweetPad's ibtool compiles yet` |
+| 47745380503 → 47751364297 | **device booted, probe `.app` installed and launched (pid 3104, 2 039 MB RSS, 22 s)** | probe aborted with `SIGABRT` (console not yet captured); `x86sim start`/snapshot flow now correct |
+| 47753843165, 47754386806 | *no script execution* | **provisioner regression** after the `xtool a2809ec34` / `x86sim afeb2c074` baseline bump: dies right after `xtool-x86_64.AppImage: OK` (§9) |
 
 Measured steps (latest run, `meta/*.json` in the artifact): pod install rc=0 / 30 s / 170 MB RSS;
 VLCKit resolve rc=0 / 85 s / 1.9 GB RSS; Swift Build workspace build rc=65 at the XIB stage;
@@ -42,6 +44,7 @@ Swift-only control app rc=0; SwiftPM+VLCKit app rc=0 (100 MB, `Frameworks/VLCKit
 
 | Issue | State | Detail |
 |---|---|---|
+| [ios-linux/xtool#38](https://github.com/ios-linux/xtool/issues/38) | **filed** | SwiftPM path copies `$(…)` in the host `Info.plist` literally, overriding `CFBundleExecutable`; the resulting `.app` is refused by `x86sim install` (`its executable "$(EXECUTABLE_NAME)" … is missing or not a Mach-O`). Repro kept in `probe-infoplist/`. |
 | [ios-linux/xtool#34](https://github.com/ios-linux/xtool/issues/34#issuecomment-7471186383) | **fixed, verified** | `command -v genstrings` → `/home/runner/work/_temp/baseline-tools/bin/genstrings`; the `Generate Localized Strings` phase passes; only the informational "runs every build" note remains. |
 | [ios-linux/xtool#30](https://github.com/ios-linux/xtool/issues/30#issuecomment-7471186884) | **open — current blocker** | `displayP3` color space unsupported by SweetPad `ibtool`. Affects 6 IB files: `VLCFirstStepsBaseViewController.xib` (fails first), `VLCDonationNagScreenViewController.xib`, `VLCEmptyLibraryView.xib`, `MovieCollectionViewCell.xib`, both launch storyboards. Comment includes the exact `ibtool` invocation, the XIB attribute, scope and acceptance criteria. |
 | [ios-linux/xtool#26](https://github.com/ios-linux/xtool/issues/26#issuecomment-7470684529) | open (xtool v2 path) | ObjC pass lacks `-resource-dir`; root cause proven by a one-variable experiment (injecting the Darwin Clang resource dir makes the module errors vanish). Does **not** affect the Swift Build `xcodebuild` path used here. |
@@ -137,7 +140,7 @@ Latest: [run 47742725195](https://github.com/ios-linux/ios-linux-qualification/a
 
 ---
 
-## 8. Next steps
+## 11. Next steps
 
 1. **ios-linux/xtool#30** — teach SweetPad `ibtool` the `displayP3` (and related) color spaces;
    this is the last blocker before a linkable `VLC.app`.
