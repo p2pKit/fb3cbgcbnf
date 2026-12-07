@@ -578,28 +578,43 @@ if [[ -x "${X86SIM_BIN:-}" ]]; then
   SWIFTBUILD_SETUP_RC=$(rc_of 12a-swiftbuild-setup)
   record x86sim_swiftbuild_setup_rc "$SWIFTBUILD_SETUP_RC"
 
-  # CocoaPods workspace: prefer x86sim's pinned toolchain, fall back to the pod we installed.
+    # CocoaPods workspace: x86sim's pinned toolchain first, then the system pod we installed.
+  measure 12b-cocoapods-setup "$WK" -- "$X86SIM_BIN" dev setup cocoapods \
+    2>&1 | tee "$EV/logs/12b-cocoapods-setup.console.log"
+  record x86sim_cocoapods_setup_rc "$(rc_of 12b-cocoapods-setup)"
+
   rm -rf "$WK/vlc-build"
   cp -a "$WK/vlc-ios" "$WK/vlc-build"
   rm -rf "$WK/vlc-build/.git"
-  measure 12b-pod-install "$WK/vlc-build" -- "$X86SIM_BIN" dev pod ios install \
-    2>&1 | tee "$EV/logs/12b-pod-install.console.log"
-  PODX_RC=$(rc_of 12b-pod-install)
+  measure 12b1-pod-install "$WK/vlc-build" -- "$X86SIM_BIN" dev pod ios install \
+    2>&1 | tee "$EV/logs/12b1-pod-install.console.log"
+  PODX_RC=$(rc_of 12b1-pod-install)
   record x86sim_pod_install_rc "$PODX_RC"
   if [[ "$PODX_RC" != "0" ]]; then
     measure 12b2-pod-install-system "$WK/vlc-build" -- pod install \
       2>&1 | tee "$EV/logs/12b2-pod-install-system.console.log"
     record x86sim_pod_install_system_rc "$(rc_of 12b2-pod-install-system)"
   fi
+  record pods_xcodeproj "$(test -f "$WK/vlc-build/Pods/Pods.xcodeproj/project.pbxproj" && echo present || echo absent)"
 
   measure 12c-xcodebuild-list "$WK/vlc-build" -- "$X86SIM_BIN" tool xcodebuild -list \
     -workspace VLC.xcworkspace 2>&1 | tee "$EV/logs/12c-xcodebuild-list.console.log"
   record xcodebuild_list_rc "$(rc_of 12c-xcodebuild-list)"
 
-  measure 12d-xcodebuild-build "$WK/vlc-build" -- env XCODE_SCHEME=VLC-iOS \
-    "$X86SIM_BIN" tool xcodebuild -workspace VLC.xcworkspace -scheme VLC-iOS \
+  {
+    export PATH="$HOME/.local/share/x86sim-dev/bin:$PATH"
+    echo "xcodebuild shim: $(command -v xcodebuild || echo absent)"
+    xcodebuild -version 2>&1 | head -3 || true
+  } 2>&1 | tee "$EV/logs/12c2-xcodebuild-shim.log"
+
+  # VLC ships VLC-iOS-no-watch precisely to avoid the watchOS SDK; the pinned slim SDK store
+  # contains only iPhoneOS/iPhoneSimulator, and ENABLE_DEBUG_DYLIB=NO avoids the app-extension
+  # debug-dylib linker gap (ios-linux/xtool#18).
+  measure 12d-xcodebuild-build "$WK/vlc-build" -- env XCODE_SCHEME=VLC-iOS-no-watch \
+    "$X86SIM_BIN" tool xcodebuild -workspace VLC.xcworkspace -scheme VLC-iOS-no-watch \
     -configuration Debug -sdk iphonesimulator -destination "generic/platform=iOS Simulator" \
-    CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build \
+    ENABLE_DEBUG_DYLIB=NO CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+    -derivedDataPath "$WK/vlc-build/DerivedData" build \
     2>&1 | tee "$EV/logs/12d-xcodebuild-build.console.log"
   XCB_RC=$(rc_of 12d-xcodebuild-build)
   record xcodebuild_build_rc "$XCB_RC"
