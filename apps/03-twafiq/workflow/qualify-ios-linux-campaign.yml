@@ -60,6 +60,10 @@ env:
   X86SIM_DATA: /mnt/x86sim/data
   X86SIM_CACHE: /mnt/x86sim/cache
   X86SIM_OCR: '0'
+  X86SIM_NO_AUTO_AOT: '1'
+  X86SIM_AOT_AUTOUPDATE: '0'
+  X86SIM_OS_LOG: none
+  A64_BOOTWATCH: '0'
   LP_NUM_THREADS: '2'
   PYTHONDONTWRITEBYTECODE: '1'
 
@@ -281,6 +285,25 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
         run: bash .qualification/scripts/provision-baseline.sh full
+      - name: Free unused runner SDKs
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
+            /usr/local/share/boost /opt/hostedtoolcache/CodeQL \
+            /home/runner/.rustup /home/runner/.cargo
+          df -h / | tee -a "$RUNNER_TEMP/disk.txt"
+
+      - name: Add swap for the Kotlin/Native Release link
+        run: |
+          if ! swapon --show | grep -q swapfile; then
+            sudo fallocate -l 8G /mnt/swapfile || \
+              sudo dd if=/dev/zero of=/mnt/swapfile bs=1M count=8192 status=none
+            sudo chmod 600 /mnt/swapfile
+            sudo mkswap /mnt/swapfile
+            sudo swapon /mnt/swapfile
+          fi
+          swapon --show | tee -a "$RUNNER_TEMP/disk.txt"
+          free -h | tee -a "$RUNNER_TEMP/disk.txt"
+
       - name: Build the original app for the simulator
         env:
           PACKAGE_AGE_IDENTITY: ${{ secrets.QUALIFICATION_COMPONENT_AGE_IDENTITY }}
@@ -348,6 +371,25 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
         run: bash .qualification/scripts/provision-baseline.sh full
+      - name: Free unused runner SDKs
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
+            /usr/local/share/boost /opt/hostedtoolcache/CodeQL \
+            /home/runner/.rustup /home/runner/.cargo
+          df -h / | tee -a "$RUNNER_TEMP/disk.txt"
+
+      - name: Add swap for the Kotlin/Native Release link
+        run: |
+          if ! swapon --show | grep -q swapfile; then
+            sudo fallocate -l 8G /mnt/swapfile || \
+              sudo dd if=/dev/zero of=/mnt/swapfile bs=1M count=8192 status=none
+            sudo chmod 600 /mnt/swapfile
+            sudo mkswap /mnt/swapfile
+            sudo swapon /mnt/swapfile
+          fi
+          swapon --show | tee -a "$RUNNER_TEMP/disk.txt"
+          free -h | tee -a "$RUNNER_TEMP/disk.txt"
+
       - name: Build the original app for arm64 iPhoneOS
         env:
           PACKAGE_AGE_IDENTITY: ${{ secrets.QUALIFICATION_COMPONENT_AGE_IDENTITY }}
@@ -434,6 +476,14 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
         run: bash .qualification/scripts/provision-baseline.sh full
+      - name: Free unused runner SDKs and toolchains
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL \
+            /usr/share/swift /opt/hostedtoolcache/Java* /opt/hostedtoolcache/Ruby \
+            /home/runner/.rustup /home/runner/.cargo /home/runner/.dotnet
+          df -h / /mnt | tee -a "$RUNNER_TEMP/disk.txt"
+
       - name: Prepare the simulator data directories
         run: |
           sudo mkdir -p /mnt/x86sim/data /mnt/x86sim/cache /mnt/x86sim/ci
@@ -487,19 +537,22 @@ jobs:
           du -sh /* /opt/* /usr/local/* 2>/dev/null | sort -h | tail -40 | tee -a evidence/disk.txt || true
 
       - name: Boot the pinned simulator
-        env:
-          X86SIM_CI_DIR: ${{ runner.temp }}/baseline-tools/simulator
         run: |
           bash .qualification/scripts/x86sim-userns.sh
-          set -o pipefail
-          /usr/bin/time -f 'simulator_prepare_seconds=%e' -o "$RUNNER_TEMP/prepare-time.txt" \
-            bash .deps/x86sim/ci/x86sim-ci.sh prepare 2>&1 | tee "$RUNNER_TEMP/prepare.log"
-          device=$(bash .deps/x86sim/ci/x86sim-ci.sh boot 1 | tail -n 1)
-          test -n "$device"
-          echo "DEVICE=$device" >> "$GITHUB_ENV"
-          x86sim env "$device" --language ar-EG,ar --locale ar_EG --timezone Africa/Cairo || true
           mkdir -p evidence
-          cat "$RUNNER_TEMP/prepare-time.txt" | tee evidence/boot.txt
+          bash .qualification/scripts/x86sim-fetch-runtime.sh evidence "$QUALIFICATION_IOS_BUILD"
+          # The 8 GB archive is no longer needed; free it for the AOT cache.
+          find /mnt/x86sim/data/runtimes -type f -name '*.aar' -delete 2>/dev/null || true
+          df -h / | tee -a evidence/disk.txt
+          X86SIM_NO_AUTO_AOT=0 x86sim aot update 2>&1 | tee evidence/aot.txt || true
+          df -h / | tee -a evidence/disk.txt
+          /usr/bin/time -f 'device_create_seconds=%e' x86sim device create --model "iPhone 17 Pro" "$BASE" 2>&1 | tee -a evidence/boot.txt
+          x86sim fidelity "$BASE" "$FIDELITY" 2>&1 | tee -a evidence/boot.txt
+          /usr/bin/time -f 'simulator_boot_seconds=%e' x86sim start "$BASE" --wait 1800 2>&1 | tee -a evidence/boot.txt
+          x86sim --phone "$BASE" wait home 2400 2>&1 | tee -a evidence/boot.txt
+          echo "DEVICE=$BASE" >> "$GITHUB_ENV"
+          x86sim env "$BASE" --language ar-EG,ar --locale ar_EG --timezone Africa/Cairo || true
+          df -h / /mnt | tee -a evidence/disk.txt
       - name: Measure a clean device boot
         run: |
           set -o pipefail

@@ -65,14 +65,14 @@ source, Gradle file, dependency, or SDK is modified.
 
 ## Runner capacity (current blocker)
 
-The private repository's free `ubuntu-24.04` runner provides **2 vCPU / 8 GB RAM**
-and a 72 GB root filesystem with ~60 GB already used (9–13 GB free). The pinned
-qualification needs:
+The private repository's free `ubuntu-24.04` runner provides **2 vCPU / 8 GB RAM**.
+The disk limit is solved by a qualification-only cleanup step (36 GB free; the
+runtime downloads, decrypts and unpacks). The remaining limit is CPU/RAM:
 
-- **≥16 GB RAM** for Release/device Kotlin/Native linking (8 GB runners receive a
-  shutdown signal during the xtool link), and
-- **≥45 GB free disk** for `x86sim`'s iOS 27.2 archive + decrypted image + unpacked
-  tree (current attempts fail with `no space left on device`).
+- **4 vCPU / ≥16 GB RAM** for Release/device Kotlin/Native linking and simulator
+  JIT/AOT boot (on 2 vCPU / 8 GB the link receives a runner shutdown, JIT boot
+  does not reach home within 40 minutes, and AOT does not finish within 45).
+- **≥36 GB free disk** (already achieved).
 
 A standard public-repo 4 vCPU/16 GB runner satisfies both, but the private source
 must not run in a public repository. A larger private runner or an explicitly

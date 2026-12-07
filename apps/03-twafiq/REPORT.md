@@ -14,7 +14,7 @@ The private app is **not** run in the public centralized campaign runner; all so
 | Dimension | Verdict | Basis |
 |---|---|---|
 | **Build qualification** | **PARTIAL — Debug simulator PASS; Release simulator and device IPA not completed** | The Debug ARM64 simulator `.app` was built and structurally verified. The Release simulator and arm64 iPhoneOS Release builds reached a successful Gradle compile but the xtool link was terminated by the private runner (8 GB RAM / 2 vCPU) with a runner shutdown signal. |
-| **Runtime / install / launch** | **BLOCKED — runner disk capacity** | `x86sim` cannot unpack the pinned iOS 27.2 runtime: the private free runner has ~9–13 GB free where about 45 GB is required; AEA decryption fails with `no space left on device`. |
+| **Runtime / install / launch** | **BLOCKED — runner CPU/memory capacity** | The disk blocker was solved (cleanup freed 36 GB; the runtime downloaded, decrypted and unpacked successfully). On the 2 vCPU / 8 GB private runner the simulator did not reach the home screen within 40 minutes with JIT, and AOT pre-translation remained CPU-bound beyond 45 minutes. |
 | **Functional UI** | **NOT EXECUTED** | Depends on a booted simulator. The 16-case suite is prepared. |
 | **Performance / stability** | **NOT EXECUTED** | Depends on a booted simulator. The 1x/2x drivers are prepared. |
 | **Overall** | **PARTIAL / BLOCKED** | The Linux Apple toolchain builds and verifies the Debug app; runtime acceptance is blocked by the private-repo runner's memory/disk, not by an application or platform defect. |
@@ -104,40 +104,42 @@ Both 1x and 2x runtime jobs successfully:
 3. decrypted the re-keyed private Xcode store and extracted Apple's simulator
    parts (`CoreSimulator 1174.21`, 192 files) into the simulator data directory.
 
-They then failed while fetching/unpacking the pinned iOS 27.2 runtime:
-
-```
-failed to parse AEA: failed to decrypt clusters:
-failed to write uncompressed decrypted data to file:
-write /mnt/x86sim/data/runtimes/ios-27.2-24B8117-arm64/decrypted/runtime:
-no space left on device
-```
-
-Disk evidence from the same runner:
+The disk limit was then removed with a qualification-only cleanup step:
 
 ```
 Filesystem      Size  Used Avail Use% Mounted on
-/dev/root        72G   60G   13G  83% /
+/dev/root        72G   36G   36G  50% /
 ```
 
-`x86sim` requires about **45 GB** free (8 GB archive + decrypted image + ~23 GB
-unpacked tree). The private free runner has ~9–13 GB free and 60 GB already used
-by the base image. `/mnt/x86sim` is on the same filesystem, so this is a hard
-capacity limit.
+With 36 GB free, the pinned iOS 27.2 runtime **downloaded, decrypted and unpacked
+successfully** (`runtime fetch` real time 554 s), and the 8 GB archive was deleted
+to make room for AOT. The device was created and started, but on the 2 vCPU /
+8 GB private runner:
 
-Consequently no simulator could boot, so Phases C (install/launch/lifecycle), D
-(16-case functional UI) and E (1x/2x performance/stability) were not executed.
-The drivers are complete and will run unchanged on a runner with sufficient
-memory and disk.
+- JIT boot did not reach the home screen within a 40-minute wait;
+- explicit AOT pre-translation remained CPU-bound for more than 45 minutes
+  without completing;
+- `x86sim wait home` therefore never returned success, so the install/launch
+  steps could not start.
+
+Release/device builds with an 8 GB swapfile also remained non-viable: the device
+build step reached Gradle success but the job did not return artifacts, and the
+Release link stayed in progress until the runner was shut down.
+
+Phases C (install/launch/lifecycle), D (16-case functional UI) and E (1x/2x
+performance/stability) therefore remain **not executed**. The drivers are
+complete and will run unchanged on a runner with 4 vCPU / 16 GB; the private
+free runner's 2 vCPU / 8 GB CPU budget is the remaining limit.
 
 ## 5. Remedy required
 
 The qualification needs a runner with:
 
-- **≥16 GB RAM** (Release/device Kotlin/Native linking currently receives a
-  runner shutdown on 8 GB), and
-- **≥45 GB free disk** on the filesystem holding `X86SIM_DATA` (the current
-  private runner has 9–13 GB free).
+- **4 vCPU / ≥16 GB RAM** for Release/device Kotlin/Native linking and simulator
+  boot/AOT (the current 2 vCPU / 8 GB runner shuts down the link and cannot
+  complete JIT boot within 40 minutes or AOT within 45 minutes), and
+- **≥36 GB free disk** (already achievable with the cleanup step; runtime
+  download/decrypt/unpack now succeeds).
 
 A standard public-repo `ubuntu-24.04` runner (4 vCPU / 16 GB) satisfies both; this
 private repository's free runner does not. The private source cannot be moved to

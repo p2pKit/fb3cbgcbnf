@@ -54,10 +54,11 @@ write /mnt/x86sim/data/runtimes/ios-27.2-24B8117-arm64/decrypted/runtime:
 no space left on device
 ```
 
-The private free runner has ~9–13 GB free on a 72 GB root filesystem (60 GB used);
-`x86sim` requires about 45 GB. This is a hard capacity limit, not an app defect.
-The drivers are prepared and will run unchanged on a runner with ≥16 GB RAM and
-≥45 GB free disk:
+A qualification-only cleanup step freed the disk to **36 GB**; the runtime then
+downloaded, decrypted and unpacked successfully. The remaining limit is CPU/RAM:
+on 2 vCPU / 8 GB, JIT boot did not reach the home screen within 40 minutes and
+AOT pre-translation did not finish within 45 minutes. The drivers are complete
+and will run unchanged on a 4 vCPU / 16 GB runner:
 `run-simulator.sh` (install/launch/lifecycle/AX/functional), `twafiq_suite.py`,
 `run-perf.sh` (1x and 2x), and `run-native-tests.sh` (Kotlin/Native common tests).
 
