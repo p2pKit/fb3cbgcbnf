@@ -274,8 +274,10 @@ build_variant() {
 	bash "$APP_DIR/scripts/build-app.sh" "${args[@]}" \
 		>"$EVIDENCE_DIR/logs/$name-app.log" 2>&1 || {
 		cp "$EVIDENCE_DIR/logs/$name-app.log" "$EVIDENCE_DIR/logs/$name-app-failure.log" || true
+		cp -R "$nnw/.nnw-stage/logs" "$EVIDENCE_DIR/build/$name-stage-logs" 2>/dev/null || true
 		return 1
 	}
+	cp -R "$nnw/.nnw-stage/logs" "$EVIDENCE_DIR/build/$name-stage-logs" 2>/dev/null || true
 	printf 'variant=%s status=success seconds=%s\n' "$name" "$((SECONDS - started))" \
 		>> "$EVIDENCE_DIR/build/timings.txt"
 }
