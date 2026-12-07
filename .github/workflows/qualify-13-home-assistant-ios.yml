@@ -1,5 +1,12 @@
 name: Qualify 13 — Home Assistant for Apple Platforms
 
+# NOTE (current campaign): Phases B–E execute on the authorized central runner
+# `ios-linux/ios-linux-qualification/.github/workflows/campaign-14app-runner.yml`,
+# which holds the platform credentials. This workflow remains the Phase A audit
+# and the documented build/runtime plan on p2pKit/fb3cbgcbnf; its build and
+# runtime jobs stay gated by secrets that are intentionally not duplicated here.
+# The executable driver is apps/13-home-assistant-ios/run-qualification.sh.
+
 # Independent, read-only qualification of home-assistant/iOS on the pinned
 # Linux Apple toolchain. Nothing in the application is modified: it is cloned
 # at a fixed commit and built as it ships.
