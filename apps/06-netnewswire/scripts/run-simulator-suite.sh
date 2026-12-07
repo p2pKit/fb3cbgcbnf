@@ -160,6 +160,8 @@ UITA_DIR="$uita" python3 -u "$root/apps/06-netnewswire/uitests/run_uitests.py" \
 	--stability-cycles "${NNW_STABILITY_CYCLES:-0}"
 suite_status=$?
 set -e
+"$x86sim_bin" --phone "$device" logs "$bundle" > "$evidence/app-logs.txt" 2>&1 || true
+"$x86sim_bin" --phone "$device" snapshot > "$evidence/screen.txt" 2>&1 || true
 if [[ -n "$video_pid" ]]; then
 	wait "$video_pid" 2>/dev/null || true
 	if [[ -s "$evidence/display-$mode.mp4" ]] && command -v ffprobe >/dev/null 2>&1; then
