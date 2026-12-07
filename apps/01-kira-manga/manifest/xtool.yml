@@ -1,0 +1,93 @@
+# xtool.yml v2 — EXTERNAL qualification manifest for kira-manga/kira-app
+#
+# This file is NEVER committed to the application repository. The workflow copies it to
+# `<app-checkout>/xtool.yml` in the job-local runner copy and `manifest/apply-manifest.sh`
+# verifies that no tracked application file changed (`git status --porcelain` must be empty).
+#
+# Schema: ios-linux/xtool@4af76c88 Sources/PackLib/PackSchema.swift (PackSchemaBase v2).
+# Template lineage: ios-linux/ios-linux-qualification integrations/option-a/parlor/xtool.yml
+# (a Compose Multiplatform `:composeApp` framework host on ubuntu-24.04).
+#
+# SCOPE: builds the REAL `:composeApp` Kotlin/Compose framework from the pinned app source and
+# mounts it in a QUALIFICATION HARNESS host (`.option-a/host/`). The harness substitutes only the
+# Swift entry point and delegate so that the build does not require Firebase 12.15.0 (SwiftPM),
+# which xtool.yml v2's host compiler cannot resolve. Results are harness-scoped evidence, never
+# shipping-app evidence. See manifest/README.md.
+
+version: 2
+product: Kira
+bundleID: me.manga.kira.debug
+
+host:
+  moduleName: "Kira"
+  executableName: "Kira"
+  deploymentTarget: "15.0"
+  marketingVersion: "1.0.7"
+  buildVersion: "1"
+  # Real, unmodified application sources (SwiftUI wrapper + the shipping native UIKit reader +
+  # Privacy manifest). The harness entry file is the only non-application source.
+  sources:
+    - "iosApp/iosApp/ContentView.swift"
+    - "iosApp/iosApp/NativeReader/ReaderBoundaryCell.swift"
+    - "iosApp/iosApp/NativeReader/ReaderChildController.swift"
+    - "iosApp/iosApp/NativeReader/ReaderChromeView.swift"
+    - "iosApp/iosApp/NativeReader/ReaderHostViewController.swift"
+    - "iosApp/iosApp/NativeReader/ReaderImageDecode.swift"
+    - "iosApp/iosApp/NativeReader/ReaderImageLoading.swift"
+    - "iosApp/iosApp/NativeReader/ReaderImageRequestKey.swift"
+    - "iosApp/iosApp/NativeReader/ReaderImageRequests.swift"
+    - "iosApp/iosApp/NativeReader/ReaderPageCell.swift"
+    - "iosApp/iosApp/NativeReader/ReaderPageFile.swift"
+    - "iosApp/iosApp/NativeReader/ReaderPageOverlays.swift"
+    - "iosApp/iosApp/NativeReader/ReaderPageTransport.swift"
+    - "iosApp/iosApp/NativeReader/ReaderPagedCell.swift"
+    - "iosApp/iosApp/NativeReader/ReaderPerfLog.swift"
+    - "iosApp/iosApp/NativeReader/ReaderPngValidation.swift"
+    - "iosApp/iosApp/NativeReader/ReaderStrings.swift"
+    - "iosApp/iosApp/NativeReader/PagedReaderViewController.swift"
+    - "iosApp/iosApp/NativeReader/WebtoonReaderViewController.swift"
+    - ".option-a/host/KiraQualificationHost.swift"
+  debugSwiftDefines: ["DEBUG"]
+  emitDSYM: true
+  # Harness metadata derived from the real Debug plist (iosApp/iosApp/Info-Debug.plist) with the
+  # build-setting placeholders resolved to literals. Bundle identity and background-mode
+  # declarations are preserved; Firebase-related keys are kept exactly as the Debug plist has
+  # them (all disabled), so the harness cannot silently enable Firebase behaviour.
+  infoPath: ".option-a/host/QualificationInfo.plist"
+  assetCatalogs: ["iosApp/iosApp/Assets.xcassets"]
+  appIcon: "AppIcon"
+  extraLinkerFlags: ["-map", ".option-a/host-link.map"]
+
+frameworks:
+  - producer: "gradle"
+    wrapper: ".option-a/gradle-bridge"
+    root: "."
+    module: ":composeApp"
+    name: "ComposeApp"
+    linkage: "static"
+    bundleID: "me.manga.kira.debug.ComposeApp"
+    gradleArgs:
+      # Compose 1.11 + no SwiftPM import resolution on Linux.
+      - "-Pkotlin.disableSwiftPMImport=true"
+      # The application refuses non-strict verification (settings.gradle.kts:19).
+      - "--dependency-verification=strict"
+      - "--no-configuration-cache"
+      - "--no-build-cache"
+      - "-PkiraUseMavenLocal=false"
+    preLinkTasks:
+      - ":composeApp:compileKotlin{GradleTarget}"
+    preLinkGradleArgs:
+      - "--max-workers=2"
+    linkGradleArgs:
+      - "--max-workers=2"
+      - "-Dorg.gradle.jvmargs=-Xmx5g -Dfile.encoding=UTF-8"
+      - "-Pkotlin.native.disableCompilerDaemon=true"
+      - "-Pkotlin.native.jvmArgs=-Xmx5g -XX:ErrorFile=.option-a/kira-link-%p.log"
+    retryTransientRepoFailures: true
+    composeResourcesTask: ":composeApp:{gradleTarget}AggregateResources"
+    composeResourcesPath: "composeApp/build/kotlin-multiplatform-resources/aggregated-resources/{gradleTarget}"
+
+# Real application resources that ship in the bundle (copied, not modified).
+resources:
+  - "iosApp/iosApp/PrivacyInfo.xcprivacy"
+  - "iosApp/iosApp/Settings.bundle"

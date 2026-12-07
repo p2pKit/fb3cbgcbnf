@@ -1,0 +1,156 @@
+#!/usr/bin/env bash
+# Kira Manga — Phase B build lane (Option A external manifest) on ubuntu-24.04.
+#
+# Runs only inside GitHub Actions with the campaign baseline provisioned. Fails closed on any
+# missing credential or missing Kotlin/Native overlay; never substitutes the application's
+# declared toolchain silently.
+#
+# Required environment (set by .github/workflows/qualify-01-kira-manga.yml):
+#   GH_TOKEN               read:packages token for ghcr.io/ios-linux (IOS_LINUX_GHCR_TOKEN)
+#   PACKAGE_REGISTRY_REF   pinned Xcode 27.2 OCI digest (repo variable)
+#   PACKAGE_AGE_IDENTITY   age identity for the encrypted store (secret)
+#   QUALIFICATION_REPO     qualification repository root (this checkout)
+#   PLATFORM_REPO          ios-linux/ios-linux-qualification checkout
+#   APP_REPO_URL           https://github.com/kira-manga/kira-app
+#   RUNNER_TEMP, GITHUB_WORKSPACE, GITHUB_ACTIONS=true
+set -euo pipefail
+umask 077
+
+[[ ${GITHUB_ACTIONS:-} == true ]] || { echo "::error::qualify.sh runs only in GitHub Actions" >&2; exit 2; }
+[[ $(uname -sm) == 'Linux x86_64' ]] || { echo "::error::expected Linux x86_64" >&2; exit 2; }
+
+qual=${QUALIFICATION_REPO:?}
+platform=${PLATFORM_REPO:?}
+app_dir=${APP_REPO_URL:-https://github.com/kira-manga/kira-app}
+man="$qual/apps/01-kira-manga"
+# shellcheck disable=SC1091
+source "$man/manifest/pin.env"
+
+step() { printf '\n== %s ==\n' "$*"; }
+die() { echo "::error::$*" >&2; exit 1; }
+
+step "credential preflight"
+[[ -n ${GH_TOKEN:-} ]] || die "IOS_LINUX_GHCR_TOKEN is not provisioned; cannot pull pinned xtool/x86sim images"
+[[ -n ${PACKAGE_REGISTRY_REF:-} ]] || die "QUALIFICATION_COMPONENT_REGISTRY_REF is not configured on this repository"
+[[ -n ${PACKAGE_AGE_IDENTITY:-} ]] || die "QUALIFICATION_COMPONENT_AGE_IDENTITY is not provisioned; cannot decrypt the Xcode 27.2 store"
+[[ -n ${KIRA_PACKAGES_READ_TOKEN:-} ]] || die "KIRA_PACKAGES_READ_TOKEN is required for me.manga.kira.source:source-engine:0.2.7"
+
+step "Kotlin/Native Linux->Apple overlay availability"
+if [[ $KONAN_LINUX_APPLE_OVERLAY != available ]]; then
+  die "the pinned Linux->Apple Kotlin/Native overlay covers 2.4.10/2.4.20/2.4.21 only, and Kira pins Kotlin ${KOTLIN_VERSION}. \
+Add a reviewed kotlin-${KOTLIN_VERSION}.patch to ${PLATFORM_REPO}/integrations/kotlin-linux-apple (or obtain owner approval for a \
+documented external compiler substitution) and set KONAN_LINUX_APPLE_OVERLAY=available in apps/01-kira-manga/manifest/pin.env. \
+This lane deliberately does not substitute the compiler silently."
+fi
+kla="$platform/integrations/kotlin-linux-apple"
+for f in scripts/build-fast.sh scripts/prepare.sh scripts/toolchain.sh scripts/native-tool; do
+  [[ -x "$kla/$f" || -f "$kla/$f" ]] || die "missing platform toolchain file: $kla/$f"
+done
+
+step "private job workspace"
+root=$(mktemp -d "$RUNNER_TEMP/kira-build.XXXXXXXX")
+trap 'rm -rf "$root"' EXIT
+export TMPDIR="$root/tmp" XDG_CONFIG_HOME="$root/config" XDG_CACHE_HOME="$root/cache"
+export GRADLE_USER_HOME="$root/gradle" KONAN_DATA_DIR="$root/konan" XTOOL_WORK="$root/work"
+mkdir -p "$TMPDIR" "$XDG_CONFIG_HOME" "$XTOOL_WORK" "$root/handoff"
+export LLVM_HOME=/usr/lib/llvm-20
+export APPLE_TOOLCHAIN="$root/toolchain"
+export KOTLIN_LINUX_APPLE="$kla"
+export XTOOL_KONAN_TARGET=ios_simulator_arm64
+
+step "encrypted Xcode 27.2 store -> private SDK tree"
+bash "$qual/shared/setup/receive-xcode-registry.sh" "$root/handoff"
+unset PACKAGE_AGE_IDENTITY
+(
+  cd "$root/handoff"
+  unzip -q artifact.zip sdk.sha256 xcode-sdk-input.tar.zst
+  rm -f artifact.zip
+  grep -Ex '[0-9a-f]{64}  (\./)?xcode-sdk-input.tar.zst' sdk.sha256 | sha256sum -c -
+  mkdir -p "$root/Xcode.app"
+  tar --warning=no-unknown-keyword --zstd -xf xcode-sdk-input.tar.zst -C "$root/Xcode.app"
+)
+rm -rf "$root/handoff"
+usr="$root/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr"
+xtool sdk install --slim "$root/Xcode.app"
+bundle="$XDG_CONFIG_HOME/swiftpm/swift-sdks/darwin.artifactbundle"
+export LD64_LLD="$bundle/toolset/bin/orig/ld64.lld"
+[[ -x $LD64_LLD ]] || die "ld64.lld missing from the installed darwin artifact bundle"
+bash "$kla/scripts/toolchain.sh" "$APPLE_TOOLCHAIN" "$LLVM_HOME" "$usr"
+sdk_rel=$(jq -er '.targetTriples["arm64-apple-ios-simulator"].sdkRootPath' "$bundle/swift-sdk.json")
+SDKROOT=$(realpath -e "$bundle/$sdk_rel")
+export SDKROOT
+[[ $SDKROOT == "$root/"* ]] || die "SDKROOT escaped the private workspace"
+export XTOOL_NATIVE_TOOL="$kla/scripts/native-tool"
+
+step "pinned Kotlin/Native overlay"
+"$kla/scripts/build-fast.sh"
+"$kla/scripts/prepare.sh"
+
+step "pinned application checkout"
+if [[ -n ${APP_CHECKOUT:-} ]]; then
+  # In-repository lane: the application is this run's own checkout at the pinned commit.
+  [[ $(git -C "$APP_CHECKOUT" rev-parse HEAD) == "$SOURCE_COMMIT" ]] \
+    || die "APP_CHECKOUT is not at $SOURCE_COMMIT"
+  [[ -z $(git -C "$APP_CHECKOUT" status --porcelain) ]] \
+    || die "APP_CHECKOUT is dirty before the overlay is applied"
+  app_root=$APP_CHECKOUT
+else
+  git init -q "$root/app"
+  git fetch --quiet --depth=1 "$app_dir" "$SOURCE_COMMIT" || die "cannot fetch $app_dir@$SOURCE_COMMIT"
+  git -C "$root/app" checkout -q --detach FETCH_HEAD
+  [[ $(git -C "$root/app" rev-parse HEAD) == "$SOURCE_COMMIT" ]] || die "application checkout is not $SOURCE_COMMIT"
+  app_root=$root/app
+fi
+cd "$app_root"
+unset XTOOL_ACTOOL XTOOL_IBTOOL
+
+step "external manifest application (tracked tree must stay byte-identical)"
+bash "$man/manifest/apply-manifest.sh" "$app_root" "$qual"
+[[ -n ${GITHUB_PATH:-} ]] && printf '%s\n' "$(dirname "$(command -v xtool)")" >> "$GITHUB_PATH"
+
+step "build the real ComposeApp framework + harness host"
+export KIRA_PACKAGES_READ_TOKEN
+/usr/bin/time -p -o "$root/build.time" xtool dev build \
+  --configuration debug \
+  --triple arm64-apple-ios-simulator \
+  --receipt .option-a/receipt.json 2>&1 | tee "$root/xtool-build.log"
+unset KIRA_PACKAGES_READ_TOKEN
+
+step "verify the produced bundle"
+appbundle="$app_root/xtool/$PRODUCT_NAME"
+[[ -d $appbundle ]] || die "expected bundle not produced at $appbundle"
+mkdir -p "$RUNNER_TEMP/kira-export"
+python3 -B "$man/scripts/verify_app.py" "$appbundle" "$BUNDLE_ID_DEBUG" "Kira" \
+  "$RUNNER_TEMP/kira-export/app-receipt.json"
+
+step "package the simulator handoff"
+tar --format=gnu -C "$(dirname "$appbundle")" -cf - "$(basename "$appbundle")" \
+  | zstd -19 -T0 -q -o "$RUNNER_TEMP/kira-export/simulator-app.tar.zst"
+( cd "$RUNNER_TEMP/kira-export" && sha256sum simulator-app.tar.zst > app.sha256 )
+cp "$app_root/.option-a/receipt.json" "$RUNNER_TEMP/kira-export/xtool-receipt.json"
+python3 - "$RUNNER_TEMP/kira-export" "$root" "$SOURCE_COMMIT" <<'PY'
+import json, pathlib, sys, hashlib
+export, root, commit = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), sys.argv[3]
+timing = (root / "build.time").read_text().split()
+seconds = float(timing[timing.index("real") + 1]) if "real" in timing else None
+receipt = {
+    "app": "kira-manga",
+    "commit": commit,
+    "phase": "app",
+    "build_host": "ubuntu-24.04",
+    "build_source": "ubuntu-option-a-external-manifest",
+    "harness": True,
+    "build_seconds": seconds,
+    "product": "Kira.app",
+    "bundle_id": "me.manga.kira.debug",
+    "architecture": "arm64",
+    "platform": "iOS Simulator",
+}
+(export / "build-receipt.json").write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n")
+print(json.dumps(receipt, indent=2, sort_keys=True))
+PY
+
+step "sanitize logs"
+grep -viE 'token|password|secret|identity|authorization' "$root/xtool-build.log" \
+  > "$RUNNER_TEMP/kira-export/xtool-build.log" || true
+printf 'build lane completed: %s\n' "$RUNNER_TEMP/kira-export"

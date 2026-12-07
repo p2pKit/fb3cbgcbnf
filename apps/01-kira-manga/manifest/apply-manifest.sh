@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Apply the external qualification manifest to a job-local app checkout, then prove the
+# application tree is unchanged. Read-only with respect to tracked application files.
+#
+# Usage: apply-manifest.sh <app-checkout> <qualification-repo-root>
+set -euo pipefail
+umask 077
+
+app=${1:?app checkout}
+qual=${2:?qualification repo root}
+here="$qual/apps/01-kira-manga/manifest"
+
+cd "$app"
+# shellcheck disable=SC1091
+source "$here/pin.env"
+
+if [[ $(git rev-parse HEAD) != "$SOURCE_COMMIT" ]]; then
+  echo "::error::app checkout is not at the pinned revision $SOURCE_COMMIT" >&2
+  exit 1
+fi
+if [[ -n $(git status --porcelain) ]]; then
+  echo "::error::app checkout is dirty before manifest application" >&2
+  exit 1
+fi
+for required in iosApp/iosApp/ContentView.swift iosApp/iosApp/NativeReader iosApp/iosApp/Assets.xcassets \
+                iosApp/iosApp/PrivacyInfo.xcprivacy iosApp/iosApp/Settings.bundle composeApp/build.gradle.kts; do
+  [[ -e $required ]] || { echo "::error::missing expected application path: $required" >&2; exit 1; }
+done
+[[ ! -e xtool.yml ]] || { echo "::error::application already ships an xtool.yml" >&2; exit 1; }
+
+mkdir -p .option-a/host
+cp "$here/xtool.yml" xtool.yml
+cp "$here/host/KiraQualificationHost.swift" .option-a/host/
+cp "$here/host/QualificationInfo.plist" .option-a/host/
+install -m755 "$here/gradle-bridge" .option-a/gradle-bridge
+
+# The only added paths must be the manifest, the harness and the bridge. Tracked files: unchanged.
+if git status --porcelain --untracked-files=no | grep -q .; then
+  echo "::error::tracked application files were modified by the harness overlay" >&2
+  git status --porcelain --untracked-files=no >&2
+  exit 1
+fi
+if git status --porcelain --untracked-files=all | awk '{print $2}' | grep -vE '^(\.option-a/|xtool\.yml$)' | grep -q .; then
+  echo "::error::unexpected files were created in the application tree" >&2
+  git status --porcelain --untracked-files=all >&2
+  exit 1
+fi
+
+# Swift source list in the manifest must exist verbatim.
+python3 - "$app" "$here/xtool.yml" <<'PY'
+import sys, pathlib, re
+app, manifest = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+text = manifest.read_text()
+block = text.split("sources:", 1)[1].split("debugSwiftDefines:", 1)[0]
+missing = []
+for line in block.splitlines():
+    m = re.match(r'\s*-\s*"([^"]+)"', line)
+    if not m:
+        continue
+    p = app / m.group(1)
+    if not p.exists():
+        missing.append(m.group(1))
+if missing:
+    sys.exit("missing manifest source(s): " + ", ".join(missing))
+print(f"manifest sources verified: {len(block.splitlines())} entries")
+PY
+
+echo "manifest applied; tracked application tree unchanged"

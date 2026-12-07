@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Gradle bridge for xtool.yml `frameworks[].wrapper`.
+# Routes the application's own ./gradlew through the pinned Linux->Apple Kotlin/Native tool
+# adapter, which sets -Pkotlin.native.home, the Apple target sysroot/toolchain and the
+# repos init adapter. Mirrors ios-linux/ios-linux-qualification integrations/option-a/gradle-bridge.
+set -euo pipefail
+[[ ${GITHUB_ACTIONS:-} == true ]]
+: "${XTOOL_NATIVE_TOOL:?absolute path to the pinned native-tool adapter}"
+exec "$XTOOL_NATIVE_TOOL" gradle "$PWD/gradlew" "$@"

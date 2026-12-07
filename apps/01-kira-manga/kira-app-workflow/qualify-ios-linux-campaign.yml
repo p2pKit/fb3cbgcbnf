@@ -1,0 +1,344 @@
+name: iOS Linux qualification campaign
+
+# IN-REPO QUALIFICATION LANE — copy of record:
+#   p2pKit/fb3cbgcbnf :: apps/01-kira-manga/kira-app-workflow/qualify-ios-linux-campaign.yml
+#
+# Install this file, unmodified, as `.github/workflows/qualify-ios-linux-campaign.yml` on the
+# isolated branch `qualify/ios-linux-campaign` (created from main @ e1b93382d4df46a510fc22105dfad0917c8763d2).
+# It is the only addition to this repository; no application source, build configuration,
+# dependency, lock, or verification metadata is touched.
+#
+# WHY THIS LANE EXISTS: :sources:engine resolves `me.manga.kira.source:source-engine:0.2.7` from
+# maven.pkg.github.com/kira-manga/kira-source-engine with the repository secret
+# KIRA_PACKAGES_READ_TOKEN. That token must not be copied anywhere, so the build runs here.
+#
+# Read-only guarantees:
+#   * the pinned campaign manifest is applied in the runner's own checkout and
+#     apps/01-kira-manga/manifest/apply-manifest.sh aborts if any tracked file changes;
+#   * no signing material, Firebase plist, App Store Connect key, or Packages token is printed,
+#     uploaded, or passed to the simulator;
+#   * artifacts contain only the unsigned Debug simulator app, sanitized logs and hashes.
+
+on:
+  workflow_dispatch:
+    inputs:
+      activation_link:
+        description: Kira source-activation link (optional; enables content journeys)
+        type: string
+        required: false
+        default: ''
+      fidelity:
+        description: Simulator fidelity mode
+        type: choice
+        options: [1x, 2x, both]
+        default: both
+      strict_all_gates:
+        description: Fail when any required simulator gate is not passing
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: qualify-ios-linux-campaign-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  QUALIFICATION_REPO_REF: agent-01-kira-manga
+  QUALIFICATION_REPO: p2pKit/fb3cbgcbnf
+  APP_COMMIT: e1b93382d4df46a510fc22105dfad0917c8763d2
+  PLATFORM_REPO_REF: b70c4469533a2e973375d1a0e93b9a823cc66d07
+  XTOOL_IMAGE: ghcr.io/ios-linux/qualification-xtool-ci@sha256:e9eaeab04f49fa45c46b7910070188e0c0c53434b5cf6ceed425fdd1ceef4986
+  X86SIM_IMAGE: ghcr.io/ios-linux/qualification-x86sim-ci@sha256:2cd682e3532d7c21f5faffdb31a145eac6675aa6723c2478936f03e57c27cd0f
+  UITA_REF: eb4aa1116513de6228b23a599782a7a2c2e16f41
+  QUALIFICATION_IOS_BUILD: '24B8117'
+
+jobs:
+  preflight:
+    name: Preflight (pin, credentials, overlay)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Verify the pinned application revision
+        run: |
+          set -euo pipefail
+          [[ $(git rev-parse HEAD) == "$APP_COMMIT" ]] || {
+            echo "::error::this branch must be created from main @ $APP_COMMIT (got $(git rev-parse HEAD))"
+            exit 1
+          }
+          git diff --name-only "$APP_COMMIT" HEAD || true
+
+      - name: Check out the qualification assets (pinned)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: ${{ env.QUALIFICATION_REPO }}
+          ref: ${{ env.QUALIFICATION_REPO_REF }}
+          path: .qualification
+          persist-credentials: false
+
+      - name: Credential gate
+        env:
+          AGE_IDENTITY: ${{ secrets.QUALIFICATION_COMPONENT_AGE_IDENTITY }}
+          GHCR_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+          KIRA_TOKEN: ${{ secrets.KIRA_PACKAGES_READ_TOKEN }}
+          STORE_REF: ${{ vars.QUALIFICATION_COMPONENT_REGISTRY_REF }}
+        run: |
+          set -euo pipefail
+          missing=()
+          [[ -n "$AGE_IDENTITY" ]] || missing+=("secret QUALIFICATION_COMPONENT_AGE_IDENTITY")
+          [[ -n "$GHCR_TOKEN" ]] || missing+=("secret IOS_LINUX_GHCR_TOKEN")
+          [[ -n "$STORE_REF" ]] || missing+=("variable QUALIFICATION_COMPONENT_REGISTRY_REF")
+          [[ -n "$KIRA_TOKEN" ]] || missing+=("secret KIRA_PACKAGES_READ_TOKEN")
+          if ((${#missing[@]})); then
+            {
+              echo "### Blocked: missing platform prerequisites in kira-manga/kira-app"
+              echo
+              printf -- '- `%s`\n' "${missing[@]}"
+              echo
+              echo "These are platform-campaign inputs, not application secrets. Provision them on this"
+              echo "repository (Actions → Settings) and re-dispatch; nothing below can run without them."
+            } >> "$GITHUB_STEP_SUMMARY"
+            for item in "${missing[@]}"; do echo "::error::missing $item"; done
+            exit 1
+          fi
+          echo "credentials present" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Kotlin/Native overlay gate
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC1091
+          source .qualification/apps/01-kira-manga/manifest/pin.env
+          if [[ "$KONAN_LINUX_APPLE_OVERLAY" != available ]]; then
+            echo "::error::no Linux→Apple Kotlin/Native overlay for Kotlin $KOTLIN_VERSION (platform covers 2.4.10/2.4.20/2.4.21)"
+            {
+              echo "### Blocked: Kotlin/Native overlay"
+              echo
+              echo "The pinned platform overlay set covers Kotlin 2.4.10 / 2.4.20 / 2.4.21. This app pins $KOTLIN_VERSION."
+              echo "Unblock by adding a reviewed \`kotlin-$KOTLIN_VERSION.patch\` to the platform, or by an"
+              echo "owner-approved, documented external compiler substitution."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+  build:
+    name: Build framework + harness host
+    needs: preflight
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: ${{ env.QUALIFICATION_REPO }}
+          ref: ${{ env.QUALIFICATION_REPO_REF }}
+          path: .qualification
+          persist-credentials: false
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: ios-linux/x86sim
+          ref: 0b82626e615b3f3547b6d52e8d2c9a41e78e8391
+          sparse-checkout: |
+            ci
+            tools/dev/actool
+          path: .deps/x86sim
+          persist-credentials: false
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: ios-linux/ios-linux-qualification
+          ref: ${{ env.PLATFORM_REPO_REF }}
+          sparse-checkout: |
+            integrations/kotlin-linux-apple
+            integrations/option-a
+            integrations/ui-test-actions
+            scripts
+          path: .platform
+          persist-credentials: false
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+        with:
+          packages: 'platforms;android-37 build-tools;36.0.0'
+          accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: false
+
+      - uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v1
+        with:
+          version: 1.4.0
+
+      - name: Linux compilers
+        run: |
+          set -euo pipefail
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          bash .qualification/shared/setup/darwin-llvm.sh
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends squashfs-tools jq python3-yaml python3-pil nasm \
+            libssl-dev libxml2-dev zstd unzip
+          bash .qualification/shared/setup/swift-linux.sh
+
+      - name: Provision pinned xtool / x86sim / actool
+        env:
+          GH_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+          XTOOL_IMAGE: ${{ env.XTOOL_IMAGE }}
+          X86SIM_IMAGE: ${{ env.X86SIM_IMAGE }}
+        run: bash .qualification/shared/provision-baseline.sh
+
+      - name: Build with the external manifest (fails closed)
+        env:
+          GH_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+          PACKAGE_REGISTRY_REF: ${{ vars.QUALIFICATION_COMPONENT_REGISTRY_REF }}
+          PACKAGE_AGE_IDENTITY: ${{ secrets.QUALIFICATION_COMPONENT_AGE_IDENTITY }}
+          KIRA_PACKAGES_READ_TOKEN: ${{ secrets.KIRA_PACKAGES_READ_TOKEN }}
+          QUALIFICATION_REPO: ${{ github.workspace }}/.qualification
+          PLATFORM_REPO: ${{ github.workspace }}/.platform
+          APP_CHECKOUT: ${{ github.workspace }}
+        run: bash .qualification/apps/01-kira-manga/scripts/qualify.sh
+
+      - name: Confirm the application tree is unchanged
+        if: always()
+        run: |
+          git diff --exit-code -- . ':(exclude).github/workflows/qualify-ios-linux-campaign.yml'
+          git status --porcelain | grep -vE '^(\?\?|!!) (\.option-a/|xtool\.yml)' || true
+
+      - name: Upload simulator handoff (sanitized)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: kira-manga-ubuntu-sim-app
+          path: |
+            ${{ runner.temp }}/kira-export/simulator-app.tar.zst
+            ${{ runner.temp }}/kira-export/app.sha256
+            ${{ runner.temp }}/kira-export/app-receipt.json
+            ${{ runner.temp }}/kira-export/build-receipt.json
+            ${{ runner.temp }}/kira-export/xtool-receipt.json
+            ${{ runner.temp }}/kira-export/xtool-build.log
+          retention-days: 14
+          if-no-files-found: error
+
+  runtime:
+    name: Install, launch, UI and performance (${{ matrix.fidelity }})
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        fidelity: ${{ fromJSON(inputs.fidelity == 'both' && '["1x","2x"]' || format('["{0}"]', inputs.fidelity)) }}
+    env:
+      FIDELITY: ${{ matrix.fidelity }}
+      KIRA_ACTIVATION_LINK: ${{ inputs.activation_link }}
+      STRICT_ALL_GATES: ${{ inputs.strict_all_gates && '1' || '' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: ${{ env.QUALIFICATION_REPO }}
+          ref: ${{ env.QUALIFICATION_REPO_REF }}
+          path: .qualification
+          persist-credentials: false
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: ios-linux/x86sim
+          ref: 0b82626e615b3f3547b6d52e8d2c9a41e78e8391
+          sparse-checkout: |
+            ci
+            tools/dev/actool
+          path: .deps/x86sim
+          persist-credentials: false
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: ios-linux/ios-linux-qualification
+          ref: ${{ env.PLATFORM_REPO_REF }}
+          sparse-checkout: |
+            integrations/ui-test-actions
+            scripts
+          path: .platform
+          persist-credentials: false
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: ui-test-actions/ui-test-actions
+          ref: ${{ env.UITA_REF }}
+          path: .deps/ui-test-actions
+          persist-credentials: false
+
+      - uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v1
+        with:
+          version: 1.4.0
+
+      - name: Linux runtime prerequisites
+        run: |
+          set -euo pipefail
+          bash .qualification/shared/setup/darwin-llvm.sh
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends squashfs-tools jq python3-yaml python3-pil \
+            nasm libssl-dev libxml2-dev zstd unzip libimobiledevice-utils
+          bash .qualification/shared/setup/swift-linux.sh
+          bash .qualification/shared/setup/x86sim-libimobiledevice.sh
+
+      - name: Provision pinned xtool / x86sim / actool
+        env:
+          GH_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+          XTOOL_IMAGE: ${{ env.XTOOL_IMAGE }}
+          X86SIM_IMAGE: ${{ env.X86SIM_IMAGE }}
+        run: bash .qualification/shared/provision-baseline.sh
+
+      - name: Download the simulator handoff
+        uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4
+        with:
+          name: kira-manga-ubuntu-sim-app
+          path: ${{ runner.temp }}/kira-handoff-pkg
+
+      - name: Unpack the handoff
+        run: |
+          set -euo pipefail
+          handoff="$RUNNER_TEMP/kira-handoff"
+          mkdir -p "$handoff"
+          ( cd "$handoff" && zstd -d -q -o simulator-app.tar "$RUNNER_TEMP/kira-handoff-pkg/simulator-app.tar.zst" && tar -xf simulator-app.tar )
+          test -d "$handoff/Kira.app"
+          echo "HANDOFF_DIR=$handoff" >> "$GITHUB_ENV"
+
+      - name: Runtime, functional UI and latency evidence
+        env:
+          QUALIFICATION_REPO: ${{ github.workspace }}/.qualification
+          PLATFORM_REPO: ${{ github.workspace }}/.platform
+          UITA_CLIENT: ${{ github.workspace }}/.deps/ui-test-actions
+        run: bash .qualification/apps/01-kira-manga/scripts/runtime.sh
+
+      - name: Upload runtime evidence (sanitized)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: kira-manga-runtime-${{ matrix.fidelity }}
+          path: |
+            ${{ runner.temp }}/kira-runtime-${{ matrix.fidelity }}
+          retention-days: 14
+          if-no-files-found: warn
