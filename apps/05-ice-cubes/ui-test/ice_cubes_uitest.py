@@ -202,6 +202,14 @@ def probe_launch(s: Session, out: list[Case]) -> None:
     if not ok:
         s.dismiss_alerts("cold-launch-alert-2")
         ok, tree = s.wait_for_text(("Timeline", "Explore", "Sign in", "Notifications", "Settings"), timeout=20)
+    if not ok:
+        try:  # last resort: the permission alert's "Don't Allow" left button
+            s.action("pointer.click", x=134, y=518)
+            time.sleep(2)
+        except RuntimeError:
+            pass
+        ok, tree = s.wait_for_text(("Timeline", "Explore", "Sign in", "Notifications", "Settings",
+                                    "Add Account", "Instance URL"), timeout=25)
     elapsed = round((time.monotonic() - t0) * 1000)
     shot = s.screenshot("cold-launch")
     if ok:
@@ -219,6 +227,21 @@ def probe_ax_tree(s: Session, out: list[Case]) -> None:
     nodes = s.nodes(tree)
     if not nodes:
         s.dismiss_alerts("a11y-alert")
+        device = {}
+        try:
+            device = s.action("device.info")
+        except RuntimeError:
+            pass
+        vp = device.get("viewport") or {}
+        width = int(vp.get("width") or 402)
+        height = int(vp.get("height") or 874)
+        # Ice Cubes' notification-permission alert sits at ~x=127,y=518 on a 402x874 screen
+        # ("Don't Allow" left button). A point tap needs no node, unlike alert.*.
+        try:
+            s.action("pointer.click", x=width // 3, y=int(height * 0.59))
+            time.sleep(2)
+        except RuntimeError:
+            pass
         tree = s.snapshot(label="a11y-root-retry")
         nodes = s.nodes(tree)
     if not nodes:

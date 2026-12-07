@@ -403,6 +403,34 @@ PYFRONT
       sleep 10
     done
     cat "$out/front-timeline.txt" | tee -a "$EVIDENCE_DIR/host.txt"
+
+    # The permission alert can arrive after the first frame; retry the decline now that it is up, and
+    # keep proof of both the alert and the app's own UI behind it.
+    "$X86SIM_BIN" --phone "$device" snapshot --json > "$out/alert-after.json" 2>/dev/null || true
+    target=$(python3 - "$out/alert-after.json" <<'PYALERT2'
+import json, sys
+try:
+    d = json.load(open(sys.argv[1]))
+except Exception:
+    raise SystemExit(0)
+els = d.get("elements", [])
+if not any("Would Like to Send You Notifications" in (e.get("label") or "") for e in els):
+    raise SystemExit(0)
+for want in ("Don\u2019t Allow", "Don't Allow", "Allow"):
+    for e in els:
+        if (e.get("label") or "").strip() == want and str(e.get("role")) == "button":
+            x, y, w, h = e.get("frame")
+            print(int(x + w / 2), int(y + h / 2))
+            raise SystemExit(0)
+PYALERT2
+)
+    if [[ -n "$target" ]]; then
+      read -r tx ty <<< "$target"
+      echo "permission alert (post-front) declined at ${tx},${ty}" | tee -a "$EVIDENCE_DIR/host.txt"
+      "$X86SIM_BIN" --phone "$device" tap "$tx" "$ty" >/dev/null 2>&1 || true
+      sleep 3
+      "$X86SIM_BIN" --phone "$device" snapshot --json > "$out/after-decline.json" 2>/dev/null || true
+    fi
     if grep -q "app_front=yes" "$out/front-timeline.txt"; then
       journal "runtime:$fid:front" "ok" 0 "" "$(tail -1 "$out/front-timeline.txt")"
     else
