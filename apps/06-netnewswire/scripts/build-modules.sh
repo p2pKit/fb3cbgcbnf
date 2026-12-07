@@ -213,6 +213,26 @@ for fw in "$stage"/frameworks/*.framework; do
 	done
 done
 
+# The Swift modules import their package's ObjC target as a Clang module.
+# SwiftPM linked those objects into the parent dylib, so only the module map
+# and headers are needed for the host compile (no extra binary, no manifest
+# framework entry).
+stage_objc_module() {
+	local name=$1 source=$2 umbrella=$3
+	local fw="$stage/frameworks/$name.framework"
+	mkdir -p "$fw/Modules" "$fw/Headers"
+	cp -R "$source/." "$fw/Headers/"
+	cat > "$fw/Modules/module.modulemap" <<EOF
+framework module $name {
+  umbrella header "$umbrella"
+  export *
+  module * { export * }
+}
+EOF
+}
+stage_objc_module RSCoreObjC "$source_dir/Modules/RSCore/Sources/RSCoreObjC" include/RSCore.h
+stage_objc_module RSDatabaseObjC "$source_dir/Modules/RSDatabase/Sources/RSDatabaseObjC" include/RSDatabaseObjC.h
+
 # ---------------------------------------------------------------------------
 # Resources are flattened into the application bundle root exactly where the
 # Xcode synchronized groups put them. Theme packages stay as directories.
