@@ -325,3 +325,29 @@ harness-full exit=1 seconds=28
 
 Verification published on
 <https://github.com/ios-linux/xtool/issues/22#issuecomment-7471887232>.
+
+## R16 — verification of xtool `a2809ec3` (PR #37, HOME/X86SIM_DATA baked)
+
+| Field | Value |
+|---|---|
+| Run | [47755023116](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47755023116) |
+| Toolchain | `xtool a2809ec34277a56f4bf455ec7fcde9853f814f34`, `x86sim afeb2c074` |
+| Result | **all five resource probes pass**; `WMFData` Core Data compiles; `WMFComponents` stops in `ibtool` |
+
+```
+plain     exit=0 seconds=67
+strings   exit=0 seconds=60
+assets    exit=0 seconds=62
+xib       exit=0 seconds=63
+coredata  exit=0 seconds=63
+
+harness-full exit=1 seconds=33
+  error: ibtool: <view> has unsupported attribute(s)
+         ['customClass','customModule','preservesSuperviewLayoutMargins','tag']
+  error: CompileXIB .../WMFEditorToolbarHighlightView.xib failed with a nonzero exit code
+```
+
+`WMFData` model compilation succeeded (checksums for all ten model versions were
+printed by `momc`). Verification published on
+<https://github.com/ios-linux/xtool/issues/22#issuecomment-7472806911>; the new
+`ibtool` gap is <https://github.com/ios-linux/xtool/issues/42>.

@@ -260,9 +260,16 @@ scope, and no upstream issue was touched):
 | `xib` | fail (staging) | fail `exec: x86sim: not found` | ❌ `mkdir: cannot create directory '/.local'` |
 | `coredata` | fail (staging) | fail `exec: x86sim: not found` | ❌ `mkdir: cannot create directory '/.local'` |
 
+**`a2809ec3` (PR #37, `HOME`/`X86SIM_DATA`/`X86SIM_CACHE` baked into the shim):
+all five probes pass** — `plain` 67 s, `strings` 60 s, `assets` 62 s, `xib` 63 s,
+`coredata` 63 s. `WMFData`'s Core Data model now compiles with `momc` (ten model
+version checksums emitted). `WMFComponents` then stops in `ibtool` itself, which
+rejects ordinary Interface Builder attributes on a `<view>`
+(`customClass`, `customModule`, `preservesSuperviewLayoutMargins`, `tag`) — filed as
+<https://github.com/ios-linux/xtool/issues/42>.
+
 With `8687ca425` the shims execute the real tools and asset catalogs compile; the
-last failure is that Swift Build's tool environment has an empty `HOME`, so the
-`x86sim`-backed `ibtool`/`momc` try to create `/.local` and `/.cache`. Evidence:
+failure at that revision was an empty `HOME`. Evidence:
 `evidence/swb-resource-probe-run14.txt`, `evidence/swb-resource-probe-run15.txt`,
 `evidence/toolchain-shims-run14.txt`, and comments
 <https://github.com/ios-linux/xtool/issues/22#issuecomment-7471298874> /
