@@ -29,7 +29,6 @@ concurrency:
 env:
   APP_REPO: https://github.com/Apdelrahman1911/mobile-release-kit.git
   APP_SHA: d0e72a06e565d689967f8839e026d40764ea881b
-  EVIDENCE: ${{ runner.temp }}/evidence
 
 jobs:
   # ---------------------------------------------------------------------------
@@ -106,9 +105,9 @@ jobs:
       - name: Inventory the macOS build surface
         run: |
           set -euo pipefail
-          mkdir -p "$EVIDENCE"
+          mkdir -p "$RUNNER_TEMP/evidence"
           app="$RUNNER_TEMP/app"
-          python3 - "$app" "$EVIDENCE/inventory.json" <<'PY'
+          python3 - "$app" "$RUNNER_TEMP/evidence/inventory.json" <<'PY'
           import json, pathlib, re, sys
           app, out = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
           def count_files(pat, root=None):
@@ -174,7 +173,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: qualify-02-inventory
-          path: ${{ env.EVIDENCE }}/inventory.json
+          path: ${{ runner.temp }}/evidence/inventory.json
           if-no-files-found: error
 
   # ---------------------------------------------------------------------------
@@ -215,24 +214,24 @@ jobs:
         continue-on-error: true
         run: |
           set -euo pipefail
-          mkdir -p "$EVIDENCE"
+          mkdir -p "$RUNNER_TEMP/evidence"
           cd "$RUNNER_TEMP/app"
           start=$(date +%s)
           set +e
           PYTHONPATH="src:tests/unit" PYTHONDONTWRITEBYTECODE=1 \
             python -B -m unittest discover -s tests/unit -t tests/unit -p 'test_*.py' \
-            > "$EVIDENCE/python-unit.log" 2>&1
+            > "$RUNNER_TEMP/evidence/python-unit.log" 2>&1
           rc=$?
           set -e
           end=$(date +%s)
-          tail -25 "$EVIDENCE/python-unit.log" || true
+          tail -25 "$RUNNER_TEMP/evidence/python-unit.log" || true
           echo "python_unit_rc=$rc" >> "$GITHUB_OUTPUT"
           echo "python_unit_seconds=$((end - start))" >> "$GITHUB_OUTPUT"
           {
             echo '### Python unit suite (tests/unit) — ubuntu-24.04'
             echo ''
             echo '```'
-            grep -E '^(Ran |OK|FAILED)' "$EVIDENCE/python-unit.log" | tail -5 || true
+            grep -E '^(Ran |OK|FAILED)' "$RUNNER_TEMP/evidence/python-unit.log" | tail -5 || true
             echo "exit=$rc seconds=$((end - start))"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
@@ -241,23 +240,23 @@ jobs:
         continue-on-error: true
         run: |
           set -euo pipefail
-          mkdir -p "$EVIDENCE"
+          mkdir -p "$RUNNER_TEMP/evidence"
           cd "$RUNNER_TEMP/app/desktop"
           start=$(date +%s)
-          npm ci --ignore-scripts --no-audit --no-fund > "$EVIDENCE/npm-ci.log" 2>&1 || true
+          npm ci --ignore-scripts --no-audit --no-fund > "$RUNNER_TEMP/evidence/npm-ci.log" 2>&1 || true
           set +e
-          npm test > "$EVIDENCE/node-desktop.log" 2>&1
+          npm test > "$RUNNER_TEMP/evidence/node-desktop.log" 2>&1
           rc=$?
           set -e
           end=$(date +%s)
-          tail -20 "$EVIDENCE/node-desktop.log" || true
+          tail -20 "$RUNNER_TEMP/evidence/node-desktop.log" || true
           echo "node_rc=$rc" >> "$GITHUB_OUTPUT"
           echo "node_seconds=$((end - start))" >> "$GITHUB_OUTPUT"
           {
             echo '### Node desktop suite (desktop/tests) — ubuntu-24.04'
             echo ''
             echo '```'
-            grep -E '^# (tests|pass|fail|cancelled|skipped)' "$EVIDENCE/node-desktop.log" | tail -8 || true
+            grep -E '^# (tests|pass|fail|cancelled|skipped)' "$RUNNER_TEMP/evidence/node-desktop.log" | tail -8 || true
             echo "exit=$rc seconds=$((end - start))"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
@@ -265,19 +264,19 @@ jobs:
         continue-on-error: true
         run: |
           set -euo pipefail
-          mkdir -p "$EVIDENCE"
+          mkdir -p "$RUNNER_TEMP/evidence"
           cd "$RUNNER_TEMP/app"
           set +e
           PYTHONPATH="src:tests/desktop:tests" PYTHONDONTWRITEBYTECODE=1 \
             python -B -m unittest discover -s tests/desktop -t tests/desktop -p 'test_macos_*.py' \
-            > "$EVIDENCE/python-macos-gated.log" 2>&1
+            > "$RUNNER_TEMP/evidence/python-macos-gated.log" 2>&1
           rc=$?
           set -e
           {
             echo '### macOS-target suites attempted on ubuntu-24.04 (expected to fail)'
             echo ''
             echo '```'
-            grep -E '^(Ran |OK|FAILED)' "$EVIDENCE/python-macos-gated.log" | tail -5 || true
+            grep -E '^(Ran |OK|FAILED)' "$RUNNER_TEMP/evidence/python-macos-gated.log" | tail -5 || true
             echo "exit=$rc"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
@@ -285,7 +284,7 @@ jobs:
         if: always()
         with:
           name: qualify-02-ubuntu-tests
-          path: ${{ env.EVIDENCE }}
+          path: ${{ runner.temp }}/evidence
           if-no-files-found: warn
 
   # ---------------------------------------------------------------------------
@@ -315,7 +314,7 @@ jobs:
       - name: Record runner identity and resources
         run: |
           set -euo pipefail
-          mkdir -p "$EVIDENCE"
+          mkdir -p "$RUNNER_TEMP/evidence"
           {
             echo "runner_os=$(uname -s) runner_arch=$(uname -m)"
             echo "runner_vcpus=$(nproc)"
@@ -324,12 +323,12 @@ jobs:
             echo "clang=$(clang --version | head -1)"
             echo "ld64_lld=$(ld64.lld --version | head -1)"
             echo "swift=$(swift --version | head -1)"
-          } > "$EVIDENCE/runner.txt"
-          cat "$EVIDENCE/runner.txt"
+          } > "$RUNNER_TEMP/evidence/runner.txt"
+          cat "$RUNNER_TEMP/evidence/runner.txt"
       - name: Probe the macOS host-tool matrix
         run: |
           set -euo pipefail
-          mkdir -p "$EVIDENCE"
+          mkdir -p "$RUNNER_TEMP/evidence"
           {
             echo '| tool | present on ubuntu-24.04 |'
             echo '| --- | --- |'
@@ -342,29 +341,29 @@ jobs:
                 echo "| \`$tool\` | **no** |"
               fi
             done
-          } > "$EVIDENCE/tool-matrix.md"
-          cat "$EVIDENCE/tool-matrix.md"
-          cat "$EVIDENCE/tool-matrix.md" >> "$GITHUB_STEP_SUMMARY"
+          } > "$RUNNER_TEMP/evidence/tool-matrix.md"
+          cat "$RUNNER_TEMP/evidence/tool-matrix.md"
+          cat "$RUNNER_TEMP/evidence/tool-matrix.md" >> "$GITHUB_STEP_SUMMARY"
       - name: Probe Objective-C compilation for arm64-apple-macosx (no SDK)
         id: objc
         continue-on-error: true
         run: |
           set -euo pipefail
-          mkdir -p "$EVIDENCE"
+          mkdir -p "$RUNNER_TEMP/evidence"
           cd "$RUNNER_TEMP/app"
           src=desktop/native/macos-installed-native/src/xcode_self.m
           set +e
           clang -target arm64-apple-macosx26.0 -c "$src" -o "$RUNNER_TEMP/x.o" \
-            > "$EVIDENCE/probe-objc.log" 2>&1
+            > "$RUNNER_TEMP/evidence/probe-objc.log" 2>&1
           rc=$?
           set -e
-          tail -8 "$EVIDENCE/probe-objc.log" || true
+          tail -8 "$RUNNER_TEMP/evidence/probe-objc.log" || true
           echo "objc_rc=$rc" >> "$GITHUB_OUTPUT"
           {
             echo '### P02 — clang `-target arm64-apple-macosx26.0` on a real app Objective-C source'
             echo ''
             echo '```'
-            head -8 "$EVIDENCE/probe-objc.log" || true
+            head -8 "$RUNNER_TEMP/evidence/probe-objc.log" || true
             echo "exit=$rc"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
@@ -373,25 +372,25 @@ jobs:
         continue-on-error: true
         run: |
           set -euo pipefail
-          mkdir -p "$EVIDENCE"
+          mkdir -p "$RUNNER_TEMP/evidence"
           work="$RUNNER_TEMP/linkprobe"; mkdir -p "$work"
           printf 'int main(void){return 0;}\n' > "$work/t.c"
           set +e
           clang -target arm64-apple-macosx26.0 -c "$work/t.c" -o "$work/t.o" \
-            > "$EVIDENCE/probe-link.log" 2>&1
+            > "$RUNNER_TEMP/evidence/probe-link.log" 2>&1
           compile_rc=$?
           ld64.lld -arch arm64 -platform_version macos 26.0 26.0 -o "$work/t" "$work/t.o" -lSystem \
-            >> "$EVIDENCE/probe-link.log" 2>&1
+            >> "$RUNNER_TEMP/evidence/probe-link.log" 2>&1
           link_rc=$?
           set -e
-          tail -8 "$EVIDENCE/probe-link.log" || true
+          tail -8 "$RUNNER_TEMP/evidence/probe-link.log" || true
           echo "link_compile_rc=$compile_rc" >> "$GITHUB_OUTPUT"
           echo "link_rc=$link_rc" >> "$GITHUB_OUTPUT"
           {
             echo '### P03 — Mach-O link probe (`ld64.lld -platform_version macos`)'
             echo ''
             echo '```'
-            tail -10 "$EVIDENCE/probe-link.log" || true
+            tail -10 "$RUNNER_TEMP/evidence/probe-link.log" || true
             echo "compile_exit=$compile_rc link_exit=$link_rc"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
@@ -400,25 +399,25 @@ jobs:
         continue-on-error: true
         run: |
           set -euo pipefail
-          mkdir -p "$EVIDENCE"
+          mkdir -p "$RUNNER_TEMP/evidence"
           work="$RUNNER_TEMP/swiftprobe"; mkdir -p "$work"
           printf 'import Foundation\nprint("probe")\n' > "$work/main.swift"
           set +e
           swiftc -target arm64-apple-macosx26.0 -typecheck "$work/main.swift" \
-            > "$EVIDENCE/probe-swift.log" 2>&1
+            > "$RUNNER_TEMP/evidence/probe-swift.log" 2>&1
           macos_rc=$?
           swiftc -target arm64-apple-ios -typecheck "$work/main.swift" \
-            >> "$EVIDENCE/probe-swift.log" 2>&1
+            >> "$RUNNER_TEMP/evidence/probe-swift.log" 2>&1
           ios_rc=$?
           set -e
-          tail -10 "$EVIDENCE/probe-swift.log" || true
+          tail -10 "$RUNNER_TEMP/evidence/probe-swift.log" || true
           echo "swift_macos_rc=$macos_rc" >> "$GITHUB_OUTPUT"
           echo "swift_ios_rc=$ios_rc" >> "$GITHUB_OUTPUT"
           {
             echo '### P04 — stock Linux Swift 6.4.3 targeting Apple platforms'
             echo ''
             echo '```'
-            tail -12 "$EVIDENCE/probe-swift.log" || true
+            tail -12 "$RUNNER_TEMP/evidence/probe-swift.log" || true
             echo "macos_exit=$macos_rc ios_exit=$ios_rc"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
@@ -427,25 +426,25 @@ jobs:
         continue-on-error: true
         run: |
           set -euo pipefail
-          mkdir -p "$EVIDENCE"
-          rustup target add aarch64-apple-darwin x86_64-apple-darwin > "$EVIDENCE/rustup.log" 2>&1 || true
+          mkdir -p "$RUNNER_TEMP/evidence"
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin > "$RUNNER_TEMP/evidence/rustup.log" 2>&1 || true
           cd "$RUNNER_TEMP/app/desktop/src-tauri"
           start=$(date +%s)
           set +e
           RUSTFLAGS="" cargo check --locked --lib --no-default-features \
-            --target aarch64-apple-darwin > "$EVIDENCE/probe-cargo.log" 2>&1
+            --target aarch64-apple-darwin > "$RUNNER_TEMP/evidence/probe-cargo.log" 2>&1
           rc=$?
           set -e
           end=$(date +%s)
-          tail -25 "$EVIDENCE/probe-cargo.log" || true
+          tail -25 "$RUNNER_TEMP/evidence/probe-cargo.log" || true
           echo "cargo_rc=$rc" >> "$GITHUB_OUTPUT"
           echo "cargo_seconds=$((end - start))" >> "$GITHUB_OUTPUT"
           {
             echo '### P05 — `cargo check --lib --target aarch64-apple-darwin`'
             echo ''
             echo '```'
-            grep -E '^(error|warning: unused|   Compiling mrk-macos|error:)' "$EVIDENCE/probe-cargo.log" | tail -12 || true
-            tail -6 "$EVIDENCE/probe-cargo.log" || true
+            grep -E '^(error|warning: unused|   Compiling mrk-macos|error:)' "$RUNNER_TEMP/evidence/probe-cargo.log" | tail -12 || true
+            tail -6 "$RUNNER_TEMP/evidence/probe-cargo.log" || true
             echo "exit=$rc seconds=$((end - start))"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
@@ -454,7 +453,7 @@ jobs:
         continue-on-error: true
         run: |
           set -euo pipefail
-          mkdir -p "$EVIDENCE"
+          mkdir -p "$RUNNER_TEMP/evidence"
           cd "$RUNNER_TEMP/app"
           {
             echo '### P06 — packaging and signing boundary'
@@ -473,20 +472,20 @@ jobs:
             echo '```'
             grep -n 'uname -s) != Darwin' desktop/tools/build_macos_store_runtime.sh || true
             echo '```'
-          } > "$EVIDENCE/packaging.md"
+          } > "$RUNNER_TEMP/evidence/packaging.md"
           set +e
           bash desktop/tools/build_macos_store_runtime.sh base a b c d "$RUNNER_TEMP/absent-runtime" arm64 \
-            > "$EVIDENCE/guard.log" 2>&1
+            > "$RUNNER_TEMP/evidence/guard.log" 2>&1
           guard_rc=$?
           set -e
           echo "guard_rc=$guard_rc" >> "$GITHUB_OUTPUT"
-          cat "$EVIDENCE/packaging.md" >> "$GITHUB_STEP_SUMMARY"
-          { echo ''; echo '```'; head -3 "$EVIDENCE/guard.log" || true; echo "exit=$guard_rc"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/evidence/packaging.md" >> "$GITHUB_STEP_SUMMARY"
+          { echo ''; echo '```'; head -3 "$RUNNER_TEMP/evidence/guard.log" || true; echo "exit=$guard_rc"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: qualify-02-macos-boundary
-          path: ${{ env.EVIDENCE }}
+          path: ${{ runner.temp }}/evidence
           if-no-files-found: warn
 
   # ---------------------------------------------------------------------------
@@ -528,56 +527,56 @@ jobs:
       - name: Inventory platform and SDK names only (no proprietary content)
         run: |
           set -euo pipefail
-          mkdir -p "$EVIDENCE"
+          mkdir -p "$RUNNER_TEMP/evidence"
           work="$RUNNER_TEMP/store"
           cd "$work"
           # Internal manifest and SDK archive checksum: metadata only.
           unzip -o -q artifact.zip manifest.json sdk.sha256
           jq -e . manifest.json > /dev/null
-          jq -r 'to_entries[] | "manifest.\(.key)=\(.value|tostring)"' manifest.json > "$EVIDENCE/store-manifest-keys.txt"
-          grep -Ei 'sdk_scope|xcode_version|xcode_build|platforms' "$EVIDENCE/store-manifest-keys.txt" || true
+          jq -r 'to_entries[] | "manifest.\(.key)=\(.value|tostring)"' manifest.json > "$RUNNER_TEMP/evidence/store-manifest-keys.txt"
+          grep -Ei 'sdk_scope|xcode_version|xcode_build|platforms' "$RUNNER_TEMP/evidence/store-manifest-keys.txt" || true
           # Name-level inventory of the SDK tree: directory names and counts only.
-          tar --zstd -tf xcode-sdk-input.tar.zst > "$EVIDENCE/store-listing.txt" 2>/dev/null || \
-            tar -tf xcode-sdk-input.tar.zst > "$EVIDENCE/store-listing.txt"
+          tar --zstd -tf xcode-sdk-input.tar.zst > "$RUNNER_TEMP/evidence/store-listing.txt" 2>/dev/null || \
+            tar -tf xcode-sdk-input.tar.zst > "$RUNNER_TEMP/evidence/store-listing.txt"
           {
             echo '### P08 — encrypted Xcode 27.2 store: platform inventory'
             echo ''
             echo 'Distinct platform directories named in the sealed archive:'
             echo ''
-            grep -oE 'Contents/Developer/Platforms/[A-Za-z]+\.platform' "$EVIDENCE/store-listing.txt" | sort -u || true
+            grep -oE 'Contents/Developer/Platforms/[A-Za-z]+\.platform' "$RUNNER_TEMP/evidence/store-listing.txt" | sort -u || true
             echo ''
-            echo "MacOSX.platform entries: $(grep -cE 'Platforms/MacOSX\.platform' "$EVIDENCE/store-listing.txt" || true)"
-            echo "MacOSX<version>.sdk entries: $(grep -cE 'MacOSX[0-9]+\.[0-9]+\.sdk' "$EVIDENCE/store-listing.txt" || true)"
-            echo "iPhoneOS.sdk entries: $(grep -cE 'iPhoneOS[0-9]+\.[0-9]+\.sdk' "$EVIDENCE/store-listing.txt" || true)"
-            echo "iPhoneSimulator.sdk entries: $(grep -cE 'iPhoneSimulator[0-9]+\.[0-9]+\.sdk' "$EVIDENCE/store-listing.txt" || true)"
-            echo "XCTRunner entries: $(grep -c 'XCTRunner.app' "$EVIDENCE/store-listing.txt" || true)"
-            echo "archive_entries_total: $(wc -l < "$EVIDENCE/store-listing.txt")"
-          } | tee "$EVIDENCE/store-platforms.md"
-          cat "$EVIDENCE/store-platforms.md" >> "$GITHUB_STEP_SUMMARY"
+            echo "MacOSX.platform entries: $(grep -cE 'Platforms/MacOSX\.platform' "$RUNNER_TEMP/evidence/store-listing.txt" || true)"
+            echo "MacOSX<version>.sdk entries: $(grep -cE 'MacOSX[0-9]+\.[0-9]+\.sdk' "$RUNNER_TEMP/evidence/store-listing.txt" || true)"
+            echo "iPhoneOS.sdk entries: $(grep -cE 'iPhoneOS[0-9]+\.[0-9]+\.sdk' "$RUNNER_TEMP/evidence/store-listing.txt" || true)"
+            echo "iPhoneSimulator.sdk entries: $(grep -cE 'iPhoneSimulator[0-9]+\.[0-9]+\.sdk' "$RUNNER_TEMP/evidence/store-listing.txt" || true)"
+            echo "XCTRunner entries: $(grep -c 'XCTRunner.app' "$RUNNER_TEMP/evidence/store-listing.txt" || true)"
+            echo "archive_entries_total: $(wc -l < "$RUNNER_TEMP/evidence/store-listing.txt")"
+          } | tee "$RUNNER_TEMP/evidence/store-platforms.md"
+          cat "$RUNNER_TEMP/evidence/store-platforms.md" >> "$GITHUB_STEP_SUMMARY"
       - name: Provision the pinned xtool and probe the SDK importer
         if: hashFiles('shared/provision-baseline.sh') != ''
         env:
           GH_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
         run: |
           set -euo pipefail
-          mkdir -p "$EVIDENCE"
-          bash shared/provision-baseline.sh --xtool-only 2>&1 | tee "$EVIDENCE/xtool-provision.log"
-          "$RUNNER_TEMP/baseline-tools/bin/xtool" --version 2>&1 | tee "$EVIDENCE/xtool-version.txt" || true
+          mkdir -p "$RUNNER_TEMP/evidence"
+          bash shared/provision-baseline.sh --xtool-only 2>&1 | tee "$RUNNER_TEMP/evidence/xtool-provision.log"
+          "$RUNNER_TEMP/baseline-tools/bin/xtool" --version 2>&1 | tee "$RUNNER_TEMP/evidence/xtool-version.txt" || true
       - name: Extract the store and probe xtool macOS capability
         id: xtoolprobe
         continue-on-error: true
         run: |
           set -euo pipefail
-          mkdir -p "$EVIDENCE"
+          mkdir -p "$RUNNER_TEMP/evidence"
           work="$RUNNER_TEMP/store"
           free_bytes=$(df -PB1 /mnt 2>/dev/null | awk 'NR==2{print $2}' || df -PB1 / | awk 'NR==2{print $2}')
-          echo "free_bytes_before_extract=$free_bytes" | tee -a "$EVIDENCE/xtool-macos.md"
+          echo "free_bytes_before_extract=$free_bytes" | tee -a "$RUNNER_TEMP/evidence/xtool-macos.md"
           if (( free_bytes < 24000000000 )); then
-            echo 'extraction_skipped=insufficient runner disk for the sealed store' | tee -a "$EVIDENCE/xtool-macos.md"
+            echo 'extraction_skipped=insufficient runner disk for the sealed store' | tee -a "$RUNNER_TEMP/evidence/xtool-macos.md"
             exit 0
           fi
           xcode="$RUNNER_TEMP/Xcode.app"; mkdir -p "$xcode"
-          /usr/bin/time -p tar --zstd -xf "$work/xcode-sdk-input.tar.zst" -C "$xcode" 2>&1 | tee -a "$EVIDENCE/xtool-macos.md"
+          /usr/bin/time -p tar --zstd -xf "$work/xcode-sdk-input.tar.zst" -C "$xcode" 2>&1 | tee -a "$RUNNER_TEMP/evidence/xtool-macos.md"
           platforms="$xcode/Contents/Developer/Platforms"
           {
             echo ''
@@ -586,18 +585,18 @@ jobs:
             echo ''
             echo "MacOSX.platform present: $([[ -e "$platforms/MacOSX.platform" ]] && echo yes || echo no)"
             echo "MacOSX*.sdk present: $(find "$platforms" -maxdepth 5 -name 'MacOSX*.sdk' 2>/dev/null | wc -l)"
-          } | tee -a "$EVIDENCE/xtool-macos.md"
+          } | tee -a "$RUNNER_TEMP/evidence/xtool-macos.md"
           export PATH="$RUNNER_TEMP/baseline-tools/bin:$PATH"
           export XDG_CONFIG_HOME="$RUNNER_TEMP/xtool-config"
           set +e
-          xtool sdk install --slim "$xcode" > "$EVIDENCE/xtool-sdk-install.log" 2>&1
+          xtool sdk install --slim "$xcode" > "$RUNNER_TEMP/evidence/xtool-sdk-install.log" 2>&1
           install_rc=$?
           set -e
-          echo "xtool_sdk_install_exit=$install_rc" | tee -a "$EVIDENCE/xtool-macos.md"
-          tail -12 "$EVIDENCE/xtool-sdk-install.log" | tee -a "$EVIDENCE/xtool-macos.md" || true
+          echo "xtool_sdk_install_exit=$install_rc" | tee -a "$RUNNER_TEMP/evidence/xtool-macos.md"
+          tail -12 "$RUNNER_TEMP/evidence/xtool-sdk-install.log" | tee -a "$RUNNER_TEMP/evidence/xtool-macos.md" || true
           bundle="$XDG_CONFIG_HOME/swiftpm/swift-sdks/darwin.artifactbundle"
           if [[ -f "$bundle/swift-sdk.json" ]]; then
-            jq -r '.targetTriples | keys[]' "$bundle/swift-sdk.json" | tee "$EVIDENCE/xtool-target-triples.txt"
+            jq -r '.targetTriples | keys[]' "$bundle/swift-sdk.json" | tee "$RUNNER_TEMP/evidence/xtool-target-triples.txt"
           fi
           # Minimal SwiftPM probe (created in RUNNER_TEMP, never in the app tree).
           probe="$RUNNER_TEMP/xtool-probe"; mkdir -p "$probe/Sources/Probe"
@@ -613,7 +612,7 @@ jobs:
             > "$probe/Sources/Probe/main.swift"
           cd "$probe"
           set +e
-          xtool dev build --triple arm64-apple-macosx26.0 > "$EVIDENCE/xtool-macos-build.log" 2>&1
+          xtool dev build --triple arm64-apple-macosx26.0 > "$RUNNER_TEMP/evidence/xtool-macos-build.log" 2>&1
           build_rc=$?
           set -e
           echo "xtool_macos_build_exit=$build_rc" >> "$GITHUB_OUTPUT"
@@ -622,15 +621,15 @@ jobs:
             echo "### P10 — \`xtool dev build --triple arm64-apple-macosx26.0\` (exit $build_rc)"
             echo ''
             echo '```'
-            tail -15 "$EVIDENCE/xtool-macos-build.log" || true
+            tail -15 "$RUNNER_TEMP/evidence/xtool-macos-build.log" || true
             echo '```'
-          } | tee -a "$EVIDENCE/xtool-macos.md"
-          cat "$EVIDENCE/xtool-macos.md" >> "$GITHUB_STEP_SUMMARY"
+          } | tee -a "$RUNNER_TEMP/evidence/xtool-macos.md"
+          cat "$RUNNER_TEMP/evidence/xtool-macos.md" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: qualify-02-xcode-store-audit
-          path: ${{ env.EVIDENCE }}
+          path: ${{ runner.temp }}/evidence
           if-no-files-found: warn
       - name: Clean up decrypted SDK material
         if: always()
