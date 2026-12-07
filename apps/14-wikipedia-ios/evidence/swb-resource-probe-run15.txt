@@ -1,0 +1,27 @@
+plain exit=0 seconds=61
+strings exit=0 seconds=52
+assets exit=0 seconds=52
+xib exit=1 seconds=5
+    error: Build failed
+    staged host tools in /home/runner/work/_temp/campaign-private/work/swb-probes/probe-xib/xtool/.xtool-tmp:
+      total 16
+      drwx------ 3 runner runner 4096 Dec  7 04:29 .
+      drwx------ 3 runner runner 4096 Dec  7 04:29 ..
+      -rw------- 1 runner runner  514 Dec  7 04:29 Package.swift
+      drwx------ 3 runner runner 4096 Dec  7 04:29 Sources
+      Package.swift -> (not a symlink)
+      mode=-rw------- size=514
+      Sources -> (not a symlink)
+      mode=drwx------ size=4096
+coredata exit=1 seconds=2
+    error: Build failed
+    staged host tools in /home/runner/work/_temp/campaign-private/work/swb-probes/probe-coredata/xtool/.xtool-tmp:
+      total 16
+      drwx------ 3 runner runner 4096 Dec  7 04:29 .
+      drwx------ 3 runner runner 4096 Dec  7 04:29 ..
+      -rw------- 1 runner runner  514 Dec  7 04:29 Package.swift
+      drwx------ 3 runner runner 4096 Dec  7 04:29 Sources
+      Package.swift -> (not a symlink)
+      mode=-rw------- size=514
+      Sources -> (not a symlink)
+      mode=drwx------ size=4096

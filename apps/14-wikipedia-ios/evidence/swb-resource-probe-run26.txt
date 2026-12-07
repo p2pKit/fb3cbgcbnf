@@ -1,0 +1,5 @@
+plain exit=0 seconds=49
+strings exit=0 seconds=44
+assets exit=0 seconds=44
+xib exit=0 seconds=45
+coredata exit=0 seconds=43

@@ -1,6 +1,5 @@
 __pycache__/
 *.pyc
-evidence/
-.x86sim-ci/
-app-src/
-.deps/
+/x86sim-ci/
+/app-src/
+/.deps/

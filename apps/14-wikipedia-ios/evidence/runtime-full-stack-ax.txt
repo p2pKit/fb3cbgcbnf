@@ -1,0 +1,14 @@
+device ci-wikipedia-33009 · 393x852 pt · front org.wikimedia.qualification.wikipedia14
+app org.wikimedia.qualification.wikipedia14:
+@e3 element "WMFData module: PASS — linked and imported" id=probe.wmfdata (196,230)
+@e4 element "WMFComponents module: PASS — linked and imported" id=probe.wmfcomponents (196,299)
+@e5 element "Nested resource bundles: PASS — SDWebImage_SDWebImage, WMFComponents_WMFComponents, WMFData_WMFData, WMFData_WMFDataMocks, WMFLocalizations_WMFNativeLocalizatio…" id=probe.resourcebundles (196,469)
+@e6 element "Compiled asset catalog: FAIL — Assets.car missing from the app bundle" id=probe.assetcatalog (196,582)
+@e7 element "Core Data compiled model: PASS — WMFData.momd loaded, 13 entities" id=probe.coredata (196,651)
+@e8 element "Localization bundles: PASS — 117 .lproj present" id=probe.localizations (196,719)
+@e9 element "SDWebImage: FAIL — not registered at runtime" id=probe.sdwebimage (196,788)
+@e10 element "Rive runtime: PASS — RiveRuntime.RiveViewModel resolved" id=probe.rive (196,837)
+@e11 heading "LINKED MODULES" (196,176)
+@e12 heading "PLATFORM PROBES" (196,370)
+@e13 heading "Wikipedia Qualification" (196,129)
+status bar: 8:30 PM | Cellular: No signal | SSID, 3 of 3 Wi-Fi bars | 100% battery power: Not charging

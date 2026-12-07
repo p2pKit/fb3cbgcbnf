@@ -1,0 +1,14 @@
+device ci-wikipedia-32664 · 393x852 pt · front org.wikimedia.qualification.wikipedia14.loc
+app org.wikimedia.qualification.wikipedia14.loc:
+@e5 element "Nested bundles: WMFLocalizations_WMFNativeLocalizations.bundle" id=loc.bundles (196,226)
+@e6 element "Localization bundles: 117 .lproj present" id=loc.lproj (196,287)
+@e7 element "WMFNativeLocalizations: linked (CommonStrings.searchTitle = Search)" id=loc.module (196,347)
+@e8 element "Dynamic Type: 17pt -> 17.0pt" id=loc.dynamictype (196,408)
+@e9 element "UIKit: UIViewController instantiated" id=loc.uikit (196,468)
+@e10 element "Bundle: org.wikimedia.qualification.wikipedia14.loc" id=loc.appversion (196,529)
+@e11 text "القاهرة" id=loc.rtl.arabic (334,638)
+@e12 text "ירושלים" id=loc.rtl.hebrew (62,638)
+@e13 heading "WIKIPEDIA LOCALIZATION PACKAGE" (196,176)
+@e14 heading "RIGHT-TO-LEFT" (196,596)
+@e15 heading "Wikipedia Qualification" (196,129)
+status bar: 3:22 AM | Cellular: No signal | SSID, 3 of 3 Wi-Fi bars | 100% battery power: Not charging

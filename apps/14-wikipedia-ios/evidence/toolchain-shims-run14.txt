@@ -1,0 +1,31 @@
+swift=Swift version 6.4.3 (swift-6.4.3-RELEASE)
+xtool=xtool ios-linux-9ce1fa468bcb
+sdk_bundle=/home/runner/work/_temp/campaign-private/config/swiftpm/swift-sdks/darwin.artifactbundle
+--- iPhoneSimulator: /home/runner/work/_temp/campaign-private/config/swiftpm/swift-sdks/darwin.artifactbundle/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/bin
+total 16
+-rwxr-xr-x 1 runner runner 490 Dec  7 03:36 actool
+-rwxr-xr-x 1 runner runner 115 Dec  7 03:36 ibtool
+-rwxr-xr-x 1 runner runner 109 Dec  7 03:36 momc
+lrwxrwxrwx 1 runner runner  39 Dec  7 03:36 swift-plugin-server -> ../../../../../../OpenAppleMacrosServer
+-rwxr-xr-x 1 runner runner 136 Dec  7 03:36 xcstringstool
+--- iPhoneOS: /home/runner/work/_temp/campaign-private/config/swiftpm/swift-sdks/darwin.artifactbundle/Developer/Platforms/iPhoneOS.platform/Developer/usr/bin
+total 16
+-rwxr-xr-x 1 runner runner 490 Dec  7 03:36 actool
+-rwxr-xr-x 1 runner runner 115 Dec  7 03:36 ibtool
+-rwxr-xr-x 1 runner runner 109 Dec  7 03:36 momc
+lrwxrwxrwx 1 runner runner  39 Dec  7 03:36 swift-plugin-server -> ../../../../../../OpenAppleMacrosServer
+-rwxr-xr-x 1 runner runner 136 Dec  7 03:36 xcstringstool
+--- toolset/bin
+total 51684
+-rwxr-xr-x 1 runner runner      464 Dec  7 03:35 bitcode_strip
+-rwx------ 1 runner runner 40406648 Sep 21 05:09 dsymutil
+-rwxr-xr-x 1 runner runner     1633 Dec  7 03:35 ld64.lld
+-rwx------ 1 runner runner 12504968 Sep 21 05:09 llvm-lib
+drwx------ 2 runner runner     4096 Dec  7 03:35 orig
+--- PATH tools
+actool=/home/runner/work/_temp/baseline-tools/bin/actool
+ibtool=absent
+momc=absent
+xcstringstool=absent
+swiftc=/usr/local/bin/swiftc
+clang=/usr/lib/llvm-20/bin/clang
