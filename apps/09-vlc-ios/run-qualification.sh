@@ -715,8 +715,14 @@ else
     "${X[@]}" start "$DEV" 2>&1 | tail -6 || true
     sleep 5
     "${X[@]}" device list 2>&1 | tail -4 || true
-    echo "== wait home (max 300s) =="
-    timeout 300 "${X[@]}" wait home 2>&1 | tail -4 || echo "wait home timed out"
+    echo "== wait for springboard (snapshot poll, max 300s) =="
+    for attempt in $(seq 1 30); do
+      if timeout 30 "${X[@]}" --phone "$DEV" snapshot 2>/dev/null | grep -q "front com.apple.springboard"; then
+        echo "springboard ready after ${attempt}0s"; break
+      fi
+      sleep 10
+    done
+    "${X[@]}" --phone "$DEV" snapshot 2>&1 | head -6 || true
     echo "== device list =="
     "${X[@]}" device list 2>&1 | tail -6 || true
   } 2>&1 | tee "$EV/logs/13a-device.log"
