@@ -211,6 +211,83 @@ attempt "04-issue25-mini-tests" 900 "$MINI" \
 } > "$EVIDENCE_DIR/04-issue25-mini.md"
 cat "$EVIDENCE_DIR/04-issue25-mini.md"
 
+# --------------------------------------------------------------------------- #
+# #22 v3 — resource tool shims (actool / ibtool / momc)
+# --------------------------------------------------------------------------- #
+section "#22 resource tools (xcassets / xib / xcdatamodeld)"
+RES="$R/resources"
+mkdir -p "$RES/Sources/ResProbe/Assets.xcassets" \
+         "$RES/Sources/ResProbe/Models.xcdatamodeld/Models.xcdatamodel"
+cat > "$RES/Package.swift" <<'PKG'
+// swift-tools-version:5.9
+import PackageDescription
+let package = Package(
+    name: "ResProbe",
+    platforms: [.iOS(.v15)],
+    products: [.library(name: "ResProbe", targets: ["ResProbe"])],
+    targets: [
+        .target(
+            name: "ResProbe",
+            path: "Sources/ResProbe",
+            resources: [
+                .process("Assets.xcassets"),
+                .process("Probe.xib"),
+                .process("Models.xcdatamodeld"),
+            ]
+        ),
+    ]
+)
+PKG
+cat > "$RES/Sources/ResProbe/ResProbe.swift" <<'SRC'
+public struct ResProbe { public init() {} }
+SRC
+cat > "$RES/Sources/ResProbe/Assets.xcassets/Contents.json" <<'JSON'
+{ "info" : { "author" : "xcode", "version" : 1 } }
+JSON
+cat > "$RES/Sources/ResProbe/Probe.xib" <<'XIB'
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.XIB" version="3.0" toolsVersion="21507" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES">
+    <dependencies>
+        <deployment identifier="iOS"/>
+        <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="21505"/>
+    </dependencies>
+    <objects>
+        <placeholder placeholderIdentifier="IBFilesOwner" id="-1" userLabel="File's Owner"/>
+        <placeholder placeholderIdentifier="IBFirstResponder" id="-2" customClass="UIResponder"/>
+        <view contentMode="scaleToFill" id="iN0-l3-epB">
+            <rect key="frame" x="0.0" y="0.0" width="320" height="480"/>
+            <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+        </view>
+    </objects>
+</document>
+XIB
+cat > "$RES/Sources/ResProbe/Models.xcdatamodeld/Models.xcdatamodel/contents" <<'MODEL'
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<model type="com.apple.IDECoreDataModeler.DataModel" documentVersion="1.0" lastSavedToolsVersion="21507" systemVersion="22A380" minimumToolsVersion="Automatic" sourceLanguage="Swift" userDefinedModelVersionIdentifier="">
+    <elements/>
+</model>
+MODEL
+attempt "04b-issue22-resources" 900 "$RES" \
+  swift build --triple "$SIM_TRIPLE" --toolset "$SWIFT_SDK_BUNDLE/toolset-swb.json" -c debug --target ResProbe
+{
+  echo "# #22 v3 — resource tools"
+  echo
+  echo "rc=$(rc_of 04b-issue22-resources)"
+  echo
+  echo "## resource steps seen"
+  grep -nE "CompileAssetCatalog|CompileXIB|CompileStoryboard|CompileCoreDataModel|momc|ibtool|actool" \
+    "$EVIDENCE_DIR/04b-issue22-resources.log" | head -12
+  echo
+  echo "## resource-tool errors (expect none)"
+  grep -nE "not found|not an executable|failed to launch|error:" "$EVIDENCE_DIR/04b-issue22-resources.log" | head -8 || echo "(none)"
+  echo
+  echo "## produced bundles"
+  find "$RES/.build" -maxdepth 8 \( -name '*.bundle' -o -name '*.momd' -o -name '*.nib' \) 2>/dev/null | head -10
+  echo
+  tail -8 "$EVIDENCE_DIR/04b-issue22-resources.log"
+} > "$EVIDENCE_DIR/04b-issue22.md"
+cat "$EVIDENCE_DIR/04b-issue22.md"
+
 section "#25 BrowserKit --build-tests (Firefox's own package)"
 attempt "05-issue25-browserkit-tests" 2400 "$FF/BrowserKit" \
   swift build --triple "$SIM_TRIPLE" --toolset "$SWIFT_SDK_BUNDLE/toolset-swb.json" -c debug --build-tests
@@ -336,7 +413,7 @@ def field(name, key):
     return float(m.group(1)) if m else None
 
 ids = ["02-issue24-xtool-dev-build", "03-issue24-firefox-root",
-       "04-issue25-mini-tests", "05-issue25-browserkit-tests",
+       "04-issue25-mini-tests", "04b-issue22-resources", "05-issue25-browserkit-tests",
        "06-issue26-objc-host", "07-regression-webengine",
        "08-issue27-client-xcodebuild"]
 v = {"attempts": {}}
@@ -370,6 +447,7 @@ elif broken_probe or broken_root:
 else:
     v["issue24_git_transport"] = "not verified"
 v["issue25_mini_tests"] = "verified" if ok("04-issue25-mini-tests") else "not verified"
+v["issue22_resource_tools"] = "verified" if ok("04b-issue22-resources") else "not verified"
 v["issue25_browserkit_tests"] = "verified" if ok("05-issue25-browserkit-tests") else "not verified"
 v["issue26_objc_host"] = "verified" if ok("06-issue26-objc-host") else "not verified"
 v["webengine_regression"] = "pass" if ok("07-regression-webengine") else "fail"
@@ -390,7 +468,7 @@ v = json.loads((Path(sys.argv[1]) / "verdict.json").read_text())
 for k, a in v["attempts"].items():
     print(f"| {k} | {a['exit_code']} | {a['wall_seconds']} | {a['peak_rss_mib']} |")
 print()
-for k in ("issue24_git_transport","issue25_mini_tests","issue25_browserkit_tests",
+for k in ("issue24_git_transport","issue25_mini_tests","issue22_resource_tools","issue25_browserkit_tests",
           "issue26_objc_host","webengine_regression","issue27_stub"):
     print(f"- **{k}**: {v[k]}")
 PY
