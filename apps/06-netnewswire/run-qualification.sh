@@ -36,9 +36,18 @@ chmod 755 "$WORK_DIR/bin/git"
 # runner installs only actool; expose x86sim's pinned implementations.
 real_swift=$(command -v swift)
 xsim=$(command -v x86sim)
+mkdir -p "$WORK_DIR/home" "$WORK_DIR/xdg/data" "$WORK_DIR/xdg/cache"
+# Swift Build launches resource tools with a stripped environment. x86Sim's
+# xcstringstool still needs HOME/XDG roots, so provide private, writable ones.
 for tool in xcstringstool momc ibtool; do
 	cat > "$WORK_DIR/bin/$tool" <<EOF
 #!/bin/sh
+export HOME="\${HOME:-$WORK_DIR/home}"
+export XDG_DATA_HOME="\${XDG_DATA_HOME:-$WORK_DIR/xdg/data}"
+export XDG_CACHE_HOME="\${XDG_CACHE_HOME:-$WORK_DIR/xdg/cache}"
+export X86SIM_DATA="\${X86SIM_DATA:-$X86SIM_DATA}"
+export X86SIM_CACHE="\${X86SIM_CACHE:-$X86SIM_CACHE}"
+mkdir -p "\$HOME" "\$XDG_DATA_HOME" "\$XDG_CACHE_HOME" 2>/dev/null || true
 exec "$xsim" tool $tool "\$@"
 EOF
 	chmod 755 "$WORK_DIR/bin/$tool"
@@ -51,22 +60,18 @@ for dir in \
 	"${SWIFT_SDK_BUNDLE:-}/Developer/Platforms/iPhoneOS.platform/Developer/usr/bin"; do
 	[[ -d "$dir" ]] || continue
 	for tool in xcstringstool momc; do
-		cat > "$dir/$tool" <<EOF
-#!/bin/sh
-exec "$xsim" tool $tool "\$@"
-EOF
-		chmod 755 "$dir/$tool"
+		ln -sf "$WORK_DIR/bin/$tool" "$dir/$tool"
 	done
 done
 # xtool creates Package.swift in xtool/.xtool-tmp and then invokes `swift`.
-# Seed the xcstringstool shim as soon as that directory exists.
-export NNW_XSIM="$xsim" NNW_REAL_SWIFT="$real_swift"
+# Seed the tool shims as soon as that directory exists.
+export NNW_TOOLBIN="$WORK_DIR/bin" NNW_REAL_SWIFT="$real_swift"
 cat > "$WORK_DIR/bin/swift" <<'SWIFT_WRAPPER'
 #!/bin/sh
 if [ -d xtool/.xtool-tmp ]; then
 	for tool in xcstringstool momc; do
 		if [ ! -x "xtool/.xtool-tmp/$tool" ]; then
-			printf '#!/bin/sh\nexec "%s" tool %s "$@"\n' "$NNW_XSIM" "$tool" > "xtool/.xtool-tmp/$tool"
+			printf '#!/bin/sh\nexec "%s/%s" "$@"\n' "$NNW_TOOLBIN" "$tool" > "xtool/.xtool-tmp/$tool"
 			chmod 755 "xtool/.xtool-tmp/$tool"
 		fi
 	done
