@@ -19,33 +19,102 @@
     "credentials": "supplied centrally by campaign-14app-runner.yml, unset before the agent script"
   },
   "phases": {
-    "A": { "status": "complete", "artifacts": ["PHASE-A-FEATURE-INVENTORY.md", "BUILD-SYSTEM-AUDIT.md", "manifests/xtool-09-vlc-ios.yml", "scripts/*", "probe/*", "probe-swiftpm/*", "probe-swift/*"] },
+    "A": {
+      "status": "complete",
+      "artifacts": [
+        "PHASE-A-FEATURE-INVENTORY.md",
+        "BUILD-SYSTEM-AUDIT.md",
+        "manifests/xtool-09-vlc-ios.yml",
+        "scripts/*",
+        "probe/*",
+        "probe-swiftpm/*",
+        "probe-swift/*"
+      ]
+    },
     "B": {
       "status": "blocked",
       "causes": [
-        "ios-linux/xtool#26: v2 ObjC compile lacks -resource-dir (root cause proven by CCC_OVERRIDE_OPTIONS experiment)",
-        "ios-linux/xtool#34: Apple genstrings absent from the pinned toolchain (VLC localization phase)",
-        "ios-linux/xtool#16: no xtool entry point for .xcworkspace/.xcodeproj + CocoaPods projects",
-        "application-side: VLC script phase references Buildsystem/tools (lowercase) but repo ships Buildsystem/Tools"
+        "ios-linux/xtool#30: ibtool rejects displayP3 color space in 6 Interface Builder files",
+        "application-side: Buildsystem/tools vs Buildsystem/Tools case sensitivity (accommodated in CI only)"
       ],
-      "progress": "Swift Build workspace path compiled 543 translation units including all pod targets before failing in a shell script phase"
+      "fixed_and_verified": [
+        "ios-linux/xtool#34 genstrings (verified in run 47742725195)"
+      ],
+      "progress": "563 build commands, 473 CompileC objects, 10 CompileXIB, all 86 pod targets compiled; genstrings phase passes",
+      "platform_baseline_used": "x86sim 69199475a Swift Build xcodebuild path + genstrings on PATH + X86SIM_NO_AUTO_AOT=1"
     },
-    "C": { "status": "not_reached", "reason": "no .app produced (build stops before link)" },
-    "D": { "status": "not_reached", "reason": "no .app produced" },
-    "E": { "status": "not_reached", "reason": "no .app produced" }
+    "C": {
+      "status": "not_reached",
+      "reason": "no .app produced (build stops before link)"
+    },
+    "D": {
+      "status": "not_reached",
+      "reason": "no .app produced"
+    },
+    "E": {
+      "status": "not_reached",
+      "reason": "no .app produced"
+    }
   },
   "empirical_results": {
-    "app_xtool_build": { "rc": 1, "wall_s": 0.02, "stderr": "Error: Could not find Package.swift in this directory." },
-    "cocoapods_install": { "rc": 0, "wall_s": 30.38, "cpu_s": 13.08, "peak_rss_mb": 170.1, "pods_targets": 86 },
-    "swiftpm_resolve_vlckit": { "rc": 0, "wall_s": 85.45, "cpu_s": 91.3, "peak_rss_mb": 1876.4, "artifact_bytes": 946104876 },
-    "probe_a_objc_v2": { "rc": 1, "error": "module '_c_standard_library_obsolete' requires feature 'found_incompatible_headers__check_search_paths'" },
-    "probe_a_with_resource_dir": { "rc": 1, "wall_s": 57.81, "note": "ObjC compiled; stopped on a probe-side Swift error => root cause isolated" },
-    "probe_b_prefix_header": { "rc": 1, "error": "prefix header was not applied to this translation unit", "note": "manifest key silently ignored" },
-    "probe_c_swiftpm_binarytarget": { "rc": 0, "wall_s": 62.23, "app_bytes": 104857600, "embeds": "Frameworks/VLCKit.framework", "links": "@rpath/VLCKit.framework/VLCKit" },
-    "probe_e_swift_only": { "rc": 0, "wall_s": 8.64, "app": "SwiftProbe.app" },
-    "xcodebuild_list": { "rc": 0, "schemes": "workspace parsed, 86 pod schemes" },
-    "xcodebuild_build": { "rc": 65, "compiles": 543, "failing_phase": "Generate Localized Strings (genstrings missing)" },
-    "genstrings": "absent from Swift SDK bundle, Xcode.app and llvm-20 (depth-8 search)"
+    "app_xtool_build": {
+      "rc": 1,
+      "wall_s": 0.02,
+      "stderr": "Error: Could not find Package.swift in this directory."
+    },
+    "cocoapods_install": {
+      "rc": 0,
+      "wall_s": 30.38,
+      "cpu_s": 13.08,
+      "peak_rss_mb": 170.1,
+      "pods_targets": 86
+    },
+    "swiftpm_resolve_vlckit": {
+      "rc": 0,
+      "wall_s": 85.45,
+      "cpu_s": 91.3,
+      "peak_rss_mb": 1876.4,
+      "artifact_bytes": 946104876
+    },
+    "probe_a_objc_v2": {
+      "rc": 1,
+      "error": "module '_c_standard_library_obsolete' requires feature 'found_incompatible_headers__check_search_paths'"
+    },
+    "probe_a_with_resource_dir": {
+      "rc": 1,
+      "wall_s": 57.81,
+      "note": "ObjC compiled; stopped on a probe-side Swift error => root cause isolated"
+    },
+    "probe_b_prefix_header": {
+      "rc": 1,
+      "error": "prefix header was not applied to this translation unit",
+      "note": "manifest key silently ignored"
+    },
+    "probe_c_swiftpm_binarytarget": {
+      "rc": 0,
+      "wall_s": 62.23,
+      "app_bytes": 104857600,
+      "embeds": "Frameworks/VLCKit.framework",
+      "links": "@rpath/VLCKit.framework/VLCKit"
+    },
+    "probe_e_swift_only": {
+      "rc": 0,
+      "wall_s": 8.64,
+      "app": "SwiftProbe.app"
+    },
+    "xcodebuild_list": {
+      "rc": 0,
+      "schemes": "workspace parsed, 86 pod schemes"
+    },
+    "xcodebuild_build": {
+      "rc": 65,
+      "build_commands": 563,
+      "compiled_objects": 473,
+      "compilexib": 10,
+      "failing_phase": "CompileXIB VLCFirstStepsBaseViewController.xib",
+      "error": "the color space displayP3 isn't one SweetPad's ibtool compiles yet"
+    },
+    "genstrings": "present at /home/runner/work/_temp/baseline-tools/bin/genstrings (fix verified)"
   },
   "positive_capabilities": [
     "Swift-only app via xtool.yml v2 builds",
@@ -55,10 +124,24 @@
   ],
   "issues": {
     "filed": [
-      { "repo": "ios-linux/xtool", "number": 21, "title": "xtool.yml v2 silently ignores unsupported keys (prefixHeader, scriptPhases)" },
-      { "repo": "ios-linux/xtool", "number": 34, "title": "Apple genstrings is absent from the pinned toolchain" }
+      {
+        "repo": "ios-linux/xtool",
+        "number": 21,
+        "title": "xtool.yml v2 silently ignores unsupported keys (prefixHeader, scriptPhases)"
+      },
+      {
+        "repo": "ios-linux/xtool",
+        "number": 34,
+        "title": "Apple genstrings is absent from the pinned toolchain"
+      }
     ],
-    "commented": [16, 20, 26]
+    "commented": [
+      16,
+      20,
+      26,
+      30,
+      34
+    ]
   },
   "unfiled_source_verified_gaps": [
     "prefix header (covered by #21)",
@@ -70,6 +153,19 @@
     "App Intents metadata extraction",
     ".xib compilation (ibtool exists and compiles XIBs under Swift Build; upstream #30 shows a specific unsupported XIB construct)"
   ],
-  "runtime_risks": ["R-01 armv7 capability", "R-02 GL/Metal vout", "R-03 AudioUnit output", "R-04 NWPathMonitor gating renderer discovery", "R-05 local-network prompt", "R-06 disk/runtime placement"],
-  "verdicts": { "build": "blocked", "runtime": "not reached", "feature": "static inventory complete, runtime untested", "overall": "blocked" }
+  "runtime_risks": [
+    "R-01 armv7 capability",
+    "R-02 GL/Metal vout",
+    "R-03 AudioUnit output",
+    "R-04 NWPathMonitor gating renderer discovery",
+    "R-05 local-network prompt",
+    "R-06 disk/runtime placement"
+  ],
+  "verdicts": {
+    "build": "blocked",
+    "runtime": "not reached",
+    "feature": "static inventory complete, runtime untested",
+    "overall": "blocked"
+  },
+  "runtime_risks_note": "device stage implemented (create/start/wait home/install/launch/snapshot/tap/screenshot/recordVideo); not executed because no .app"
 }
