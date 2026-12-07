@@ -13,7 +13,7 @@ The private app is **not** run in the public centralized campaign runner; all so
 
 | Dimension | Verdict | Basis |
 |---|---|---|
-| **Build qualification** | **PARTIAL — Debug simulator PASS; Release simulator and device IPA not completed** | The Debug ARM64 simulator `.app` was built and structurally verified. The Release simulator and arm64 iPhoneOS Release builds reached a successful Gradle compile but the xtool link was terminated by the private runner (8 GB RAM / 2 vCPU) with a runner shutdown signal. |
+| **Build qualification** | **PARTIAL — Debug simulator PASS; Release simulator and device IPA not completed** | The Debug ARM64 simulator `.app` was built and structurally verified. Release simulator and arm64 iPhoneOS Release reached a successful Gradle compile, but the private 2 vCPU / 8 GB runner shut down during the xtool link even with a 16 GiB swapfile. |
 | **Runtime / install / launch** | **FAIL — reproducible launch crash** | After the disk and boot blockers were removed, the app installed and launched on both 1x and 2x. It then aborted (SIGABRT) after 57–61 s without presenting its first screen. The accessibility tree remained SpringBoard. |
 | **Functional UI** | **NOT EXECUTED** | The app UI never appeared; the 16-case suite could not start. |
 | **Performance / stability** | **NOT MEANINGFUL** | Cold/warm launch-to-ready timed out; 10/10 stability cycles failed; no FPS samples. |
@@ -83,11 +83,13 @@ differ). Branch head used: `9baa511`.
 
 - Both jobs reached `BUILD SUCCESSFUL` for the Gradle pre-link compile
   (`74 actionable tasks`) and then entered the xtool link.
-- The private runner terminated with **"The runner has received a shutdown
-  signal"** (exit 143) at ~8–10 minutes into the link; no upload was produced.
+- A 16 GiB swapfile was added and unused preinstalled SDKs were removed before
+  linking. The runner still terminated with **"The runner has received a
+  shutdown signal"** (exit 143) 6–10 minutes into the link; no artifact upload was
+  produced.
 - The runner reports **2 threads and 8 GB RAM** (private free-tier runner), not
-  the 4 vCPU / 16 GB assumed by the campaign baseline. Release/device Kotlin
-  Native linking exceeds this budget.
+  the 4 vCPU / 16 GB assumed by the campaign baseline. Physical RAM, not just
+  swap capacity, is the limiting factor for Release/device Kotlin/Native linking.
 - No application build error was observed; the compile phase is green.
 
 ### Host tests: PASS
@@ -134,8 +136,9 @@ not proceed because the app UI never appeared. The drivers remain ready.
 
 The qualification needs a runner with:
 
-- **4 vCPU / ≥16 GB RAM** for Release/device Kotlin/Native linking (the current
-  2 vCPU / 8 GB runner still shuts down the link even with swap), and
+- **4 vCPU / ≥16 GB physical RAM** for Release/device Kotlin/Native linking (the
+  current 2 vCPU / 8 GB runner still shuts down the link even with a 16 GiB
+  swapfile), and
 - **≥36 GB free disk** (already achieved; runtime download/decrypt/unpack now
   succeeds).
 
