@@ -17,7 +17,7 @@ log() { printf '[runtime %s] %s\n' "$(date -u +%H:%M:%S)" "$*"; }
 : "${WORK_DIR:?WORK_DIR is required}"
 : "${APP_DIR:?APP_DIR is required}"
 
-APP_BUNDLE="$WORK_DIR/build/xtool/Nextcloud.app"
+APP_BUNDLE="${APP_BUNDLE:-$WORK_DIR/build/xtool/Nextcloud.app}"
 BUNDLE_ID="it.twsweb.Nextcloud"
 DEVICE="nc-qual"
 SERVER_NAME="nc-qual-server"
