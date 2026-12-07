@@ -227,6 +227,9 @@ cleanup_runtime() {
 		x86sim shutdown "$device" >/dev/null 2>&1 || true
 		x86sim stop "$device" >/dev/null 2>&1 || true
 	fi
+	pkill -9 -f 'x86sim-ctl' 2>/dev/null || true
+	pkill -9 -f 'x86sim.*--phone' 2>/dev/null || true
+	pkill -9 -f 'session.py.*nnw' 2>/dev/null || true
 }
 trap cleanup_runtime EXIT
 phase_start=$(date +%s)
@@ -338,7 +341,7 @@ run_mode() {
 	x86sim device delete "$device" --stop >/dev/null 2>&1 || true
 	x86sim device create --model "iPhone 17 Pro" "$device" >>"$out/device-create.log" 2>&1
 	x86sim fidelity "$fidelity" >>"$out/device-fidelity.log" 2>&1
-	x86sim start "$device" --wait 180 >>"$out/device-start.log" 2>&1
+	setsid x86sim start "$device" --wait 180 </dev/null >>"$out/device-start.log" 2>&1
 	x86sim --phone "$device" wait home 900 >>"$out/device-home.log" 2>&1
 
 	set +e

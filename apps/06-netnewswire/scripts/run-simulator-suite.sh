@@ -78,6 +78,8 @@ cleanup() {
 		timeout 30 tail --pid="$session_pid" -f /dev/null 2>/dev/null || kill "$session_pid" 2>/dev/null || true
 	fi
 	kill "$fixture_pid" 2>/dev/null || true
+	pkill -9 -f 'x86sim-ctl' 2>/dev/null || true
+	pkill -9 -f 'session.py.*nnw-session' 2>/dev/null || true
 	if [[ "$booted_here" == 1 && -f "$x86sim_ci" ]]; then
 		bash "$x86sim_ci" collect "$evidence/x86sim" >/dev/null 2>&1 || true
 		bash "$x86sim_ci" down --delete >/dev/null 2>&1 || true
@@ -120,6 +122,7 @@ PY
 
 UI_TEST_TARGET=ios \
 UI_TEST_TRANSPORT=local \
+UI_TEST_STARTUP_TIMEOUT=180 \
 UI_TEST_DURATION="$duration" \
 UI_TEST_DEVICE="$device" \
 UI_TEST_TOKEN_SHA256="$token_hash" \
@@ -129,7 +132,7 @@ UI_TEST_IOS_X86SIM_LONG_INSTALL=1 \
 UI_TEST_IOS_X86SIM_TEXT_MODE=software-targeted \
 UI_TEST_APP_IDS="$bundle" \
 UI_TEST_APP_INSTALLS="$(jq -cn --arg id "$bundle" --arg path "$app" '{($id):$path}')" \
-python3 -u "$uita/session.py" "$control" >"$control/server.log" 2>&1 &
+setsid python3 -u "$uita/session.py" "$control" </dev/null >"$control/server.log" 2>&1 &
 session_pid=$!
 
 for _ in $(seq 1 240); do
