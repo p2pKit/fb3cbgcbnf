@@ -193,11 +193,14 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
-        with:
-          packages: 'platforms;android-37 build-tools;36.0.0'
-          accept-android-sdk-licenses: true
-          log-accepted-android-sdk-licenses: false
+      # The hosted ubuntu-24.04 image already carries the Android SDK used by the app's own
+      # CI. Do not install packages here: `platforms;android-37` is not in the public sdkmanager
+      # repository, and the action aborts the job when it cannot find a package.
+      - name: Record the preinstalled Android SDK
+        run: |
+          set -euo pipefail
+          echo "ANDROID_HOME=${ANDROID_HOME:-} ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-}"
+          ls "${ANDROID_HOME:-/usr/local/lib/android/sdk}/platforms" || true
 
       - uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v1
         with:

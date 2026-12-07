@@ -35,7 +35,7 @@ oras pull "$XTOOL_IMAGE" --output "$tools/xtool"
 (
   cd "$tools/xtool"
   grep -Ex '[a-f0-9]{64}  xtool-x86_64.AppImage' SHA256SUMS | sha256sum -c -
-  offset=$(python3 "$GITHUB_WORKSPACE/shared/provenance/appimage-offset.py" xtool-x86_64.AppImage)
+  offset=$(python3 "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/provenance/appimage-offset.py" xtool-x86_64.AppImage)
   unsquashfs -offset "$offset" -d extracted xtool-x86_64.AppImage >/dev/null
   rm xtool-x86_64.AppImage
 )
