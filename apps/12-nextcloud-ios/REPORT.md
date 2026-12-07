@@ -14,8 +14,8 @@
 
 | Dimension | Verdict | Basis |
 |---|---|---|
-| **Build** | **PASSED on xtool `138ac0b76` / x86sim `d61442063`** | **BUILD SUCCEEDED** for Debug simulator, Release simulator, and ARM64 iPhoneOS archive: 392 MB Debug `.app`, 107 MB unsigned `.ipa`, and a full `.xcarchive` with `Nextcloud.app.dSYM` + all extension dSYMs. `.appex`/ExtensionKit/Crashlytics blockers (#30, #47, #49, #51, #54, #56, #59) are verified fixed. Unit tests remain blocked by the missing XCTRunner (#46). A newer runner pin (`01c30fb46`/`ab4f73675`) has a separate `actool --print-asset-tag-combinations` regression (#68) and cannot rebuild yet. |
-| **Runtime** | **PARTIAL — app installs and launches; functional suite not yet classified** | x86sim installed `Nextcloud.app` and launched pid 4057 on iOS 27.2; the first UITA journey used unsupported `element.*` commands (`HTTP 400 invalid_arguments`) instead of x86sim's semantic CLI, so its 11 failures are harness-side, not app verdicts. The journey was rewritten to use `snapshot`/`tap`/`wait-for`; a clean rerun is blocked by the new actool regression (#68). |
+| **Build** | **PASSED on xtool `138ac0b76` / x86sim `d61442063`** | **BUILD SUCCEEDED** for Debug simulator, Release simulator, and ARM64 iPhoneOS archive: 392 MB Debug `.app`, 107 MB unsigned `.ipa`, and a full `.xcarchive` with `Nextcloud.app.dSYM` + all extension dSYMs. `.appex`/ExtensionKit/Crashlytics blockers (#30, #47, #49, #51, #54, #56, #59) are verified fixed. Unit tests remain blocked by the missing XCTRunner (#46). The newest runner pin (`f2b975aa`/`be371ece5`) fixes `#68` but regresses generated asset symbols: `static let repeat = …` without backticks fails in the Widget target (filed as `#73`). |
+| **Runtime** | **PARTIAL — app installs and launches; functional suite not yet classified** | x86sim installed `Nextcloud.app` and launched pid 4057 on iOS 27.2; the first UITA journey used unsupported `element.*` commands (`HTTP 400 invalid_arguments`) instead of x86sim's semantic CLI, so its 11 failures are harness-side, not app verdicts. The journey was rewritten to use `snapshot`/`tap`/`wait-for`; a clean rerun is blocked by the new generated-asset-symbol regression (`#73`). |
 | **Feature** | **IMPLEMENTED IN SOURCE — RUNTIME VERIFICATION INCOMPLETE** | All nine focus areas have real implementations; the app launches, but authenticated file/preview/offline flows are not yet validated. |
 | **Overall** | **BUILD QUALIFIED; RUNTIME PENDING** | A complete app bundle exists; runtime evidence is partial and the rerun is blocked by a toolchain regression, not by the app. |
 
@@ -60,7 +60,7 @@ No application source, project setting, dependency, `xtool`, `x86sim`, `metal2vu
 | Public Phase A run | https://github.com/p2pKit/fb3cbgcbnf/actions/runs/47728165244 |
 | **Successful build run** (Debug/Release/IPA/dSYM) | https://github.com/ios-linux/ios-linux-qualification/actions/runs/47843177374 |
 | Runtime attempt (app installed/launched; UITA harness bug) | https://github.com/ios-linux/ios-linux-qualification/actions/runs/47843177374 |
-| New-pin actool regression (#68) | https://github.com/ios-linux/ios-linux-qualification/actions/runs/47893594348 |
+| New-pin asset-symbol regression (#73) | https://github.com/ios-linux/ios-linux-qualification/actions/runs/47912710830 |
 | Isolated `x86sim tool ibtool` probe (#30 v3) | https://github.com/ios-linux/ios-linux-qualification/actions/runs/47758210897 |
 | Final Phase B run (xtool fallback) | https://github.com/ios-linux/ios-linux-qualification/actions/runs/47732591252 |
 | Evidence artifact | `campaign-12-nextcloud-ios-evidence` (7-day retention) |
@@ -220,7 +220,7 @@ Details and file-level evidence: [`BUILD-AUDIT.md`](./BUILD-AUDIT.md).
 
 The successful run used xtool `138ac0b76` / x86sim `d61442063`. The newest pin
 (`01c30fb46`/`ab4f73675`) introduced an independent `actool --print-asset-tag-combinations`
-regression (`ios-linux/xtool#68`) and cannot rebuild the same app yet.
+regression (`ios-linux/xtool#73`) and cannot rebuild the same app yet.
 
 ---
 
@@ -242,7 +242,7 @@ What **failed**, and why it is harness-side:
   wait. The app itself was installed and running (`placeapp` log, pid 4057).
 - The journey has been rewritten to use x86sim's semantic CLI (`snapshot --json`, `tap`,
   `wait-for`, `type`, `screenshot`) while keeping the UITA session for evidence. The clean rerun
-  is blocked by `ios-linux/xtool#68` (new-pin actool regression), not by the app.
+  is blocked by `ios-linux/xtool#73` (new-pin generated-symbol regression), not by the app.
 - Unit tests: `build-for-testing` cannot copy `XCTRunner.app` (slim SDK gap, `#46`).
 
 The harness for these phases is committed and ready:
@@ -326,9 +326,10 @@ gh workflow run campaign-14app-runner.yml \
 - **[ios-linux/xtool#59](https://github.com/ios-linux/xtool/issues/59)** — Crashlytics dSYM Upload
   run-script executed macOS `upload-symbols` → `Exec format error`; **verified fixed on x86sim
   `d61442063` (PR #70)**, full Debug/Release/IPA build succeeded.
-- **[ios-linux/xtool#68](https://github.com/ios-linux/xtool/issues/68)** — newest runner pin
-  (`xtool 01c30fb46` / `x86sim ab4f73675`) regresses `actool --print-asset-tag-combinations`
-  (`--compile is required`), blocking rebuilds after the successful run.
+- **[ios-linux/xtool#68](https://github.com/ios-linux/xtool/issues/68)** — `actool
+  --print-asset-tag-combinations` regression; fixed by the newest pin.
+- **[ios-linux/xtool#73](https://github.com/ios-linux/xtool/issues/73)** — newest pin generates
+  `static let repeat = …` without Swift keyword backticks, failing the Widget target.
 - **`ios-linux/xtool#46`** — slim SDK lacks `Developer/Library/Xcode/Agents/XCTRunner.app`, so
   `build-for-testing` cannot produce unit-test artifacts.
 
