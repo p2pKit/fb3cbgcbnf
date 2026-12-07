@@ -446,7 +446,7 @@ if [[ -n ${sim_app:-} ]]; then
       done
       log "device $device_1x booted; functional journeys"
       if run_journeys functional "$device_1x" \
-          "install_launch,iss_tap_crash,people_list,person_detail,iss_position,tab_switching,background_foreground,terminate_relaunch,persistence,crash_repro,offline_error" \
+          "${QUAL_FUNCTIONAL_JOURNEYS:-install_launch,iss_tap_crash,people_list,person_detail,iss_position,tab_switching,background_foreground,terminate_relaunch,persistence,crash_repro,offline_error}" \
           "$rt/functional.json" "$rt/functional.log"; then
         sim_verdict=passed
       else
@@ -477,21 +477,21 @@ if [[ -n ${sim_app:-} ]]; then
       done
       {
         echo "--- x86sim logs (exception lines) ---"
-        grep -aE "objc_exception|NSException|reason:|exception_throw|SIGABRT|__cxa_rethrow|terminating" \
+        grep -aE "objc_exception|NSException|reason:|exception_throw|crash_info|last ObjC exception|SIGABRT|__cxa_rethrow|terminating" \
           "$rt/app-logs.txt" 2>/dev/null | head -80 || true
         echo "--- capture app.log (exception lines) ---"
-        grep -aE "objc_exception|NSException|reason:|exception_throw|SIGABRT|__cxa_rethrow|terminating" \
+        grep -aE "objc_exception|NSException|reason:|exception_throw|crash_info|last ObjC exception|SIGABRT|__cxa_rethrow|terminating" \
           "$rt/capture-1x/devices/app.log" 2>/dev/null | head -80 || true
         echo "--- arm64jit per-process logs ---"
         for f in "$rt"/a64-logs/*; do
           [[ -f $f ]] || continue
           echo "== $f"
-          grep -aE "objc_exception|NSException|reason:|exception|SIGABRT|terminate" "$f" | head -60 || true
+          grep -aE "objc_exception|NSException|reason:|exception|crash_info|last ObjC exception|SIGABRT|terminate" "$f" | head -80 || true
           echo "-- head --"
           head -60 "$f" || true
         done
       } > "$rt/crash-objc-exception.txt" 2>&1
-      grep -aE "NSException|reason:|objc_exception" "$rt/crash-objc-exception.txt" 2>/dev/null \
+      grep -aE "NSException|reason:|objc_exception|crash_info|last ObjC exception" "$rt/crash-objc-exception.txt" 2>/dev/null \
         | head -20 | while IFS= read -r line; do log "crash: $line"; done || true
       X86SIM_CI_FIDELITY=fast X86SIM_CI_BASE=ci-base X86SIM_CI_POOL=ci \
         bash "$GITHUB_WORKSPACE/.deps/x86sim/ci/x86sim-ci.sh" down > "$rt/down-1x.log" 2>&1 || true
