@@ -395,13 +395,13 @@ if [ -d "$OM_DIR/xcode/omim.xcworkspace" ]; then
     DERIVED_DEBUG="$WORK_DIR/dd-debug"
     CAPTURE_TIMEOUT=3000 run_capture "xcodebuild Debug (workspace OMaps)" "$EVIDENCE_DIR/xcodebuild-debug.log" \
       xcodebuild build -workspace xcode/omim.xcworkspace -scheme OMaps -configuration Debug \
-        -sdk iphonesimulator -arch arm64 -derivedDataPath "$DERIVED_DEBUG" \
+        -sdk iphonesimulator -arch arm64 -derivedDataPath "$DERIVED_DEBUG" -jobs 2 \
         CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= ONLY_ACTIVE_ARCH=YES
     find "$DERIVED_DEBUG" -name '*.app' -type d -maxdepth 8 2>/dev/null | head -5 \
       > "$EVIDENCE_DIR/xcodebuild-debug-apps.txt"
   )
   BUILT_APP=$(head -1 "$EVIDENCE_DIR/xcodebuild-debug-apps.txt" 2>/dev/null || true)
-  if [ -n "${BUILT_APP:-}" ]; then
+  if [ -n "${BUILT_APP:-}" ] && [ "${OM_BUILD_RELEASE:-0}" = "1" ]; then
     (
       cd "$OM_DIR"
       DERIVED_RELEASE="$WORK_DIR/dd-release"
@@ -412,6 +412,9 @@ if [ -d "$OM_DIR/xcode/omim.xcworkspace" ]; then
       find "$DERIVED_RELEASE" -name '*.app' -type d -maxdepth 8 2>/dev/null | head -5 \
         > "$EVIDENCE_DIR/xcodebuild-release-apps.txt"
     )
+  else
+    echo "Release skipped (OM_BUILD_RELEASE=${OM_BUILD_RELEASE:-0}); Debug app present=${BUILT_APP:-none}" \
+      > "$EVIDENCE_DIR/xcodebuild-release-apps.txt"
   fi
 fi
 say "xcodebuild Debug app: ${BUILT_APP:-none}"
