@@ -168,26 +168,35 @@ native_build() {
   return "$status"
 }
 
+OPENSSL_XCFRAMEWORK=""
+OPENSSL_DIR="$WORK_DIR/openssl"
+mkdir -p "$OPENSSL_DIR"
+if curl --fail --silent --show-error --location --retry 2 --max-time 300 \
+    "https://github.com/krzyzanowskim/OpenSSL/releases/download/3.6.5000/OpenSSL.xcframework.zip" \
+    -o "$OPENSSL_DIR/OpenSSL.xcframework.zip"; then
+  sha256sum "$OPENSSL_DIR/OpenSSL.xcframework.zip" | tee "$EVIDENCE_DIR/logs/openssl-sha256.txt"
+  if unzip -q -o "$OPENSSL_DIR/OpenSSL.xcframework.zip" -d "$OPENSSL_DIR"; then
+    OPENSSL_XCFRAMEWORK="$OPENSSL_DIR/OpenSSL.xcframework"
+    log "staged OpenSSL.xcframework"
+  fi
+fi
+
 NATIVE_EXTRA_SETTINGS=()
 if [[ -n "$XCODEBUILD" ]]; then
   STAGE_NATIVE_DEBUG="failed"
   NATIVE_DD_DEBUG="$WORK_DIR/dd-debug"
   # Swift Build did not pass the OpenSSL binaryTarget's Headers to the Share
   # extension's Clang dependency scanner (the app target compiled it, Share did
-  # not).  Resolve packages first, then give every target the same header path
-  # Xcode derives from the package product.  This is harness build
-  # configuration; no project or dependency is modified.
-  log "resolving Swift packages for the native build"
-  set +e
-  "$XCODEBUILD" -project "$SOURCE_DIR/Nextcloud.xcodeproj" -scheme "$SCHEME" \
-    -derivedDataPath "$NATIVE_DD_DEBUG" -resolvePackageDependencies \
-    > "$EVIDENCE_DIR/logs/native-resolve.log" 2>&1
-  set -e
-  OPENSSL_FW=$(find "$NATIVE_DD_DEBUG/SourcePackages/artifacts" -type d -name 'OpenSSL.framework' 2>/dev/null \
-    | grep -m1 'simulator' || true)
-  if [[ -n "$OPENSSL_FW" ]]; then
-    NATIVE_EXTRA_SETTINGS+=("OTHER_CFLAGS=-I$OPENSSL_FW/Headers -I$OPENSSL_FW/Headers/openssl")
-    log "OpenSSL headers -> $OPENSSL_FW/Headers"
+  # not).  Point every target's Clang invocation at the same public xcframework
+  # headers used by Package.resolved.  Harness build configuration only; no
+  # project or dependency source is modified.
+  if [[ -n "$OPENSSL_XCFRAMEWORK" ]]; then
+    OPENSSL_FW=$(find "$OPENSSL_XCFRAMEWORK" -type d -name 'OpenSSL.framework' 2>/dev/null \
+      | grep -m1 'simulator' || true)
+    if [[ -n "$OPENSSL_FW" ]]; then
+      NATIVE_EXTRA_SETTINGS+=("OTHER_CFLAGS=-I$OPENSSL_FW/Headers -I$OPENSSL_FW/Headers/openssl")
+      log "OpenSSL headers -> $OPENSSL_FW/Headers"
+    fi
   fi
   log "=== native xcodebuild: Debug simulator ==="
   if native_build Debug iphonesimulator "generic/platform=iOS Simulator" "$NATIVE_DD_DEBUG"; then
@@ -213,20 +222,6 @@ fi
 # ========================================================== xtool fallback
 # Only used when the native route did not produce an app.  This keeps the
 # pinned-v2 limitation evidence (ios-linux/xtool#20) reproducible.
-OPENSSL_XCFRAMEWORK=""
-OPENSSL_DIR="$WORK_DIR/openssl"
-mkdir -p "$OPENSSL_DIR"
-if [[ -z "$NATIVE_DEBUG_APP" ]]; then
-  if curl --fail --silent --show-error --location --retry 2 --max-time 300 \
-      "https://github.com/krzyzanowskim/OpenSSL/releases/download/3.6.5000/OpenSSL.xcframework.zip" \
-      -o "$OPENSSL_DIR/OpenSSL.xcframework.zip"; then
-    sha256sum "$OPENSSL_DIR/OpenSSL.xcframework.zip" | tee "$EVIDENCE_DIR/logs/openssl-sha256.txt"
-    if unzip -q -o "$OPENSSL_DIR/OpenSSL.xcframework.zip" -d "$OPENSSL_DIR"; then
-      OPENSSL_XCFRAMEWORK="$OPENSSL_DIR/OpenSSL.xcframework"
-      log "staged OpenSSL.xcframework"
-    fi
-  fi
-fi
 
 generate_manifest() {
   local configuration=$1
