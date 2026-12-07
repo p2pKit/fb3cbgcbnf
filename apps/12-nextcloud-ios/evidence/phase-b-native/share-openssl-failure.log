@@ -1,0 +1,5 @@
+=== TLPhotoPicker xib passed (#30 v3), next failure Share/OpenSSL (run 47758779885) ===
+10100:qualify	Provision encrypted Xcode 27.2 SDK and execute agent qualification script	2026-12-07T06:08:26.7460038Z CompileXIB /home/runner/work/_temp/campaign-private/work/dd-debug/SourcePackages/checkouts/TLPhotoPicker/TLPhotoPicker/Classes/TLPhotosPickerViewController.xib (in target 'TLPhotoPicker_TLPhotoPicker' from project 'TLPhotoPicker')
+10106:qualify	Provision encrypted Xcode 27.2 SDK and execute agent qualification script	2026-12-07T06:08:26.7465425Z warning: ibtool: injected 3 <barButtonItem> and 1 <navigationItem> object(s) into /home/runner/work/_temp/campaign-private/work/dd-debug/Build/Products/Debug-iphonesimulator/TLPhotoPicker_TLPhotoPicker.bundle/TLPhotosPickerViewController.nib
+24610:qualify	Provision encrypted Xcode 27.2 SDK and execute agent qualification script	2026-12-07T06:08:28.1948598Z error: 'openssl/provider.h' file not found (in target 'Share' from project 'Nextcloud')
+24676:qualify	Provision encrypted Xcode 27.2 SDK and execute agent qualification script	2026-12-07T06:08:28.1981335Z ** BUILD FAILED **

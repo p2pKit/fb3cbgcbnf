@@ -14,7 +14,7 @@
 
 | Dimension | Verdict | Basis |
 |---|---|---|
-| **Build** | **BLOCKED — x86sim `ibtool` regressed its #30 strip path** | Native `xcodebuild` resolves the project, SDK, 124-target graph, SwiftPM packages and Realm, then fails at `CompileXIB` on `TLPhotosPickerViewController.xib`. After x86sim PR #51 the error was the `sqJ-Z7-zxj` connection; after PR #53 (91c1ef3ab) the strip retry does not run at all and the original `<barButtonItem> isn't a view` error is back — confirmed by an isolated `x86sim tool ibtool` probe. The xtool v2 route separately fails at `no such module 'NextcloudKit'` (#20). |
+| **Build** | **BLOCKED — Swift Build extension header propagation (after #30 v3 passed)** | With x86sim `595fa3a5f` (PR #56), `TLPhotosPickerViewController.xib` now compiles (`injected 3 <barButtonItem> and 1 <navigationItem>`), so `#30` is verified fixed. The build then fails in `Share`: `error: 'openssl/provider.h' file not found (in target 'Share')` — the OpenSSL binaryTarget headers are not passed to the extension's Clang scanner. Filed as `ios-linux/xtool#47`. The xtool v2 route separately fails at `no such module 'NextcloudKit'` (#20). |
 | **Runtime** | **NOT RUN — no simulator `.app` was produced** | x86sim install/launch/lifecycle never reachable |
 | **Feature** | **IMPLEMENTED IN SOURCE — NOT RUNTIME-VERIFIED** | All nine focus areas have real implementations; no runtime evidence can be claimed |
 | **Overall** | **BLOCKED (build)** | No app bundle, therefore no launch, feature or performance verdict |
@@ -57,8 +57,8 @@ No application source, project setting, dependency, `xtool`, `x86sim`, `metal2vu
 | Phase B sanitized logs (native + probe) | [`evidence/phase-b-native/`](./evidence/phase-b-native/) |
 | Phase B sanitized logs (xtool fallback) | [`evidence/phase-b/`](./evidence/phase-b/) |
 | Public Phase A run | https://github.com/p2pKit/fb3cbgcbnf/actions/runs/47728165244 |
-| Final Phase B run (native xcodebuild, after x86sim PR #53) | https://github.com/ios-linux/ios-linux-qualification/actions/runs/47749471779 |
-| Isolated `x86sim tool ibtool` probe | https://github.com/ios-linux/ios-linux-qualification/actions/runs/47751574716 |
+| Final Phase B run (native xcodebuild, after x86sim PR #56) | https://github.com/ios-linux/ios-linux-qualification/actions/runs/47758779885 |
+| Isolated `x86sim tool ibtool` probe (#30 v3) | https://github.com/ios-linux/ios-linux-qualification/actions/runs/47758210897 |
 | Final Phase B run (xtool fallback) | https://github.com/ios-linux/ios-linux-qualification/actions/runs/47732591252 |
 | Evidence artifact | `campaign-12-nextcloud-ios-evidence` (7-day retention) |
 
@@ -136,8 +136,10 @@ xcodebuild -project Nextcloud.xcodeproj -scheme Nextcloud -configuration Debug \
 | [47732591252](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47732591252) | xtool, `-Xcc -F` added | **`no such module 'NextcloudKit'`** after a 5-minute whole-module compile |
 | 47735960273 | native `xcodebuild` + Swift Build | `CompileXIB …/TLPhotosPickerViewController.xib: error: <barButtonItem> isn't a view SweetPad's ibtool compiles yet` |
 | 47742681260 | native, after x86sim PR #51 (`69199475a`) | `…/x86sim-ibtool-strip-…xib: error: the connection destination sqJ-Z7-zxj isn't in this nib` (original `<barButtonItem>` error gone; connection remap wrong) |
-| **47749471779** | native, after x86sim PR #53 (`91c1ef3ab`) | **original `<barButtonItem> isn't a view` error is back; no strip temp/retry** |
-| 47751574716 | isolated `x86sim tool ibtool --compile` probe | same old error, **no `x86sim-ibtool-strip` retry** — confirms a regression in the shipped #53 tool, independent of `xcodebuild` |
+| 47749471779 | native, after x86sim PR #53 (`91c1ef3ab`) | PR #53 regression: original `<barButtonItem>` error, no strip retry |
+| 47751574716 | isolated `x86sim tool ibtool --compile` probe | confirmed PR #53 regression outside `xcodebuild` |
+| 47758210897 | isolated probe, x86sim PR #56 (`595fa3a5f`) | **#30 fixed: `injected 3 <barButtonItem> and 1 <navigationItem>`, nib written, exit 0** |
+| **47758779885** | native, x86sim PR #56 | **xib passes; new failure `'openssl/provider.h' file not found (in target 'Share')`** |
 
 The native route got substantially further: `xcodebuild` resolved the 124-target dependency
 graph, downloaded and compiled the SwiftPM packages (including Realm/Realm Core C++ and GRDB),
@@ -163,14 +165,13 @@ reasons; both are recorded rather than collapsed.
 
 **Route A (native `xcodebuild`)** is blocked by the x86sim `ibtool` implementation, not by the
 application: `TLPhotosPickerViewController.xib` contains a standalone `<barButtonItem>` object
-and connections to it. The coordinator’s `#30` fix (x86sim PR #51) removed the original
-`<barButtonItem> isn't a view` error but left a connection destination (`sqJ-Z7-zxj`) that was no
-longer in the rewritten nib. The follow-up PR #53 (`91c1ef3ab`) now **regressed the top-level
-strip path**: both the app build and an isolated `x86sim tool ibtool` probe show the original
-`<barButtonItem> isn't a view` error with no `x86sim-ibtool-strip` retry at all. The dependency
-is pinned and the qualification is read-only, so the xib cannot be patched or excluded without
-changing the app’s functionality. The app also carries 25 xibs of its own. Filed and updated as
-`ios-linux/xtool#30`.
+and connections to it. The coordinator’s `#56` (x86sim `595fa3a5f`) is **verified fixed** for
+this xib: the probe and app build both log `injected 3 <barButtonItem> and 1 <navigationItem>`
+and produce the nib. The next failure is in the **Share extension**:
+`error: 'openssl/provider.h' file not found (in target 'Share')` — the OpenSSL binaryTarget
+headers are visible to the app target but not to the extension's Clang dependency scanner. Filed
+as `ios-linux/xtool#47`. The app is read-only and the dependency is pinned, so the harness cannot
+patch the target or the xcframework.
 
 **Route B (pinned `xtool.yml` v2 host)** is blocked by the host compiler and dependency
 producer. It can compile an original Swift/Objective-C host, but it cannot express this
@@ -275,14 +276,21 @@ gh workflow run campaign-14app-runner.yml \
   search paths (Nextcloud for iOS). Includes the exact dispatch command, observed errors,
   source-line evidence, and proposed fixes.
 - **[ios-linux/xtool#30](https://github.com/ios-linux/xtool/issues/30)** — Swift Build
-  `xcodebuild`: `ibtool` cannot compile a standalone `<barButtonItem>` in
-  `TLPhotoPicker.xib`, blocking Nextcloud before link. Includes the native command, log, source
-  lines and run artifact. Two verification comments record PR #51 (connection `sqJ-Z7-zxj`
-  unresolved) and PR #53 (top-level strip regression, confirmed by an isolated `tool ibtool`
-  probe). Related but distinct from #22 (non-executable tools) and #16 (workspace intake).
+  `xcodebuild` `ibtool` / `TLPhotoPicker.xib`. **Verified fixed on x86sim `595fa3a5f` (PR #56)**:
+  probe and app build both inject 3 `barButtonItem` + 1 `navigationItem`. Earlier PR #51/#53
+  verification comments are retained.
+- **[ios-linux/xtool#47](https://github.com/ios-linux/xtool/issues/47)** — Swift Build
+  `xcodebuild`: binaryTarget OpenSSL headers are not passed to an app-extension's Clang scanner
+  (`Share` target: `'openssl/provider.h' file not found`). Includes exact project target config,
+  run, log and proposed propagation fix.
 
-No issue was filed in `p2pKit/fb3cbgcbnf` because neither is an application defect. No upstream
-`xtool-org/xtool` activity was performed.
+A separate dispatch (47762801014) failed before the script because the central runner's
+`campaign-14app-runner.yml` temporarily pinned a non-existent x86sim ref
+(`12880656c8e433a92d9fb322719d4785b02458da`); this is a runner-pin outage, not an app result.
+It is recorded in the checkpoint and was not counted as a build stage.
+
+No issue was filed in `p2pKit/fb3cbgcbnf` because none of these is an application defect. No
+upstream `xtool-org/xtool` activity was performed.
 
 ---
 

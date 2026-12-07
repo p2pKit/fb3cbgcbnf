@@ -1,0 +1,4 @@
+=== central runner dispatch failed before script (invalid x86sim pin, run 47762801014) ===
+380:qualify	Run actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a	2026-12-07T06:19:12.6676565Z ##[error]fatal: remote error: upload-pack: not our ref 12880656c8e433a92d9fb322719d4785b02458da
+384:qualify	Run actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a	2026-12-07T06:19:30.8097409Z ##[error]fatal: remote error: upload-pack: not our ref 12880656c8e433a92d9fb322719d4785b02458da
+388:qualify	Run actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a	2026-12-07T06:19:41.9693434Z ##[error]fatal: remote error: upload-pack: not our ref 12880656c8e433a92d9fb322719d4785b02458da

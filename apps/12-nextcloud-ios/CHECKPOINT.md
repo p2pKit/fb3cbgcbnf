@@ -5,7 +5,7 @@
 | Phase | State | Evidence |
 |---|---|---|
 | A — Source & feature inspection | **Complete** | `audit.json`, `AUDIT-SUMMARY.md`, `INVENTORY.md`, `BUILD-AUDIT.md`, generated `xtool.yml`; public audit run [47728165244](https://github.com/p2pKit/fb3cbgcbnf/actions/runs/47728165244) |
-| B — Build qualification | **Blocked at native xcodebuild `ibtool` after #30 fix v2 regression** | Native build [47749471779](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47749471779) and isolated probe [47751574716](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47751574716) (x86sim `91c1ef3ab`) show the original `<barButtonItem>` error with no strip retry; earlier [47742681260](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47742681260) reached the `sqJ-Z7-zxj` connection error; xtool fallback runs [47728166043](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47728166043), [47728847580](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47728847580), [47729695575](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47729695575), [47732591252](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47732591252) |
+| B — Build qualification | **Blocked at native xcodebuild Share/OpenSSL headers (#30 now fixed)** | Native build [47758779885](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47758779885) (x86sim `595fa3a5f`) passes `TLPhotosPickerViewController.xib` (probe [47758210897](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47758210897) confirms) and fails at `Share`: `'openssl/provider.h' file not found`; earlier [47749471779](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47749471779) recorded the PR #53 regression; xtool fallback runs [47728166043](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47728166043), [47728847580](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47728847580), [47729695575](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47729695575), [47732591252](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47732591252) |
 | C — Install / launch / lifecycle | **Not reached** | Requires a simulator `.app` |
 | D — UITA feature testing | **Not reached** | Script and isolated Nextcloud server are ready (`uitest_nextcloud.py`, `run-runtime.sh`) |
 | E — 1x/2x performance & stability | **Not reached** | Metrics collection wired into `run-runtime.sh` |
@@ -17,13 +17,13 @@
    Xcode's header-map equivalent.
 2. Next failure: `OpenSSL/OpenSSL.h` not found. The harness now stages the exact pinned
    OpenSSL 3.6.5000 xcframework and gives the Clang importer its framework search path.
-3. Native build resolved the project/SDK/124-target graph and compiled the SwiftPM packages,
-   then failed at **`CompileXIB`** on the pinned `TLPhotoPicker 2.2.1` xib. PR #51 removed the
-   original `<barButtonItem>` error but left `the connection destination sqJ-Z7-zxj isn't in this
-   nib` (47742681260). PR #53 (`91c1ef3ab`) **regressed** the top-level strip path: both
-   xcodebuild (47749471779) and an isolated `x86sim tool ibtool` probe (47751574716) show the
-   original `<barButtonItem> isn't a view` error with no strip retry. Filed as
-   `ios-linux/xtool#30`.
+3. x86sim PR #56 (`595fa3a5f`) **fixes #30**: the isolated probe (47758210897) and the app build
+   (47758779885) both log `injected 3 <barButtonItem> and 1 <navigationItem>` and compile the
+   `TLPhotosPickerViewController.xib` nib.
+4. The same build then fails in the **Share extension** at
+   `error: 'openssl/provider.h' file not found (in target 'Share')` — the OpenSSL binaryTarget
+   headers are not passed to the extension's Clang scanner, though the app target sees them.
+   Filed as `ios-linux/xtool#47`.
 4. The independent xtool fallback (47732591252) fails at **`no such module 'NextcloudKit'`**
    (B5) and cannot compile the generated Objective-C header pass (B1) without a platform fix.
 
@@ -39,10 +39,18 @@
 ## Filed platform blockers
 
 - [ios-linux/xtool#30](https://github.com/ios-linux/xtool/issues/30) — Swift Build `xcodebuild`
-  `ibtool` `TLPhotoPicker.xib`; includes the native command, log, run and post-PR-#51 verification
-  (original `<barButtonItem>` error fixed, `sqJ-Z7-zxj` connection remap still missing).
+  `ibtool` `TLPhotoPicker.xib`; **verified fixed on x86sim `595fa3a5f` (PR #56)**.
+- [ios-linux/xtool#47](https://github.com/ios-linux/xtool/issues/47) — OpenSSL binaryTarget headers
+  not passed to the Share extension's Clang scanner.
 - [ios-linux/xtool#20](https://github.com/ios-linux/xtool/issues/20) — v2 original-host Objective-C
   header search and bridging-PCH framework search paths; includes the Nextcloud repro and logs.
+
+## Runner-pin note
+
+Dispatch 47762801014 failed in the central workflow's checkout step because
+`campaign-14app-runner.yml` pinned x86sim `12880656c8e433a92d9fb322719d4785b02458da`, which does
+not exist in `ios-linux/x86sim` (the workflow failed before invoking this script). This is a
+runner infrastructure issue; no build stage ran.
 
 ## Credentials
 
