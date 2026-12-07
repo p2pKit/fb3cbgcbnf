@@ -51,7 +51,12 @@ export X86SIM_CI_MODEL="${DEVICE_MODEL:-iPhone 17 Pro}"
 export X86SIM_CI_BOOT_SECS="${BOOT_SECS:-1500}"
 
 step "prepare runtime + pre-translated image + base device ($fidelity)"
-timeout 7200 bash "$ci_script" install installed 2>&1 | tee "$evidence/logs/ci-install.txt"
+# Point the helper at the provisioned binary directly. `install installed` would symlink
+# command -v x86sim into $CI_DIR/bin, which can resolve back to itself when PATH already holds
+# that directory ("Too many levels of symbolic links").
+mkdir -p "$work/x86sim-ci/bin"
+ln -sfn "$(readlink -f "$sim")" "$work/x86sim-ci/bin/x86sim"
+echo "x86sim -> $(readlink -f "$work/x86sim-ci/bin/x86sim")" | tee "$evidence/logs/ci-install.txt"
 timeout 7200 bash "$ci_script" prepare 2>&1 | tee "$evidence/logs/ci-prepare.txt"
 
 step "boot a pool device ($fidelity)"
