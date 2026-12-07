@@ -261,7 +261,7 @@ if [[ "$STAGE_DEBUG_SIM" == "passed" ]]; then
       -configuration Release -sdk iphoneos -destination "generic/platform=iOS" \
       -archivePath "$ARCHIVE" \
       CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
-      CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" archive \
+      CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" SDKROOT=iphoneos archive \
       2>&1 | tee "$EVIDENCE_DIR/logs/native-device.log"
     archive_status=${PIPESTATUS[0]}
     set -e
@@ -283,8 +283,8 @@ if [[ "$STAGE_DEBUG_SIM" == "passed" ]]; then
       -destination "generic/platform=iOS Simulator" \
       -derivedDataPath "$WORK_DIR/dd-tests" \
       CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
-      CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" ENABLE_DEBUG_DYLIB=NO \
-      build-for-testing 2>&1 | tee "$EVIDENCE_DIR/logs/native-build-for-testing.log"
+      CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" SDKROOT=iphonesimulator \
+      ENABLE_DEBUG_DYLIB=NO build-for-testing 2>&1 | tee "$EVIDENCE_DIR/logs/native-build-for-testing.log"
     tests_status=${PIPESTATUS[0]}
     set -e
     if [[ $tests_status -eq 0 ]]; then
