@@ -213,6 +213,21 @@ for fw in "$stage"/frameworks/*.framework; do
 	done
 done
 
+# External SwiftPM modules (Tidemark) are linked into their parent dynamic
+# products but their .swiftmodule must still be visible to the host compile.
+mkdir -p "$stage/modules"
+products_dir="$probe/.build/out/Products"
+for candidate in "$products_dir"/*; do
+	[[ -d "$candidate/Modules" ]] || continue
+	case "$candidate" in
+		*"$([[ "$configuration" == release ]] && echo Release || echo Debug)-$([[ "$triple" == *simulator ]] && echo iphonesimulator || echo iphoneos)") ;;
+		*) continue ;;
+	esac
+	while IFS= read -r mod; do
+		cp -R "$mod" "$stage/modules/"
+	done < <(find -L "$candidate/Modules" -maxdepth 1 -name '*.swiftmodule' 2>/dev/null || true)
+done
+
 # The Swift modules import their package's ObjC target as a Clang module.
 # SwiftPM linked those objects into the parent dylib, so only the module map
 # and headers are needed for the host compile (no extra binary, no manifest

@@ -143,6 +143,8 @@ def manifest(device: bool) -> str:
         '    - "-F"',
         '    - "-Xcc"',
         '    - ".nnw-stage/frameworks"',
+        '    - "-I"',
+        '    - ".nnw-stage/modules"',
         '    - "-enable-upcoming-feature"',
         '    - "NonisolatedNonsendingByDefault"',
         '    - "-enable-upcoming-feature"',
