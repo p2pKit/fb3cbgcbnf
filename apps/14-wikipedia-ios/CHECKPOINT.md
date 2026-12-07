@@ -8,8 +8,8 @@
 | Branch | `agent-14-wikipedia-ios` |
 | Platform baseline | `xtool 4af76c88…`, `x86sim 0b82626e6…`, `metal2vulkan e6a538c6b`, `ui-test-actions eb4aa111…`, Xcode `27.2/27B52`, runtime `24B8117` |
 | Phase A status | **complete** |
-| Phase B status | **blocked on platform inputs** (`QUALIFICATION_COMPONENT_AGE_IDENTITY`, `IOS_LINUX_GHCR_TOKEN` absent) and on build-system expression (see `BUILD-AUDIT.md`) |
-| Phase C–E status | **not executed** (requires a Phase B `.app`) |
+| Phase B status | **executed twice** via `ios-linux/ios-linux-qualification`: SwiftPM slice builds (strings-only `.app`); resource-bearing packages blocked (`ios-linux/xtool#22`); real `Wikipedia.xcodeproj` reaches a single missing Apple stub in the slim SDK (`ios-linux/xtool#27`) |
+| Phase C–E status | **not reached** — no device booted (see `REPORT.md` §3) |
 
 ## Artefacts written
 
