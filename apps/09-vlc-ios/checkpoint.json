@@ -200,6 +200,23 @@
       "asset_magic": "8BPS (Photoshop), app-side mislabeled .png",
       "issue": "ios-linux/xtool#74",
       "likely_next": "SVG rasterisation in .icon bundles (rsvg-convert), cf. ios-linux/xtool#61"
+    },
+    "asset_catalog_fixed": {
+      "run": 47927762301,
+      "pin": "xtool 9944ec859 / x86sim 92ccf0760 (170f6313) / actool 70171ac75",
+      "png_lexing_errors": 0,
+      "actool_phases": "print-asset-tag-combinations + both --compile (app) + extension catalog",
+      "svg_errors": 0,
+      "verified": "ios-linux/xtool#74 and #61 effective for this project"
+    },
+    "appentity_codegen": {
+      "errors": [
+        "'init()' is unavailable (macro expansion @AppEntity)",
+        "EntityProperty requires 'ArtistEntity'/'AlbumEntity' conform to _IntentValue",
+        "AudioItem/PlaylistOwner missing _IntentValueRepresentable/_IntentValue (@UnionValue)"
+      ],
+      "trigger": "AudioEntities.swift: custom-init @AppEntity structs and @UnionValue enums",
+      "issue_comment": "ios-linux/xtool#58#issuecomment-7498190089"
     }
   },
   "positive_capabilities": [
