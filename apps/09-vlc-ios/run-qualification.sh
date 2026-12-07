@@ -725,6 +725,24 @@ if [[ -x "${X86SIM_BIN:-}" ]]; then
       XCB_RC="$XCB3_RC"
     fi
   fi
+  # App Intents SDK surface: the interface must declare the protocols/macros the expansions use.
+  {
+    IF_DIR="$SDKROOT_SIM/System/Library/Frameworks/AppIntents.framework/Modules"
+    echo "interface dir: $IF_DIR"; ls "$IF_DIR" 2>&1 | head -5
+    IF=$(find "$IF_DIR" -name "*.swiftinterface" 2>/dev/null | head -1)
+    echo "interface: ${IF:-absent}"
+    if [[ -n "${IF:-}" ]]; then
+      echo "_IntentValueRepresentable declarations: $(grep -c 'protocol _IntentValueRepresentable' "$IF")"
+      echo "_IntentValue declarations: $(grep -c 'protocol _IntentValue' "$IF")"
+      echo "macro AppEntity declarations: $(grep -c 'macro AppEntity' "$IF")"
+      echo "EntityProperty declarations: $(grep -c 'class EntityProperty' "$IF")"
+      echo "--- macro decl snippets ---"
+      grep -m3 -nE "macro (AppEntity|AppIntent|AppEnum)" "$IF" | cut -c1-200
+      echo "--- protocol decl snippets ---"
+      grep -m3 -nE "protocol (_IntentValue|_IntentValueRepresentable)" "$IF" | cut -c1-200
+    fi
+  } 2>&1 | tee "$EV/logs/12c6-appintents-interface.log"
+
   # IB tool + SwiftPM summary (after the build): the pinned SDK ibtool retries SweetPad with a normalized document. Record
   # the retry/error counts so a later reader is not misled by first-attempt stderr.
   {
