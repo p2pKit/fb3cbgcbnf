@@ -144,6 +144,14 @@ Even with credentials, the pinned baseline cannot build this app:
 a capability/prerequisite gap. The workflow encodes this as exit code 78 (EX_CONFIG) with the
 classification written to the job summary.
 
+**Upstream status (important nuance).** The `pre/2.x` development branch
+(`4f542c6d5a90f672366a0080a9f42d34b556a596`, release `2.0.0-beta.2`) does contain an unreleased
+Xcode/PIF build pipeline and a Metal-via-Wine toolchain (PR #471), which the pinned revision does
+not. The gaps are therefore tracked as capability requests against the pinned qualification
+component and the remaining unverified scope:
+- <https://github.com/xtool-org/xtool/issues/495> — workspace/multi-target native project builds
+- <https://github.com/xtool-org/xtool/issues/494> — reproducible Metal toolchain provisioning
+
 ### 4.3 Artifacts that were therefore not produced
 
 Debug/Release simulator `.app`, ARM64 device `.ipa`/`.dSYM`, C++ unit test binaries and `OMapsTests`

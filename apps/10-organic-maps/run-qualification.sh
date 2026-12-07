@@ -1,0 +1,316 @@
+#!/usr/bin/env bash
+# Read-only empirical qualification of Organic Maps (iOS) on the pinned Linux
+# Apple toolchain. Executed by ios-linux/ios-linux-qualification's
+# campaign-14app-runner.yml, which provides the pinned xtool/x86sim/actool,
+# the decrypted Xcode 27.2 slim SDK and the exported environment below.
+#
+# Secrets are already unset by the runner. Never print `env`, never copy SDK
+# files into $EVIDENCE_DIR.
+#
+# Env contract (see p2pKit/fb3cbgcbnf BASELINE.md §3):
+#   XTOOL_BIN, X86SIM_BIN, ACTOOL_BIN, UITA_DIR,
+#   XCODE_APP_DIR, SWIFT_SDK_BUNDLE, SDKROOT_SIM, SDKROOT_IOS, LLVM_HOME,
+#   CAMPAIGN_DIR, APP_DIR, WORK_DIR, EVIDENCE_DIR, QUAL_PHASE, QUAL_MODE
+#
+# Result classes written to $EVIDENCE_DIR/SUMMARY.md:
+#   PASS / BLOCKED / NOT-RUN  (never claim more than was executed)
+
+set -uo pipefail
+
+APP_REPO="https://github.com/organicmaps/organicmaps.git"
+APP_SHA="389c466cf6c90d229cf2256b011a822fe6f36cee"
+XTOOL_REV_EXPECTED="4af76c8807293861beb9fe948b781477ec3d35bf"
+X86SIM_REV_EXPECTED="0b82626e615b3f3547b6d52e8d2c9a41e78e8391"
+
+EVIDENCE_DIR="${EVIDENCE_DIR:-$PWD/evidence}"
+WORK_DIR="${WORK_DIR:-$PWD/work}"
+mkdir -p "$EVIDENCE_DIR" "$WORK_DIR"
+LOG="$EVIDENCE_DIR/run.log"
+: > "$LOG"
+
+say() { printf '%s\n' "$*" | tee -a "$LOG"; }
+section() { say ""; say "===== $* ====="; }
+
+for required in XTOOL_BIN SDKROOT_SIM LLVM_HOME XCODE_APP_DIR SWIFT_SDK_BUNDLE; do
+  if [ -z "${!required:-}" ]; then
+    say "FATAL: required runner variable $required is empty; refusing to guess."
+    exit 1
+  fi
+done
+
+# run_capture <label> <logfile> <command...> ; records exit code, never aborts
+run_capture() {
+  local label=$1 logfile=$2 rc=0; shift 2
+  say "\$ $*"
+  {
+    printf '### %s\n$ %s\n' "$label" "$*"
+    timeout 900 "$@" 2>&1
+    rc=$?
+    printf '\n[exit=%d]\n' "$rc"
+  } >> "$logfile"
+  say "  -> $label exit=$rc (log: ${logfile#$EVIDENCE_DIR/})"
+  return 0
+}
+
+section "0. Host and pinned component identity"
+{
+  echo "utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  echo "kernel=$(uname -srm)"
+  echo "distro=$(lsb_release -ds 2>/dev/null || true)"
+  echo "cpu=$(nproc) vcpu"
+  echo "mem_kib=$(awk '/MemTotal/{print $2}' /proc/meminfo)"
+  echo "app_repo=$APP_REPO"
+  echo "app_sha=$APP_SHA"
+  echo "qual_phase=${QUAL_PHASE:-unset}"
+  echo "qual_mode=${QUAL_MODE:-unset}"
+  echo "sdkroot_sim=${SDKROOT_SIM:-unset}"
+  echo "sdkroot_ios=${SDKROOT_IOS:-unset}"
+  echo "swift_sdk_bundle=${SWIFT_SDK_BUNDLE:-unset}"
+  echo "xcode_app_dir_present=$([ -d "${XCODE_APP_DIR:-/nonexistent}" ] && echo yes || echo no)"
+} > "$EVIDENCE_DIR/environment.txt"
+cat "$EVIDENCE_DIR/environment.txt" >> "$LOG"
+
+{
+  echo "xtool_bin=${XTOOL_BIN:-unset}"
+  echo "x86sim_bin=${X86SIM_BIN:-unset}"
+  echo "actool_bin=${ACTOOL_BIN:-unset}"
+  echo "llvm_home=${LLVM_HOME:-unset}"
+  echo "swift=$(swift --version 2>&1 | head -2 | tr '\n' ' ')"
+  echo "clang=$("${LLVM_HOME:-/usr/lib/llvm-20}/bin/clang" --version 2>&1 | head -1)"
+  echo "ld64.lld=$("${LLVM_HOME:-/usr/lib/llvm-20}/bin/ld64.lld" --version 2>&1 | head -1)"
+} > "$EVIDENCE_DIR/tool-versions.txt"
+cat "$EVIDENCE_DIR/tool-versions.txt" >> "$LOG"
+
+run_capture "xtool version" "$EVIDENCE_DIR/xtool-help.txt" "${XTOOL_BIN:-xtool}" --version
+run_capture "xtool help" "$EVIDENCE_DIR/xtool-help.txt" "${XTOOL_BIN:-xtool}" --help
+run_capture "xtool dev build help" "$EVIDENCE_DIR/xtool-dev-build-help.txt" \
+  "${XTOOL_BIN:-xtool}" dev build --help
+
+section "1. Metal shader toolchain probe (no SDK files copied)"
+{
+  echo "## Metal binaries inside the decrypted Xcode store"
+  if [ -d "${XCODE_APP_DIR:-/nonexistent}" ]; then
+    find "$XCODE_APP_DIR" -type f \( -name metal -o -name metallib -o -name 'metal.exe' \) \
+      2>/dev/null | sed "s#^$XCODE_APP_DIR/#Xcode.app/#" | head -20
+  else
+    echo "XCODE_APP_DIR not present"
+  fi
+  echo
+  echo "## Metal binaries inside the xtool slim SDK bundle"
+  if [ -d "${SWIFT_SDK_BUNDLE:-/nonexistent}" ]; then
+    find "$SWIFT_SDK_BUNDLE" -type f \( -name metal -o -name metallib \) 2>/dev/null | head -20
+  fi
+  echo
+  echo "## PATH / CLI availability"
+  command -v metal || echo "metal: not on PATH"
+  command -v metallib || echo "metallib: not on PATH"
+  command -v xcrun || echo "xcrun: not on PATH"
+  echo
+  echo "## xtool metal-toolchain subcommand"
+  "${XTOOL_BIN:-xtool}" metal-toolchain status 2>&1 || true
+} | tee "$EVIDENCE_DIR/metal-probe.txt" >> "$LOG"
+
+# Execute the first metal binary found in the store, if any: it is a macOS
+# Mach-O, so Linux should refuse it. Evidence only; no files are copied.
+metal_bin=$(find "${XCODE_APP_DIR:-/nonexistent}" -type f -name metal 2>/dev/null | head -1)
+if [ -n "${metal_bin:-}" ]; then
+  { echo "\$ $metal_bin --version"; "$metal_bin" --version 2>&1; echo "[exit=$?]"; } \
+    > "$EVIDENCE_DIR/metal-exec-attempt.txt"
+else
+  echo "no metal binary in the Xcode store to execute" > "$EVIDENCE_DIR/metal-exec-attempt.txt"
+fi
+cat "$EVIDENCE_DIR/metal-exec-attempt.txt" >> "$LOG"
+
+section "2. Fetch pinned Organic Maps tree (read-only, sparse)"
+OM_DIR="$WORK_DIR/organicmaps"
+if [ ! -d "$OM_DIR/.git" ]; then
+  rm -rf "$OM_DIR"
+  run_capture "clone organicmaps" "$EVIDENCE_DIR/clone.log" \
+    git clone --quiet --filter=blob:none --no-checkout --depth 1 "$APP_REPO" "$OM_DIR"
+fi
+if [ -d "$OM_DIR/.git" ]; then
+  (
+    cd "$OM_DIR"
+    git sparse-checkout init --cone >/dev/null 2>&1 || true
+    git sparse-checkout set iphone libs xcode cmake .github >/dev/null 2>&1 || true
+    git checkout --quiet "$APP_SHA"
+    git rev-parse HEAD
+  ) > "$EVIDENCE_DIR/app-revision.txt" 2>&1
+  cat "$EVIDENCE_DIR/app-revision.txt" >> "$LOG"
+else
+  say "BLOCKED: Organic Maps clone failed"
+fi
+
+section "3. Baseline SwiftPM build probe (does xtool work at all?)"
+SPM_DIR="$WORK_DIR/probe-spm"
+rm -rf "$SPM_DIR"; mkdir -p "$SPM_DIR/Sources/ProbeApp"
+cat > "$SPM_DIR/Package.swift" <<'SWIFT'
+// swift-tools-version: 6.0
+import PackageDescription
+let package = Package(
+  name: "ProbeApp",
+  platforms: [.iOS(.v15)],
+  products: [.executable(name: "ProbeApp", targets: ["ProbeApp"])],
+  targets: [.executableTarget(name: "ProbeApp", path: "Sources/ProbeApp")]
+)
+SWIFT
+cat > "$SPM_DIR/xtool.yml" <<'YAML'
+version: 1
+bundleID: dev.qualification.probe
+YAML
+cat > "$SPM_DIR/Sources/ProbeApp/main.swift" <<'SWIFT'
+import SwiftUI
+
+@main
+struct ProbeApp: App {
+  var body: some Scene { WindowGroup { Text("xtool probe") } }
+}
+SWIFT
+(
+  cd "$SPM_DIR"
+  run_capture "xtool dev build (SwiftPM simulator probe)" "$EVIDENCE_DIR/spm-probe.log" \
+    "${XTOOL_BIN:-xtool}" dev build -c debug --triple arm64-apple-ios-simulator
+)
+find "$SPM_DIR" -maxdepth 4 -name '*.app' -type d > "$EVIDENCE_DIR/spm-probe-apps.txt" 2>/dev/null
+SPM_APP=$(head -1 "$EVIDENCE_DIR/spm-probe-apps.txt" 2>/dev/null || true)
+say "SwiftPM probe app: ${SPM_APP:-none}"
+
+section "4. Exact xtool rejection on the 43-project Xcode workspace"
+if [ -d "$OM_DIR/xcode/omim.xcworkspace" ]; then
+  (
+    cd "$OM_DIR"
+    run_capture "workspace attempt (--workspace)" "$EVIDENCE_DIR/om-workspace-attempt.log" \
+      "${XTOOL_BIN:-xtool}" dev build --workspace xcode/omim.xcworkspace --scheme OMaps -c Debug
+    run_capture "scheme attempt (no Package.swift)" "$EVIDENCE_DIR/om-scheme-attempt.log" \
+      "${XTOOL_BIN:-xtool}" dev build --scheme OMaps -c Debug
+  )
+  {
+    echo "workspace_present=yes"
+    echo "xcodeproj_count=$(find "$OM_DIR" -name project.pbxproj | wc -l)"
+    echo "app_target_sources=$(grep -c 'in Sources \*/' "$OM_DIR/iphone/Maps/Maps.xcodeproj/project.pbxproj" 2>/dev/null || echo unknown)"
+    echo "metal_library_target=$(grep -c 'metal-library' "$OM_DIR/xcode/shaders/shaders.xcodeproj/project.pbxproj" 2>/dev/null || echo 0)"
+  } > "$EVIDENCE_DIR/om-workspace-facts.txt"
+else
+  say "BLOCKED: workspace not present in sparse checkout"
+fi
+
+section "5. Native C++23 / Objective-C++ / CMake cross-compile probes"
+NATIVE="$WORK_DIR/probe-native"
+rm -rf "$NATIVE"; mkdir -p "$NATIVE"
+cat > "$NATIVE/probe.cpp" <<'CPP'
+#include <string>
+#include <vector>
+#include <optional>
+#include <memory>
+constexpr int kValue = 23;
+std::string probe() { std::vector<int> v{1,2,3}; return std::to_string(v.size() + kValue); }
+CPP
+cat > "$NATIVE/probe.mm" <<'OBJC'
+#import <Foundation/Foundation.h>
+#include <string>
+std::string objc_probe() {
+  @autoreleasepool {
+    NSString *s = [NSString stringWithFormat:@"objc++=%d", 23];
+    return std::string([s UTF8String]);
+  }
+}
+OBJC
+CLANGXX="${LLVM_HOME:-/usr/lib/llvm-20}/bin/clang++"
+{
+  echo "## C++23 compile"
+  timeout 300 "$CLANGXX" -target arm64-apple-ios-simulator -isysroot "$SDKROOT_SIM" \
+    -std=c++23 -O1 -c "$NATIVE/probe.cpp" -o "$NATIVE/probe.o" 2>&1
+  echo "[cpp_exit=$?]"
+  echo "## Objective-C++ (ARC) compile"
+  timeout 300 "$CLANGXX" -target arm64-apple-ios-simulator -isysroot "$SDKROOT_SIM" \
+    -std=c++23 -fobjc-arc -O1 -c "$NATIVE/probe.mm" -o "$NATIVE/probe-objc.o" 2>&1
+  echo "[objcxx_exit=$?]"
+  echo "## Link shared library with ld64.lld"
+  timeout 300 "$CLANGXX" -target arm64-apple-ios-simulator -isysroot "$SDKROOT_SIM" \
+    -fuse-ld=lld -shared "$NATIVE/probe.o" "$NATIVE/probe-objc.o" \
+    -framework Foundation -o "$NATIVE/libprobe.dylib" 2>&1
+  echo "[link_exit=$?]"
+  file "$NATIVE"/*.o "$NATIVE"/libprobe.dylib 2>/dev/null || true
+} > "$EVIDENCE_DIR/native-probe.txt" 2>&1
+cat "$EVIDENCE_DIR/native-probe.txt" >> "$LOG"
+
+CMAKE_DIR="$WORK_DIR/probe-cmake"
+rm -rf "$CMAKE_DIR"; mkdir -p "$CMAKE_DIR"
+cp "$NATIVE/probe.cpp" "$NATIVE/probe.mm" "$CMAKE_DIR/"
+cat > "$CMAKE_DIR/CMakeLists.txt" <<'CMAKE'
+cmake_minimum_required(VERSION 3.22)
+project(probe CXX OBJCXX)
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+add_library(probe STATIC probe.cpp probe.mm)
+CMAKE
+{
+  echo "## Configure iOS simulator CMake"
+  timeout 300 cmake -S "$CMAKE_DIR" -B "$CMAKE_DIR/build" -G Ninja \
+    -DCMAKE_SYSTEM_NAME=iOS \
+    -DCMAKE_OSX_SYSROOT="$SDKROOT_SIM" \
+    -DCMAKE_OSX_ARCHITECTURES=arm64 \
+    -DCMAKE_C_COMPILER="${LLVM_HOME:-/usr/lib/llvm-20}/bin/clang" \
+    -DCMAKE_CXX_COMPILER="${LLVM_HOME:-/usr/lib/llvm-20}/bin/clang++" \
+    -DCMAKE_OBJCXX_COMPILER="${LLVM_HOME:-/usr/lib/llvm-20}/bin/clang++" 2>&1
+  echo "[configure_exit=$?]"
+  timeout 600 cmake --build "$CMAKE_DIR/build" -j2 2>&1
+  echo "[build_exit=$?]"
+  find "$CMAKE_DIR/build" -name 'libprobe.a' -o -name '*.o' | head
+} > "$EVIDENCE_DIR/cmake-probe.txt" 2>&1
+cat "$EVIDENCE_DIR/cmake-probe.txt" >> "$LOG"
+
+section "6. actool / ibtool availability"
+{
+  echo "## actool"
+  "${ACTOOL_BIN:-actool}" --version 2>&1 || "${ACTOOL_BIN:-actool}" --help 2>&1 | head -5
+  echo
+  echo "## ibtool via x86sim"
+  "${X86SIM_BIN:-x86sim}" tool ibtool --help 2>&1 | head -10 || true
+} > "$EVIDENCE_DIR/resource-tools.txt" 2>&1
+cat "$EVIDENCE_DIR/resource-tools.txt" >> "$LOG"
+
+section "7. Phases C-E (only if a real .app was produced)"
+APP_PATH=""
+if [ -n "${SPM_APP:-}" ] && [ -d "$SPM_APP" ]; then APP_PATH="$SPM_APP"; fi
+if [ -d "$OM_DIR" ]; then
+  OM_APP=$(find "$OM_DIR" -maxdepth 6 -name '*.app' -type d 2>/dev/null | head -1 || true)
+  [ -n "${OM_APP:-}" ] && APP_PATH="$OM_APP"
+fi
+echo "candidate_app=${APP_PATH:-none}" | tee "$EVIDENCE_DIR/runtime.txt" >> "$LOG"
+if [ -n "$APP_PATH" ] && [ -n "${X86SIM_BIN:-}" ] && [ "${FETCH_IOS_RUNTIME:-false}" = "true" ]; then
+  run_capture "x86sim install" "$EVIDENCE_DIR/runtime.txt" "$X86SIM_BIN" install "$APP_PATH"
+  run_capture "x86sim launch" "$EVIDENCE_DIR/runtime.txt" "$X86SIM_BIN" launch dev.qualification.probe
+  run_capture "x86sim screenshot" "$EVIDENCE_DIR/runtime.txt" "$X86SIM_BIN" screenshot "$EVIDENCE_DIR/launch.png"
+else
+  say "Phases C-E NOT-RUN: candidate_app=${APP_PATH:-none}, runtime_fetched=${FETCH_IOS_RUNTIME:-false}"
+fi
+
+section "8. Classification"
+SPM_OK=no; [ -n "${SPM_APP:-}" ] && SPM_OK=yes
+OM_APP_OK=no; [ -n "$(find "$OM_DIR" -maxdepth 6 -name '*.app' -type d 2>/dev/null | head -1)" ] && OM_APP_OK=yes
+METAL_IN_STORE=no; [ -n "${metal_bin:-}" ] && METAL_IN_STORE=yes
+{
+  echo "# Organic Maps — empirical run summary"
+  echo
+  echo "- revision: \`$(cat "$EVIDENCE_DIR/app-revision.txt" 2>/dev/null | tail -1)\`"
+  echo "- xtool SwiftPM probe: **$SPM_OK**"
+  echo "- Organic Maps \`.app\` produced: **$OM_APP_OK**"
+  echo "- \`metal\` binary in Xcode store: **$METAL_IN_STORE**"
+  echo
+  echo "| Stage | Result | Evidence |"
+  echo "|---|---|---|"
+  echo "| SwiftPM baseline (xtool + slim SDK) | $([ "$SPM_OK" = yes ] && echo PASS || echo FAILED) | \`spm-probe.log\`, \`spm-probe-apps.txt\` |"
+  echo "| 43-project workspace | $([ "$OM_APP_OK" = yes ] && echo PASS || echo BLOCKED) | \`om-workspace-attempt.log\`, \`om-scheme-attempt.log\` |"
+  echo "| Metal toolchain | $([ "$METAL_IN_STORE" = yes ] && echo PRESENT-IN-STORE || echo ABSENT) | \`metal-probe.txt\`, \`metal-exec-attempt.txt\` |"
+  echo "| Native C++23/ObjC++ | see log | \`native-probe.txt\` |"
+  echo "| CMake iOS cross-compile | see log | \`cmake-probe.txt\` |"
+  echo "| Phases C-E | $([ -n "$APP_PATH" ] && echo STARTED || echo NOT-RUN) | \`runtime.txt\` |"
+  echo
+  echo "Classification is empirical only; absent stages are marked BLOCKED/NOT-RUN, never PASS."
+} > "$EVIDENCE_DIR/SUMMARY.md"
+cat "$EVIDENCE_DIR/SUMMARY.md" | tee -a "$LOG"
+
+say ""
+say "Done. Evidence: $EVIDENCE_DIR"
+exit 0

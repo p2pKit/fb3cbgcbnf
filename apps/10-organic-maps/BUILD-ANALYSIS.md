@@ -119,6 +119,16 @@ Xcode's build system, not a qualification.
 
 **Verdict: not available.**
 
+### 2.1 Upstream branch caveat
+
+The `pre/2.x` development branch (`4f542c6d`, release `2.0.0-beta.2`) does contain an Xcode/PIF
+build pipeline (`BuildCoordinator`, `XcodeBuildDescriber`, `XcodePIFBuilder`) that the pinned
+revision lacks. It is unreleased, has known gaps (#487 custom configurations, #476 intent
+definitions), and has not been exercised on a 43-project workspace. The pinned baseline therefore
+still blocks; the remaining work is tracked in
+<https://github.com/xtool-org/xtool/issues/495> (workspace/native multi-target builds) and
+<https://github.com/xtool-org/xtool/issues/494> (Metal toolchain provisioning).
+
 ## 4. Unit tests
 
 | Suite | How upstream runs it | On pinned platform |

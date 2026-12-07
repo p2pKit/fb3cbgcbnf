@@ -88,6 +88,11 @@ Consequence: an Organic Maps iOS build requires a **graphics toolchain the pinne
 provide**. This is a capability gap, not a bug in the app, and it cannot be worked around without
 modifying the app or substituting a shader compiler (both forbidden).
 
+**Upstream status.** The `pre/2.x` branch (`4f542c6d`, `2.0.0-beta.2`) has an initial Metal-on-Linux
+path (PR #471) that installs Apple's *Windows* Metal Developer Tools and runs `metal.exe` under Wine;
+provisioning is manual, not integrated with `xtool sdk install`, and not covered by CI. The gap is
+tracked in <https://github.com/xtool-org/xtool/issues/494>.
+
 ## 5. Runtime translation path (informational, untested)
 
 The pinned `x86sim 0b82626e6` / `metal2vulkan e6a538c6b` executes Metal over Vulkan. Its own

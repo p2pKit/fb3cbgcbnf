@@ -51,6 +51,13 @@ Phase B **success (records the missing secrets)**, Phases C–E **skipped** —
   and lifecycle-tests the app, sets a simulated location, runs the UITA journey when a session is
   supplied, and records metrics.
 
+## Platform capability issues filed
+
+- <https://github.com/xtool-org/xtool/issues/495> — Xcode workspace / multi-target native project build support.
+- <https://github.com/xtool-org/xtool/issues/494> — Metal shader compilation / toolchain provisioning on Linux.
+
+These are capability-gap requests, not confirmed runtime defects; no application code is modified.
+
 ## Next actions (in order)
 
 1. Provision the two repository secrets above.
