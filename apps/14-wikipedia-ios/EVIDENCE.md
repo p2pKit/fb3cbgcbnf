@@ -371,3 +371,21 @@ error: ibtool: <view> has unsupported subelement(s)
 
 Published on
 <https://github.com/ios-linux/xtool/issues/42#issuecomment-7474252132>.
+
+## R18 — verification of x86sim `45d3996eac` (PR #61, simulated*Metrics)
+
+| Field | Value |
+|---|---|
+| Run | [47770562210](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47770562210) |
+| Toolchain | x86sim PR #61 (`45d3996eac`, OCI `sha256:64da8a60…`), runner `3c91310` |
+| Matrix | all five probes pass: 78 / 69 / 69 / 70 / 73 s |
+| Build | `simulated*Metrics` rejection gone; `WMFFindAndReplaceView.xib` now fails on `<button>` attribute `enabled` |
+| Runtime | device booted (347 s), harness installed (38 s) and launched; UITA snapshot still returns no node list |
+
+```
+error: ibtool: <button> has unsupported attribute(s) ['enabled']
+       (WMFFindAndReplaceView.xib object #2)
+```
+
+Published on
+<https://github.com/ios-linux/xtool/issues/42#issuecomment-7475342145>.

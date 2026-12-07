@@ -279,8 +279,18 @@ error: ibtool: <view> has unsupported subelement(s)
 ```
 
 Those are design-time only and should be ignored — reported in the same issue
-(<https://github.com/ios-linux/xtool/issues/42#issuecomment-7474252132>). The
-5-package matrix remains green (45/39/39/39/40 s) on this build.
+(<https://github.com/ios-linux/xtool/issues/42#issuecomment-7474252132>).
+
+**x86sim `45d3996eac` (PR #61)** removed that rejection: the `simulated*Metrics`
+error is gone and the same XIB advances to a single standard attribute,
+`<button enabled>` (see <https://github.com/ios-linux/xtool/issues/42#issuecomment-7475342145>).
+The 5-package matrix remains green (78/69/69/70/73 s).
+
+The pattern is now clear and worth stating: `ibtool`'s attribute policy is
+*strict-per-attribute*, so each fix reveals the next ordinary Interface Builder
+key (`customClass` → `simulated*Metrics` → `button.enabled`). A warn-and-drop
+policy for unknown attributes on standard views/controls would end the sequence;
+the recommendation is in the issue.
 
 With `8687ca425` the shims execute the real tools and asset catalogs compile; the
 failure at that revision was an empty `HOME`. Evidence:
