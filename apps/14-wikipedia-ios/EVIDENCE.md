@@ -96,3 +96,59 @@ Probe design (`audit/swb-resource-probe.sh`), each package is 12 lines of Swift:
 The comparison between `plain`/`strings` and `assets`/`xib`/`coredata` is what
 attributes the R3 failure to the resource pipeline rather than to Swift
 compilation or the Darwin SDK.
+
+Observed in R4:
+
+```
+plain     exit=0 seconds=67
+strings   exit=1 seconds=0    (probe bug: manifest needs defaultLocalization)
+assets    exit=1 seconds=2    actool  ... is not an executable file
+xib       exit=1 seconds=0    ibtool  ... is not an executable file
+coredata  exit=1 seconds=3    momc    ... is not an executable file
+```
+
+`harness-loc-debug exit=0 seconds=113` produced
+`WikipediaLocalizationHarness.app`, so the strings-only slice of the
+application's own code builds on the pinned toolchain.
+
+Runtime in R4 was blocked before boot:
+
+```
+x86sim-prepare exit=126  Too many levels of symbolic links (.../x86sim-ci/bin/x86sim)
+```
+
+caused by re-running `x86sim-ci.sh install installed` when the runner had
+already installed the same tree.
+
+## R5 — runtime attempt after reusing the runner's install
+
+| Field | Value |
+|---|---|
+| Run | [47731373931](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47731373931) |
+| Inputs | `phase=runtime, mode=both, fetch_ios_runtime=true` |
+| Result | job success; no device booted |
+| Artefact | `campaign-14-wikipedia-ios-evidence` |
+| Findings | strings-only harness rebuilt (91 s); `x86sim prepare` fails its setup check because Apple's simulator parts are absent |
+
+```
+fail  Apple's simulator parts  Apple's simulator parts (SimulatorHID, CoreSimulatorBridge) are not set up:
+      x86sim dev setup sdk --xip <Xcode.xip>
+ok    Darling              runs without root (user namespace)
+x86sim-aot: nothing to pre-translate yet
+x86sim-prepare exit=1 seconds=3
+```
+
+Also recorded (platform identity): `Swift 6.4.3`, `xtool ios-linux-4af76c880729`,
+`clang 20.1.2`, SDK triples `arm64-apple-ios`, `arm64-apple-ios-simulator`,
+`x86_64-apple-ios-simulator`; `ibtool` and `momc` absent from `PATH`, `actool`
+present at `ACTOOL_BIN`; the Darwin SDK `toolset/bin` carries only
+`dsymutil`, `ld64.lld`, `llvm-lib`, `orig/`.
+
+## R6 — runtime attempt with Apple's simulator parts installed
+
+| Field | Value |
+|---|---|
+| Run | [47733173827](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47733173827) |
+| Inputs | `phase=runtime, mode=1x, fetch_ios_runtime=true` |
+| Change | runs `x86sim dev setup sdk --xip "$XCODE_APP_DIR"` before `prepare` |
+| Result | see `REPORT.md` §3 |
