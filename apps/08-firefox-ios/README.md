@@ -11,7 +11,7 @@ No application source, build configuration, dependency, toolchain, SDK or runtim
 
 | Verdict | Outcome |
 | --- | --- |
-| **Build** | **BLOCKED — unsupported build system** (Xcode project + Xcode-only generated code + Rust XCFramework + Node resource pipeline + six app extensions). External manifest attempt is expected to fail at the generated-code boundary; `BrowserKit/WebEngine` (SwiftPM) is the one positive cross-build probe. |
+| **Build** | **BLOCKED by four confirmed platform defects** (`ios-linux/xtool#24`, `#25`, `#26`, `#27`) plus two app-owned Xcode build phases. Empirically positive on this platform: `BrowserKit/WebEngine` cross-compiles (debug **and** release), the 229 MB Rust `MozillaRustComponents.xcframework` links, webpack emits all 11 user-script bundles, and Glean generates metrics. |
 | **Runtime** | NOT RUN — no `.app` exists to install |
 | **Feature** | NOT RUN — gated on runtime |
 | **Overall** | **BLOCKED (build system)**, not a platform defect |
@@ -31,6 +31,8 @@ Execution state and prerequisites: [`CHECKPOINT.md`](./CHECKPOINT.md).
 | `xtool.yml` | External Option A (v2 `host`) manifest — the best-effort attempt, documented as expected-to-fail |
 | `fixtures/` | Controlled local HTTP fixtures (12 pages + attachment/redirect/cookie/slow/echo endpoints + service worker) |
 | `tests/uita_suite.py` | Feature qualification through the accessibility tree |
+| `tests/generic_webview_probe.py` | Address-field/WKWebView probe for any browser-like app (SampleBrowser path) |
+| `run-qualification.sh` | The Phase B–E script executed by `campaign-14app-runner.yml` |
 | `tests/perf_stability.py` | 1x/2x launch, navigation, snapshot-latency, memory and stability metrics |
 
 ## Running it

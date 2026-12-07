@@ -1,6 +1,6 @@
 # Phase A Checkpoint — Agent 08 (Firefox for iOS)
 
-**Status:** Phase A complete. Phases B–E blocked at the preflight gate by missing repository secrets (documented below, with exact prerequisite).
+**Status:** Phase A complete; **Phase B executed empirically** (7 CI runs, see §7) and blocked by four confirmed platform defects filed in `ios-linux/xtool`. Phases C–E blocked upstream: no `.app` could be produced.
 **Branch:** `agent-08-firefox-ios` in `p2pKit/fb3cbgcbnf`
 **Date:** 2026-12-07
 
@@ -63,7 +63,7 @@ Fixture server validated locally: index 200, `Content-Disposition` attachment (1
 
 ---
 
-## 5. Blocker: repository secrets (verified, not assumed)
+## 5. Historical: repository secrets (RESOLVED centrally)
 
 `gh secret list -R p2pKit/fb3cbgcbnf` with the authenticated account (repository `permissions.admin = true`) returns **no secrets at all** (exit 0, empty output). Only one variable exists:
 
@@ -92,3 +92,33 @@ Without (1) the provisioner cannot even verify the pinned images; without (2) th
 3. If Attempt C succeeds, record the engine build as the one green Build signal.
 4. If a `.app` appears (not expected), the `runtime` job runs automatically: x86sim install/launch/lifecycle → ui-test-actions feature suite → 1x/2x performance; otherwise the `blocked` job records the runtime block.
 5. Re-run the duplicate check against `p2pKit/fb3cbgcbnf` issues before filing anything.
+
+
+---
+
+## 7. Empirical phase (Phase B) — executed
+
+All Phase B work now runs in `ios-linux/ios-linux-qualification` via `campaign-14app-runner.yml`
+(`run-qualification.sh` in this directory), with the pinned toolchain, decrypted Xcode 27.2 SDK and
+`x86sim dev setup swiftbuild` native `xcodebuild`, and **no secrets exposed** to the script.
+
+| Run | Established |
+| --- | --- |
+| 47727557306 | `npm ci` + `npm run build` pass; SwiftPM resolution of BrowserKit's 9 packages passes |
+| 47728574098 | WebEngine cross-compile **PASS** (debug); Rust XCFramework **link PASS**; Glean storage **PASS** |
+| 47730289764 | git-transport A/B **root cause**; Glean client **PASS** with `tags.yaml` |
+| 47731752937 | zero-dependency test-bundle repro **fails identically** → generic |
+| 47733055476 | one-file Obj-C repro isolates the SDK module-map defect |
+| 47734615778 | native `xcodebuild` plans the real 114-target project, then blocked by missing SDK stub |
+| 47736777378 | final matrix + SampleBrowser attempt (fails in its own sources) |
+
+Filed (all non-duplicate, `gh issue list -R ios-linux/xtool` checked first):
+
+* `ios-linux/xtool#27` — slim SDK omits `Platforms/*/Library/Application Support` stubs (+ `version.plist`), breaking Messages sticker-pack targets at planning.
+* `ios-linux/xtool#25` — SwiftPM test bundles: `Passed --strip-bitcode without --strip-bitcode-tool` (toolset `tools:null`).
+* `ios-linux/xtool#26` — v2 host Obj-C pass cannot build iOS 27.2 SDK modules (`requires feature found_incompatible_headers__check_search_paths`).
+* `ios-linux/xtool#24` — AppImage `LD_LIBRARY_PATH` leaks a stale bundled `libnghttp2` into child `git`, breaking SwiftPM HTTPS clones.
+* `ios-linux/xtool#28` — filed, then closed as a duplicate of #27 (cross-referenced).
+
+Not platform defects: Nimbus FML is macOS-only upstream (app-owned tooling), the Xcode-only build
+phases are app-owned, and `SampleBrowser` does not compile at this revision (app-side API drift).
