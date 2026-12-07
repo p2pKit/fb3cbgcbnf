@@ -42,18 +42,28 @@ pkg_root=$(find "$app_root/ios-export/build/SPMPackage" -maxdepth 3 -type d -nam
 } >> "$log"
 
 # ---------------------------------------------------------------- module maps/includes
-mapfile -t module_maps < <( { find "$export_root" "$pkg_root" -name 'module.modulemap' -type f 2>/dev/null || true; } | sort -u)
+# The package ships each Objective-C bridge twice (`OtherIncludes/<X>/module.modulemap`
+# and `Sources/<X>/include/module.modulemap`); declaring both redefines the module. Keep
+# exactly one map per module name, preferring the package target's own include directory.
+mapfile -t module_maps < <( { find "$export_root" "$pkg_root" -name 'module.modulemap' -type f 2>/dev/null || true; } \
+  | sort -u | grep -v '/OtherIncludes/' || true)
 include_dirs=()
 map_flags=()
+declare -A seen_module=()
 for map in "${module_maps[@]}"; do
+  name=$(sed -nE 's/^[[:space:]]*module[[:space:]]+"?([A-Za-z0-9_]+)"?.*/\1/p' "$map" | head -1)
+  [[ -n $name ]] || continue
+  [[ -n ${seen_module[$name]:-} ]] && continue
+  seen_module[$name]=$map
   include_dirs+=("$(dirname "$map")")
   map_flags+=("-Xcc" "-fmodule-map-file=$map")
 done
-# Kotlin/Native's own Swift Export runtime module map.
+# Kotlin/Native's own Swift Export runtime module map (only if the package did not supply it).
 kn_map="${XTOOL_WORK:-}/kn/konan/swift_export/kotlin_runtime/module.modulemap"
-if [[ -f $kn_map ]]; then
+if [[ -f $kn_map && -z ${seen_module[KotlinRuntime]:-} ]]; then
   include_dirs+=("$(dirname "$kn_map")")
   map_flags+=("-Xcc" "-fmodule-map-file=$kn_map")
+  seen_module[KotlinRuntime]=$kn_map
 fi
 {
   echo '--- module maps ---'
@@ -84,7 +94,7 @@ compile_one() {
   local module=$1 source=$2
   local include_flags=()
   local dir
-  for dir in "${include_dirs[@]}"; do include_flags+=(-I "$dir" -Xcc "-I$dir"); done
+  for dir in "${include_dirs[@]}"; do include_flags+=(-I "$dir"); done
   swiftc -target "$triple" -sdk "$sdkroot" -parse-as-library \
     -swift-version 5 -resource-dir "$swift_resources" \
     -Xfrontend -enable-cross-import-overlays \
