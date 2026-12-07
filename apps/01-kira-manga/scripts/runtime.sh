@@ -34,6 +34,7 @@ export X86SIM_OS_LOG=none LP_NUM_THREADS=2 X86SIM_OCR=0
 
 evidence="$RUNNER_TEMP/kira-runtime-$fidelity"
 mkdir -p "$evidence"/{logs,screens}
+work=$(mktemp -d "$RUNNER_TEMP/kira-work.XXXXXX")
 step "guest provision"
 bash "$qual/shared/setup/x86sim-userns.sh" >> "$evidence/logs/userns.log" 2>&1
 
@@ -109,7 +110,6 @@ sleep 8
 timeout 60 "$sim" --phone "$device" capture qa ring stop > "$evidence/logs/ring-stop.txt" || true
 
 step "UI Test Actions session"
-work=$(mktemp -d "$RUNNER_TEMP/kira-uita.XXXXXX")
 trap 'touch "$work/stop" 2>/dev/null || true; [[ -n ${session_pid:-} ]] && kill "$session_pid" 2>/dev/null || true; "$sim" stop "$device" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
 upstream="$work/ui-test-actions"
 cp -a "$uita" "$upstream"
