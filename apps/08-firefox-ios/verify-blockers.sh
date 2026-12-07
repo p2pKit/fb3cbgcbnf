@@ -100,11 +100,14 @@ import PackageDescription
 let package = Package(
     name: "GitProbe",
     platforms: [.iOS(.v15)],
+    products: [
+        .library(name: "GitProbeLib", targets: ["GitProbe"]),
+    ],
     dependencies: [
         .package(url: "https://github.com/apple/swift-argument-parser", from: "1.3.0"),
     ],
     targets: [
-        .executableTarget(
+        .target(
             name: "GitProbe",
             dependencies: [.product(name: "ArgumentParser", package: "swift-argument-parser")],
             path: "Sources/GitProbe"
@@ -112,15 +115,13 @@ let package = Package(
     ]
 )
 PKG
-cat > "$GP/Sources/GitProbe/main.swift" <<'SRC'
+cat > "$GP/Sources/GitProbe/GitProbe.swift" <<'SRC'
 import ArgumentParser
 
-struct GitProbe: ParsableCommand {
-    static let configuration = CommandConfiguration(commandName: "gitprobe")
-    func run() { print("git transport ok") }
+public struct GitProbe {
+    public init() {}
+    public func message() -> String { "git transport ok" }
 }
-
-GitProbe.main()
 SRC
 
 attempt "02-issue24-xtool-dev-build" 900 "$GP" xtool dev build -c debug --triple "$SIM_TRIPLE"
@@ -156,6 +157,24 @@ attempt "03-issue24-firefox-root" 600 "$FF" xtool dev build -c debug --triple "$
 cat "$EVIDENCE_DIR/03-issue24-firefox-root.md"
 
 # --------------------------------------------------------------------------- #
+# diagnostic — how the new toolset resolves the destination
+# --------------------------------------------------------------------------- #
+section "diagnostic: build-system + destination resolution"
+attempt "03b-diag-default-buildsystem" 300 "$MINI" \
+  swift build --triple "$SIM_TRIPLE" --toolset "$SWIFT_SDK_BUNDLE/toolset-swb.json" -c debug --target Mini
+attempt "03c-diag-native-buildsystem" 300 "$MINI" \
+  swift build --build-system native --triple "$SIM_TRIPLE" --toolset "$SWIFT_SDK_BUNDLE/toolset-swb.json" -c debug --target Mini
+{
+  echo "# destination resolution"
+  echo
+  echo "default build system rc=$(rc_of 03b-diag-default-buildsystem)"
+  grep -m3 -E "unable to resolve run destination|error:" "$EVIDENCE_DIR/03b-diag-default-buildsystem.log" | cut -c1-200
+  echo
+  echo "native build system rc=$(rc_of 03c-diag-native-buildsystem)"
+  grep -m3 -E "unable to resolve run destination|error:|Build complete" "$EVIDENCE_DIR/03c-diag-native-buildsystem.log" | cut -c1-200
+} > "$EVIDENCE_DIR/03b-destination.md"
+
+# --------------------------------------------------------------------------- #
 # #25 — test bundles
 # --------------------------------------------------------------------------- #
 section "#25 minimal test-bundle repro"
@@ -189,7 +208,7 @@ final class MiniTests: XCTestCase {
 }
 SRC
 attempt "04-issue25-mini-tests" 900 "$MINI" \
-  swift build --triple "$SIM_TRIPLE" --toolset "$SWIFT_SDK_BUNDLE/toolset-swb.json" -c debug --build-tests
+  swift build --build-system native --triple "$SIM_TRIPLE" --toolset "$SWIFT_SDK_BUNDLE/toolset-swb.json" -c debug --build-tests
 {
   echo "# #25 — minimal test bundle"
   echo
@@ -207,7 +226,7 @@ cat "$EVIDENCE_DIR/04-issue25-mini.md"
 
 section "#25 BrowserKit --build-tests (Firefox's own package)"
 attempt "05-issue25-browserkit-tests" 2400 "$FF/BrowserKit" \
-  swift build --triple "$SIM_TRIPLE" --toolset "$SWIFT_SDK_BUNDLE/toolset-swb.json" -c debug --build-tests
+  swift build --build-system native --triple "$SIM_TRIPLE" --toolset "$SWIFT_SDK_BUNDLE/toolset-swb.json" -c debug --build-tests
 {
   echo "# #25 — BrowserKit test bundles"
   echo
@@ -276,7 +295,7 @@ cat "$EVIDENCE_DIR/06-issue26-objc.md"
 # --------------------------------------------------------------------------- #
 section "regression: BrowserKit/WebEngine"
 attempt "07-regression-webengine" 1200 "$FF/BrowserKit" \
-  swift build --triple "$SIM_TRIPLE" --toolset "$SWIFT_SDK_BUNDLE/toolset-swb.json" -c debug --target WebEngine
+  swift build --build-system native --triple "$SIM_TRIPLE" --toolset "$SWIFT_SDK_BUNDLE/toolset-swb.json" -c debug --target WebEngine
 {
   echo "rc=$(rc_of 07-regression-webengine)"
   tail -3 "$EVIDENCE_DIR/07-regression-webengine.log"
