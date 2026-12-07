@@ -285,8 +285,16 @@ CAPTURE_TIMEOUT=1800 run_capture "x86sim dev setup metal" "$EVIDENCE_DIR/metal-s
 # Private forwarding wrappers: xcodebuild/Swift Build spawn `metal` by name.
 METAL_BIN="$WORK_DIR/metal-bin"
 mkdir -p "$METAL_BIN"
+DARLING_BIN="$(command -v darling 2>/dev/null || true)"
 for tool in metal metallib; do
-  printf '#!/bin/sh\nexec "%s" tool %s "$@"\n' "$X86SIM_BIN" "$tool" > "$METAL_BIN/$tool"
+  {
+    echo '#!/bin/sh'
+    [ -n "$DARLING_BIN" ] && printf 'export X86SIM_DARLING=%q\n' "$DARLING_BIN"
+    [ -n "$DARLING_BIN" ] && printf 'export PATH=%q:"$PATH"\n' "$(dirname "$DARLING_BIN")"
+    [ -n "${X86SIM_DATA:-}" ] && printf 'export X86SIM_DATA=%q\n' "$X86SIM_DATA"
+    [ -n "${X86SIM_CACHE:-}" ] && printf 'export X86SIM_CACHE=%q\n' "$X86SIM_CACHE"
+    printf 'exec %q tool %s "$@"\n' "$X86SIM_BIN" "$tool"
+  } > "$METAL_BIN/$tool"
   chmod 755 "$METAL_BIN/$tool"
 done
 export PATH="$METAL_BIN:$HOME/.local/share/x86sim-dev/bin:$PATH"
@@ -461,12 +469,18 @@ if [ -n "${APP_PATH:-}" ] && [ -n "${X86SIM_BIN:-}" ]; then
     "${X86SIM_BIN}" device create --model "iPhone 17 Pro" om10
   CAPTURE_TIMEOUT=1200 run_capture "device start" "$EVIDENCE_DIR/device-start.txt" \
     "${X86SIM_BIN}" start om10 --wait 900
+  "${X86SIM_BIN}" wait home 900 >> "$EVIDENCE_DIR/device-start.txt" 2>&1 || true
   DEV="om10"
   echo "device=${DEV:-none}" | tee -a "$EVIDENCE_DIR/runtime.txt" >> "$LOG"
   if [ -n "${DEV:-}" ]; then
     "${X86SIM_BIN}" --phone "$DEV" fidelity fast > "$EVIDENCE_DIR/fidelity-1x.txt" 2>&1 || true
-    CAPTURE_TIMEOUT=600 run_capture "install app (1x)" "$EVIDENCE_DIR/install-1x.txt" \
-      "${X86SIM_BIN}" --phone "$DEV" install "$APP_PATH"
+    for attempt in 1 2 3; do
+      if CAPTURE_TIMEOUT=600 "${X86SIM_BIN}" --phone "$DEV" install "$APP_PATH" \
+           > "$EVIDENCE_DIR/install-1x.txt" 2>&1; then break; fi
+      echo "[install attempt $attempt failed]" >> "$EVIDENCE_DIR/install-1x.txt"
+      "${X86SIM_BIN}" wait home 300 >/dev/null 2>&1 || true
+      sleep 15
+    done
     "${X86SIM_BIN}" --phone "$DEV" location set 48.8584,2.2945 > "$EVIDENCE_DIR/location.txt" 2>&1 || true
     CAPTURE_TIMEOUT=180 run_capture "launch (1x)" "$EVIDENCE_DIR/launch-1x.txt" \
       "${X86SIM_BIN}" --phone "$DEV" launch app.organicmaps.debug
