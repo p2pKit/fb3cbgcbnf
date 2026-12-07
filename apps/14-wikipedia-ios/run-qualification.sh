@@ -74,21 +74,24 @@ grep -n 'app-src' "$WORK_DIR/harness/Package.swift" | tee "$EVIDENCE_DIR/harness
 # ---------------------------------------------------------------------------
 build_harness_debug() {
   log "harness Debug (arm64 simulator)"
-  ( cd "$WORK_DIR/harness" && xtool dev build --configuration debug \
-      --triple arm64-apple-ios-simulator --receipt "$EVIDENCE_DIR/receipt-debug.json" )
+  run_capped harness-debug 2700 bash -c \
+    "cd '$WORK_DIR/harness' && xtool dev build --configuration debug \
+      --triple arm64-apple-ios-simulator --receipt '$EVIDENCE_DIR/receipt-debug.json'"
   find "$WORK_DIR/harness" -maxdepth 3 -name '*.app' -type d | tee "$EVIDENCE_DIR/harness-app-paths.txt"
 }
 
 build_harness_release() {
   log "harness Release (arm64 simulator)"
-  ( cd "$WORK_DIR/harness" && xtool dev build --configuration release \
-      --triple arm64-apple-ios-simulator --receipt "$EVIDENCE_DIR/receipt-release-sim.json" )
+  run_capped harness-release-sim 2400 bash -c \
+    "cd '$WORK_DIR/harness' && xtool dev build --configuration release \
+      --triple arm64-apple-ios-simulator --receipt '$EVIDENCE_DIR/receipt-release-sim.json'"
 }
 
 build_device_ipa() {
   log "harness Release device .ipa"
-  ( cd "$WORK_DIR/harness" && xtool dev build --configuration release \
-      --triple arm64-apple-ios --ipa --receipt "$EVIDENCE_DIR/receipt-release-device.json" )
+  run_capped harness-device-ipa 2400 bash -c \
+    "cd '$WORK_DIR/harness' && xtool dev build --configuration release \
+      --triple arm64-apple-ios --ipa --receipt '$EVIDENCE_DIR/receipt-release-device.json'"
   find "$WORK_DIR/harness" -maxdepth 3 \( -name '*.ipa' -o -name '*.dSYM' -o -name '*.app' \) \
     | tee "$EVIDENCE_DIR/device-artifacts.txt"
 }

@@ -16,7 +16,7 @@ let package = Package(
     name: "WikipediaQualification",
     platforms: [.iOS(.v17)],
     products: [
-        .executable(name: "WikipediaQualification", targets: ["WikipediaQualification"])
+        .library(name: "WikipediaQualification", targets: ["WikipediaQualification"])
     ],
     dependencies: [
         .package(name: "WMFData", path: "../../../app-src/WMFData"),
@@ -24,7 +24,7 @@ let package = Package(
         .package(name: "WMFLocalizations", path: "../../../app-src/WMFLocalizations")
     ],
     targets: [
-        .executableTarget(
+        .target(
             name: "WikipediaQualification",
             dependencies: [
                 .product(name: "WMFData", package: "WMFData"),
