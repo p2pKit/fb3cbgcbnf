@@ -378,7 +378,9 @@ boot_device() { # <tag> <fidelity fast|high> <base> <pool>
 run_journeys() { # <tag> <device> <journeys> <output> <log>
   local tag=$1 device=$2 journeys=$3 output=$4 log=$5
   local token_file="$WORK_DIR/session-token-$tag"
-  openssl rand -hex 32 > "$token_file"; chmod 600 "$token_file"
+  # No trailing newline: the session hashes the token bytes, so the file must hold exactly
+  # the 64 hex characters the digest was computed over.
+  printf '%s' "$(openssl rand -hex 32)" > "$token_file"; chmod 600 "$token_file"
   (
     export UI_TEST_TOKEN_SHA256=$(openssl dgst -sha256 < "$token_file" | awk '{print $NF}')
     export UI_TEST_TARGET=ios UI_TEST_IOS_BACKEND=x86sim UI_TEST_IOS_X86SIM=x86sim
