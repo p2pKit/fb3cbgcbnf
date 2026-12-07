@@ -41,7 +41,38 @@ export X86SIM_CACHE=${X86SIM_CACHE:-/mnt/x86sim/cache}
 mkdir -p "$WORK_DIR/home" "$WORK_DIR/xdg/data" "$WORK_DIR/xdg/cache"
 # Swift Build launches resource tools with a stripped environment. x86Sim's
 # xcstringstool still needs HOME/XDG roots, so provide private, writable ones.
-for tool in xcstringstool momc ibtool; do
+export NNW_XSIM="$xsim"
+cat > "$WORK_DIR/bin/xcstringstool" <<'XCSTRINGS'
+#!/bin/sh
+outdir=
+prev=
+for arg in "$@"; do
+	case "$prev" in
+		--output-directory|-o) outdir=$arg ;;
+	esac
+	case "$arg" in
+		--output-directory=*|-o=*) outdir=${arg#*=} ;;
+	esac
+	prev=$arg
+done
+"$NNW_XSIM" tool xcstringstool "$@" || exit $?
+# Swift Build's builtin-copyStrings requires an encoding it can detect. Apple's
+# xcstringstool writes UTF-16 with a BOM; x86sim writes UTF-8 without one.
+if [ -n "$outdir" ] && [ -d "$outdir" ]; then
+	find "$outdir" -type f -name '*.strings' | while IFS= read -r file; do
+		magic=$(od -An -tx1 -N2 "$file" 2>/dev/null | tr -d ' \n')
+		[ "$magic" = "fffe" ] && continue
+		[ "$magic" = "feff" ] && continue
+		if iconv -f UTF-8 -t UTF-16LE "$file" > "$file.utf16" 2>/dev/null; then
+			{ printf '\377\376'; cat "$file.utf16"; } > "$file.new"
+			mv "$file.new" "$file"
+		fi
+		rm -f "$file.utf16"
+	done
+fi
+XCSTRINGS
+chmod 755 "$WORK_DIR/bin/xcstringstool"
+for tool in momc ibtool; do
 	cat > "$WORK_DIR/bin/$tool" <<EOF
 #!/bin/sh
 export HOME="\${HOME:-$WORK_DIR/home}"
@@ -49,7 +80,6 @@ export XDG_DATA_HOME="\${XDG_DATA_HOME:-$WORK_DIR/xdg/data}"
 export XDG_CACHE_HOME="\${XDG_CACHE_HOME:-$WORK_DIR/xdg/cache}"
 export X86SIM_DATA="\${X86SIM_DATA:-/mnt/x86sim/data}"
 export X86SIM_CACHE="\${X86SIM_CACHE:-/mnt/x86sim/cache}"
-mkdir -p "\$HOME" "\$XDG_DATA_HOME" "\$XDG_CACHE_HOME" 2>/dev/null || true
 exec "$xsim" tool $tool "\$@"
 EOF
 	chmod 755 "$WORK_DIR/bin/$tool"
