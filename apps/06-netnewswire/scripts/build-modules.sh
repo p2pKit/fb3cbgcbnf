@@ -215,17 +215,18 @@ done
 
 # External SwiftPM modules (for example Tidemark) are linked into their
 # parent dynamic products, but their .swiftmodule must still be visible to the
-# host compile. Collect the product module interfaces for this configuration.
+# host compile. Collect every distinct module interface the build produced,
+# preferring the product directory's directory-form interface.
 mkdir -p "$stage/modules"
-config_title=$([[ "$configuration" == release ]] && echo Release || echo Debug)
-platform_title=$([[ "$triple" == *simulator ]] && echo iphonesimulator || echo iphoneos)
-product_modules="$probe/.build/out/Products/${config_title}-${platform_title}/Modules"
-if [[ -d "$product_modules" ]]; then
-	while IFS= read -r mod; do
-		[[ -e "$mod" ]] || continue
-		cp -R "$mod" "$stage/modules/"
-	done < <(find -L "$product_modules" -maxdepth 1 -name '*.swiftmodule' 2>/dev/null | sort -u)
-fi
+while IFS= read -r mod; do
+	[[ -e "$mod" ]] || continue
+	base=${mod##*/}
+	if [[ -d "$stage/modules/$base" ]]; then
+		continue
+	fi
+	[[ -e "$stage/modules/$base" ]] && rm -rf "$stage/modules/$base"
+	cp -R "$mod" "$stage/modules/"
+done < <(find -L "$probe/.build" -name '*.swiftmodule' 2>/dev/null | sort -u)
 
 # The Swift modules import their package's ObjC target as a Clang module.
 # SwiftPM linked those objects into the parent dylib, so only the module map
@@ -275,6 +276,7 @@ done < <(find "$probe_app" "$probe/out" "$probe/.build" -maxdepth 6 -type d -nam
 	printf 'configuration=%s\ntriple=%s\n' "$configuration" "$triple"
 	printf 'frameworks=%s\n' "$(find "$stage/frameworks" -maxdepth 1 -name '*.framework' -printf '%f\n' | sort | tr '\n' ' ')"
 	printf 'resources=%s\n' "$(find "$res" -maxdepth 1 -printf '%f\n' | sort | tr '\n' ' ')"
+	printf 'modules=%s\n' "$(find "$stage/modules" -maxdepth 1 -printf '%f\n' | sort | tr '\n' ' ')"
 	printf 'probe_app=%s\n' "$probe_app"
 } > "$stage/logs/stage.txt"
 cat "$stage/logs/stage.txt"
