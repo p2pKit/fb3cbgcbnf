@@ -185,7 +185,18 @@ def main() -> int:
             click_first(ui, selectors({"label": "Don’t Allow"}, {"label": "Don't Allow"},
                                       {"label": "Allow"}, {"label": "OK"}), timeout_ms=6000)
         except Exception:  # noqa: BLE001
-            pass
+            # SpringBoard alerts are outside the app's AX window; tap the
+            # "Don't Allow" button in viewport coordinates (1x reference:
+            # 127,518 on a 402x874 display).
+            try:
+                info = reply(ui, "device.info", {})
+                viewport = info.get("viewport") or {}
+                width = float(viewport.get("width") or 402)
+                scale = width / 402.0
+                reply(ui, "pointer.click", {"x": round(127 * scale), "y": round(518 * scale)})
+            except Exception:  # noqa: BLE001
+                pass
+        time.sleep(1)
         screenshot(ui, evidence, "01b-after-alert")
 
         # -- add the local HTTP RSS feed -------------------------------------------
