@@ -83,6 +83,21 @@ for lib in "$probe_app"/Frameworks/lib*.dylib; do
 	lib_for[$base]=$lib
 done
 
+# Swift Build places the real dynamic products in PackageFrameworks; the
+# top-level libX.dylib files are 1 KB linker stubs. Prefer the framework.
+config_title=$([[ "$configuration" == release ]] && echo Release || echo Debug)
+platform_title=$([[ "$triple" == *simulator ]] && echo iphonesimulator || echo iphoneos)
+package_frameworks="$probe/.build/out/Products/${config_title}-${platform_title}/PackageFrameworks"
+if [[ -d "$package_frameworks" ]]; then
+	while IFS= read -r fw; do
+		name=${fw##*/}
+		name=${name%.framework}
+		if [[ -f "$fw/$name" ]]; then
+			lib_for[$name]="$fw/$name"
+		fi
+	done < <(find -L "$package_frameworks" -maxdepth 1 -type d -name '*.framework' 2>/dev/null | sort)
+fi
+
 # Merge products from the SwiftPM build tree (the probe app may be partial).
 while IFS= read -r lib; do
 	base=${lib##*/}
