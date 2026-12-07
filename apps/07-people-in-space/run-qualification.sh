@@ -240,9 +240,9 @@ manifest_src, app_root, stage = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.a
 data = yaml.safe_load(manifest_src.read_text())
 host = data["host"]
 
-generated = sorted(p for p in (app_root / "ios-export/build").rglob("*.swift") if p.is_file())
-if generated:
-    host["sources"] = list(host.get("sources", [])) + [str(p) for p in generated]
+# The exported Swift modules are compiled separately (scripts/assemble-swift-export.sh)
+# and consumed through -I; adding their sources here would compile them twice.
+generated = []
 
 modules_dir = stage / "swift-modules"
 flags = ["-I", str(modules_dir if modules_dir.is_dir() and any(modules_dir.glob("*.swiftmodule")) else stage / "modules"),
