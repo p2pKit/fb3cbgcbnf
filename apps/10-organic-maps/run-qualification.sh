@@ -158,7 +158,7 @@ cat > "$SPM_DIR/xtool.yml" <<'YAML'
 version: 1
 bundleID: dev.qualification.probe
 YAML
-cat > "$SPM_DIR/Sources/ProbeApp/main.swift" <<'SWIFT'
+cat > "$SPM_DIR/Sources/ProbeApp/App.swift" <<'SWIFT'
 import SwiftUI
 
 @main
@@ -298,6 +298,9 @@ section "8. Classification"
 SPM_OK=no; [ -n "${SPM_APP:-}" ] && SPM_OK=yes
 OM_APP_OK=no; [ -n "$(find "$OM_DIR" -maxdepth 6 -name '*.app' -type d 2>/dev/null | head -1)" ] && OM_APP_OK=yes
 METAL_IN_STORE=no; [ -n "${metal_bin:-}" ] && METAL_IN_STORE=yes
+NATIVE_OK=no; grep -q '\[link_exit=0\]' "$EVIDENCE_DIR/native-probe.txt" 2>/dev/null && NATIVE_OK=yes
+CMAKE_OK=no; grep -q '\[build_exit=0\]' "$EVIDENCE_DIR/cmake-probe.txt" 2>/dev/null && CMAKE_OK=yes
+WORKSPACE_FLAG=no; grep -q "Unknown option '--workspace'" "$EVIDENCE_DIR/om-workspace-attempt.log" 2>/dev/null && WORKSPACE_FLAG=unsupported
 {
   echo "# Organic Maps — empirical run summary"
   echo
@@ -311,8 +314,9 @@ METAL_IN_STORE=no; [ -n "${metal_bin:-}" ] && METAL_IN_STORE=yes
   echo "| SwiftPM baseline (xtool + slim SDK) | $([ "$SPM_OK" = yes ] && echo PASS || echo FAILED) | \`spm-probe.log\`, \`spm-probe-apps.txt\` |"
   echo "| 43-project workspace | $([ "$OM_APP_OK" = yes ] && echo PASS || echo BLOCKED) | \`om-workspace-attempt.log\`, \`om-scheme-attempt.log\` |"
   echo "| Metal toolchain | $([ "$METAL_IN_STORE" = yes ] && echo PRESENT-IN-STORE || echo ABSENT) | \`metal-probe.txt\`, \`metal-exec-attempt.txt\` |"
-  echo "| Native C++23/ObjC++ | see log | \`native-probe.txt\` |"
-  echo "| CMake iOS cross-compile | see log | \`cmake-probe.txt\` |"
+  echo "| Workspace/scheme flags | ${WORKSPACE_FLAG:-see log} | \`om-workspace-attempt.log\` |"
+  echo "| Native C++23/ObjC++ | $([ "$NATIVE_OK" = yes ] && echo PASS || echo FAILED) | \`native-probe.txt\` |"
+  echo "| CMake iOS cross-compile | $([ "$CMAKE_OK" = yes ] && echo PASS || echo FAILED) | \`cmake-probe.txt\` |"
   echo "| Phases C-E | $([ -n "$APP_PATH" ] && echo STARTED || echo NOT-RUN) | \`runtime.txt\` |"
   echo
   echo "Classification is empirical only; absent stages are marked BLOCKED/NOT-RUN, never PASS."
