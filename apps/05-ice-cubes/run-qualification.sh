@@ -309,38 +309,20 @@ else
     local out="$EVIDENCE_DIR/phase-cde/$fid"
     mkdir -p "$out"
 
-    run_step "runtime:$fid:prepare" 1400 bash "$CI_SCRIPT" prepare
-    # `prepare` exits non-zero while any "setup needed" item remains, yet the runtime and Apple's
-    # simulator parts may already be in place. Record it and try to boot anyway; a boot failure is
-    # the real gate.
-    PREPARE_STATE=$(journal_status "runtime:$fid:prepare")
-
-    # `x86sim-ci.sh boot` writes devices=/device=/pool= to $GITHUB_OUTPUT and prints the names, but
-    # it checks pool readiness immediately after `pool up`, which can race a slow CPU-only boot
-    # ("no device of pool ci reached its home screen"). Treat its exit as advisory and poll the pool
-    # for a ready phone ourselves.
-    local boot_out names device
-    boot_out="$WORK_DIR/boot-output-$fid"; : > "$boot_out"
-    GITHUB_OUTPUT="$boot_out" bash "$CI_SCRIPT" boot 1 > "$LOGS/boot-$fid.log" 2>&1 || true
-    names=$(tail -1 "$LOGS/boot-$fid.log")
-    device=$(sed -n 's/^device=//p' "$boot_out" | head -1)
-    [[ -n "$device" ]] || device=$(sed -n 's/^devices=//p' "$boot_out" | head -1 | cut -d, -f1)
-    if [[ -z "$device" ]]; then
-      for _ in $(seq 1 48); do   # up to 8 minutes of readiness polling
-        device=$("$X86SIM_BIN" pool status --pool "${X86SIM_CI_POOL:-ci}" --json 2>/dev/null \
-          | python3 -c 'import json,sys
-try:
-    d=json.load(sys.stdin)
-except Exception:
-    sys.exit(1)
-print(next((m["phone"] for m in d.get("members",[]) if m.get("ready")), ""))' 2>/dev/null || true)
-        [[ -n "$device" ]] && break
-        sleep 10
-      done
-    fi
-    if [[ -z "$device" || ! "$device" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]]; then
-      why=$(grep -E "^fail |setup needed|no device of pool|die" "$LOGS/runtime_${fid}_prepare.log" "$LOGS/boot-$fid.log" 2>/dev/null | head -3 | tr '\n' ' ')
-      journal "runtime:$fid:boot" "failed" 0 "" "no ready device (prepare=$PREPARE_STATE; boot: ${names:0:140}; ${why})"
+    # x86sim's CI helper prepares a *saved base state* (`ci-base`) and boots from it. On this
+    # runner `prepare` stops at `x86sim aot update` (exit 1: "nothing to pre-translate yet"), so the
+    # base state is never created and `boot` dies with "saved restore ci-base: no saved state".
+    # Use the pinned CLI directly - the same sequence `cmd_prepare` uses for its base device - which
+    # needs no saved state and no pool.
+    local device="qa05-$fid"
+    run_step "runtime:$fid:create" 180 "$X86SIM_BIN" device create --model "$X86SIM_CI_MODEL" "$device"
+    run_step "runtime:$fid:fidelity" 120 "$X86SIM_BIN" fidelity "$device" "$fidelity"
+    run_step "runtime:$fid:start" 900 "$X86SIM_BIN" start "$device" --wait 120
+    run_step "runtime:$fid:wait-home" 1100 "$X86SIM_BIN" --phone "$device" wait home 900
+    if [[ "$(journal_status "runtime:$fid:wait-home")" != "ok" ]]; then
+      why=$(tail -3 "$LOGS/runtime_${fid}_wait-home.log" 2>/dev/null | tr '\n' ' ')
+      journal "runtime:$fid:boot" "failed" 0 "" "device $device never reached the home screen: ${why}"
+      "$X86SIM_BIN" device delete "$device" --stop >/dev/null 2>&1 || true
       return 0
     fi
     printf '%s\n' "$device" > "$WORK_DIR/device-$fid.txt"
@@ -412,10 +394,9 @@ READY
       journal "phaseDE:$fid" "blocked" 0 "" "UITA_DIR not present"
     fi
 
-    run_step "runtime:$fid:collect" 300 bash -c \
-      "X86SIM_CI_DIR='$X86SIM_CI_DIR' bash '$CI_SCRIPT' collect '$out/x86sim'"
-    run_step "runtime:$fid:down" 180 bash -c \
-      "X86SIM_CI_DIR='$X86SIM_CI_DIR' bash '$CI_SCRIPT' down --delete"
+    # No pool: capture the phone directly, then stop and delete it.
+    run_step "runtime:$fid:capture" 300 "$X86SIM_BIN" capture "$device" --out "$out/x86sim" --label "phase-$fid"
+    run_step "runtime:$fid:down" 180 "$X86SIM_BIN" device delete "$device" --stop
   }
 
   if [[ -n "$CI_SCRIPT" ]]; then
