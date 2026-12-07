@@ -81,7 +81,7 @@ def map_block(name: str, mapping, indent: str) -> str:
 def frameworks_block(device: bool) -> str:
     out = ["frameworks:"]
     for module in MODULES + ["Zip"]:
-        linkage = "dynamic"
+        linkage = "static"
         out += [
             "  - producer: prebuilt",
             f"    name: {q(module)}",

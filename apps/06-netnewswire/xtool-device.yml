@@ -240,76 +240,76 @@ frameworks:
   - producer: prebuilt
     name: "RSCore"
     frameworkPath: ".nnw-stage/frameworks/RSCore.framework"
-    linkage: dynamic
+    linkage: static
   - producer: prebuilt
     name: "RSDatabase"
     frameworkPath: ".nnw-stage/frameworks/RSDatabase.framework"
-    linkage: dynamic
+    linkage: static
   - producer: prebuilt
     name: "RSParser"
     frameworkPath: ".nnw-stage/frameworks/RSParser.framework"
-    linkage: dynamic
+    linkage: static
   - producer: prebuilt
     name: "RSWeb"
     frameworkPath: ".nnw-stage/frameworks/RSWeb.framework"
-    linkage: dynamic
+    linkage: static
   - producer: prebuilt
     name: "Account"
     frameworkPath: ".nnw-stage/frameworks/Account.framework"
-    linkage: dynamic
+    linkage: static
   - producer: prebuilt
     name: "Articles"
     frameworkPath: ".nnw-stage/frameworks/Articles.framework"
-    linkage: dynamic
+    linkage: static
   - producer: prebuilt
     name: "ArticlesDatabase"
     frameworkPath: ".nnw-stage/frameworks/ArticlesDatabase.framework"
-    linkage: dynamic
+    linkage: static
   - producer: prebuilt
     name: "ActivityLog"
     frameworkPath: ".nnw-stage/frameworks/ActivityLog.framework"
-    linkage: dynamic
+    linkage: static
   - producer: prebuilt
     name: "CloudKitSync"
     frameworkPath: ".nnw-stage/frameworks/CloudKitSync.framework"
-    linkage: dynamic
+    linkage: static
   - producer: prebuilt
     name: "ErrorLog"
     frameworkPath: ".nnw-stage/frameworks/ErrorLog.framework"
-    linkage: dynamic
+    linkage: static
   - producer: prebuilt
     name: "FeedFinder"
     frameworkPath: ".nnw-stage/frameworks/FeedFinder.framework"
-    linkage: dynamic
+    linkage: static
   - producer: prebuilt
     name: "Secrets"
     frameworkPath: ".nnw-stage/frameworks/Secrets.framework"
-    linkage: dynamic
+    linkage: static
   - producer: prebuilt
     name: "SyncDatabase"
     frameworkPath: ".nnw-stage/frameworks/SyncDatabase.framework"
-    linkage: dynamic
+    linkage: static
   - producer: prebuilt
     name: "NewsBlur"
     frameworkPath: ".nnw-stage/frameworks/NewsBlur.framework"
-    linkage: dynamic
+    linkage: static
   - producer: prebuilt
     name: "RSTree"
     frameworkPath: ".nnw-stage/frameworks/RSTree.framework"
-    linkage: dynamic
+    linkage: static
   - producer: prebuilt
     name: "HTMLMetadata"
     frameworkPath: ".nnw-stage/frameworks/HTMLMetadata.framework"
-    linkage: dynamic
+    linkage: static
   - producer: prebuilt
     name: "ArticleExtractor"
     frameworkPath: ".nnw-stage/frameworks/ArticleExtractor.framework"
-    linkage: dynamic
+    linkage: static
   - producer: prebuilt
     name: "Images"
     frameworkPath: ".nnw-stage/frameworks/Images.framework"
-    linkage: dynamic
+    linkage: static
   - producer: prebuilt
     name: "Zip"
     frameworkPath: ".nnw-stage/frameworks/Zip.framework"
-    linkage: dynamic
+    linkage: static
