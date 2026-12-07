@@ -1,9 +1,9 @@
 # REPORT — WireGuard for Apple Platforms (`WireGuard/wireguard-apple`)
 
-**Agent 11** · independent, strictly read-only compatibility qualification
-**Application revision:** `2fec12a6e1f6e3460b6ee483aa00ad29cddadab1` (branch `master`, committed 2023-02-15)
+**Agent 11** · independent, strictly read-only qualification
+**Application revision:** `2fec12a6e1f6e3460b6ee483aa00ad29cddadab1` (`master`, 2023-02-15, MIT)
 **Campaign repo:** `p2pKit/fb3cbgcbnf`, branch `agent-11-wireguard-apple`
-**Workflow run:** https://github.com/p2pKit/fb3cbgcbnf/actions/runs/47726207103 (preflight only — see §2)
+**Execution:** `ios-linux/ios-linux-qualification` → `campaign-14app-runner.yml`, free `ubuntu-24.04` runners only
 
 ---
 
@@ -11,241 +11,290 @@
 
 | Dimension | Verdict | Basis |
 |---|---|---|
-| **Build qualification** | **BLOCKED — not attempted** | Neither `xtool` nor the iOS SDK can be obtained: `secrets.QUALIFICATION_COMPONENT_AGE_IDENTITY` and `secrets.IOS_LINUX_GHCR_TOKEN` are not provisioned in `p2pKit/fb3cbgcbnf`. Both private GHCR images return 401/403 without them. No `.app`, `.ipa` or `.dSYM` was produced and none is claimed. |
-| **Runtime qualification** (launch, lifecycle, `x86sim` install/launch, 1x/2x) | **BLOCKED — not executed** | No `.app` exists to install, and `x86sim` itself is behind the same private image (`qualification-x86sim-ci`). |
-| **Feature qualification** | **PARTIAL — static, complete; dynamic, blocked** | Full source/feature inventory, entitlement map, Go/SwiftPM/NE audit and a 30-step UI/lifecycle suite (22 asserting, 8 observational) are complete and committed. Zero dynamic feature observations were made, so no feature is reported as working or broken. |
-| **Overall** | **INCOMPLETE / BLOCKED on repository secrets** | Phase A complete, Phases B–E not runnable in this environment. The single blocking action is provisioning the two secrets in §2. |
+| **Build (xtool, Phase B)** | **PASS — with 4 documented fidelity deviations** | Debug + Release simulator `.app`, ARM64 iPhoneOS Release `.ipa` and `.dSYM` all produced from the pinned commit; static manifest audit 8/8; unit-test substitutes pass. |
+| **Runtime (x86sim, Phases C–E)** | **FAIL — application-level, reproduced faithfully** | The app installs and is launched, then dies in **`UIKitCore` `_UIApplicationEvaluateRuntimeIssueForNoSceneLifecycleAdoption` (`brk #0`, EXC_BREAKPOINT/SIGTRAP, 1.6–2.1 s)**. This is Apple's iOS 27 SDK rule (TN3187), not an `x86sim` failure: any iOS 27 device running an app built with the iOS 27 SDK behaves the same. |
+| **Feature (dynamic)** | **BLOCKED by the launch trap** | No screen of the app is ever shown, so none of the 30 UI/lifecycle assertions can pass; they fail as *consequences* of the trap (`front = com.apple.springboard`). |
+| **Feature (static)** | **PASS** | 63/63 compile inputs, entitlements/plists/strings verified, feature inventory complete. |
+| **Overall** | **Builds and installs on Linux; does not run on iOS 27.2 when built with the 27.2 SDK** | One blocking incompatibility, fully diagnosed (see §5 F1), plus two non-blocking app defects (F2, F3). |
 
-No platform defects were filed. The issue rubric (`BASELINE.md` §6) requires *reliable
-reproduction* and *harness-errors ruled out*; with zero executions neither criterion can be met,
-and filing an "it did not build" issue would misattribute a missing credential to `xtool`/`x86sim`.
+No defect was filed against the application (it is read-only) and no platform defect was invented
+for the launch trap, which is an Apple SDK mandate rather than a toolchain fault.
 
 ---
 
-## 2. The exact blocking prerequisite
+## 2. Environment actually used (pin drift is material)
 
-`gh secret list -R p2pKit/fb3cbgcbnf` → empty (re-checked after pushing this branch, and again
-after the workflow run). `gh variable list` → only `QUALIFICATION_COMPONENT_REGISTRY_REF`
-(present, correct digest).
+`BASELINE.md` pins `xtool 4af76c88` / `x86sim 0b82626e6`. During this session the campaign runner
+was rebuilt **three times**; each run records the pin it used in the job step name:
 
-| # | Name | Kind | Why it is required for this app specifically |
+| Run | xtool | x86sim | Outcome |
 |---|---|---|---|
-| 1 | `QUALIFICATION_COMPONENT_AGE_IDENTITY` | secret | Decrypts `ghcr.io/ios-linux/qualification-xcode-27.2-27b52-arm64@sha256:af4642ca…`. Without the Xcode 27.2 iOS SDK, `swiftc`/`clang` have no `UIKit`, `NetworkExtension`, `AVFoundation`, `Security` or `LocalAuthentication` headers, and the Go c-archive has no `<sys/socket.h>` for `ios/arm64`. `xtool sdk install --slim` cannot run. |
-| 2 | `IOS_LINUX_GHCR_TOKEN` | secret | `read:packages` on org `ios-linux`. `qualification-xtool-ci`, `qualification-x86sim-ci` and `qualification-xcode-*` are **private**: anonymous token endpoint → HTTP 401, and the local `gh` token (no org package scope) → HTTP 403 `DENIED`. Neither `xtool` nor the simulator can be pulled, and `shared/setup/receive-xcode-registry.sh` fails at `oras login`. |
-| 3 | `QUALIFICATION_COMPONENT_REGISTRY_REF` | variable | Already configured; no action. |
+| [47726207103](https://github.com/p2pKit/fb3cbgcbnf/actions/runs/47726207103) (early, repo-local) | 4af76c88 | 0b82626e6 | blocked: no repository secrets (before the central runner existed) |
+| [47731291796](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47731291796) | 4af76c88 | 0b82626e6 | build failed: C/ObjC pass could not build the SDK modules |
+| [47734872446](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47734872446) | 4af76c88 | 0b82626e6 | **first full build PASS** (Debug/Release/.ipa/.dSYM) |
+| [47746233939](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47746233939) | 9ce1fa468 | 69199475a | build PASS; runtime booted; app traps |
+| [47759215140](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47759215140) | eeb1eba1b | 595fa3a5f | build PASS; runtime booted; app traps; legacy-SDK variant ineffective |
 
-Once both secrets exist, the pushed workflow needs **no edits**: `preflight` flips `ready=true`
-and the `qualify` job runs the full sequence in §5.
+Everything below refers to the final run unless stated. The rebuilds are the reason the workaround
+for the C-compile module failure moved from a PATH-level `clang` shim (needed on `4af76c88`, see
+`ios-linux/xtool#26`) into declarative `xtool.yml` keys (`headerSearchPaths`, `extraObjCFlags`),
+which `9ce1fa468` added.
+
+Platform: Xcode 27.2 / 27B52 slim SDK, iOS 27.2 simulator runtime `24B8117`, Swift 6.4.3,
+LLVM/Clang 20, Go 1.26.11 (hosted tool cache), no GPU (llvmpipe).
 
 ---
 
-## 3. What was actually executed
+## 3. Build qualification (Phase B)
 
-| Activity | Result |
-|---|---|
-| Pin & license verification | ✅ `master` @ `2fec12a6…`, MIT, not archived, 228 tracked files |
-| Source inspection (targets, build phases, Go bridge, NE, entitlements) | ✅ complete — `INVENTORY.md` |
-| External `xtool.yml` (v2 original-host) authored & schema-checked against pinned `PackSchema` | ✅ 63/63 compile inputs; schema rules satisfied |
-| Static audit (`scripts/static-audit.py`) | ✅ 8/8 checks pass (see below) |
-| Workflow authored & linted (`actionlint 1.7.7`, Ruby YAML) | ✅ 0 findings |
-| Scripts syntax-checked (`bash -n`, `py_compile`) | ✅ |
-| Workflow run 47726207103 | ⚠️ `preflight` ✓ 5 s, `blocked` ✗ by design with the annotated prerequisite, `qualify` **skipped** |
-| Build / unit / install / launch / UI / 1x / 2x / performance | ❌ never started |
+Everything is built from a pristine checkout; the only file added to the app tree is the external
+`xtool.yml` (`git status` verified in-run).
 
-Static audit output (reproducible with `python3 scripts/static-audit.py --app-dir <checkout> --manifest xtool.yml`):
+### 3.1 Static manifest audit — 8/8
 
 ```
 PASS manifest sources exist: 63 inputs, 0 missing
 PASS manifest == WireGuardiOS Sources phase: pbxproj=63 manifest=63
-PASS bridging header includes resolve: 6 -I dirs; repo headers unresolved=none;
-     SDK/system headers left to the toolchain=['TargetConditionals.h','bzlib.h','mz64conf.h',
-     'stdint.h','wireguard-go-version.h','zlib.h']
+PASS bridging header includes resolve: 6 -I dirs; repo headers unresolved=none
 PASS plists parse: 4 files
 PASS UI assertion strings exist upstream: 14 strings checked
-PASS app entitlements declare packet-tunnel-provider: ['packet-tunnel-provider']
-PASS app entitlements declare an app group: ['group.$(APP_ID_IOS)']
-PASS extension Info.plist declares packet-tunnel point: com.apple.networkextension.packet-tunnel
+PASS app entitlements declare packet-tunnel-provider
+PASS app entitlements declare an app group
+PASS extension Info.plist declares packet-tunnel point
+```
+
+### 3.2 wireguard-go c-archive cross-compile (Go/CGO on Linux)
+
+The application's `PBXLegacyTarget` + macOS-shaped `Makefile` (needs `xcrun`, `lipo`, macOS
+`sed -i ''`) is replaced by `scripts/build-go-bridge.sh`, which does exactly what the Makefile does:
+
+| Item | Result |
+|---|---|
+| `GOOS=ios GOARCH=arm64`, simulator + device | ✅ **3 659 844 bytes** Mach-O arm64 archive, both triples |
+| Go toolchain | go1.26.11 (runner), `GOTOOLCHAIN=local`, private `GOPATH`/`GOMODCACHE` |
+| C compiler | clang 20, `-target arm64-apple-ios15.0[-simulator] -isysroot <SDK>` |
+| App's runtime patch (`goruntime-boottime-over-monotonic.diff`, `mach_absolute_time` → `mach_continuous_time`) | ✅ applied to a private GOROOT copy: `Hunk #1 succeeded at 620 with fuzz 2`, `…arm64.s at 144`, `…amd64.s at 89` |
+| `wireguard-go-version.h` | ✅ `#define WIREGUARD_GO_VERSION "1e2c3e5a"` (matches `go.mod`) |
+| Time | 19–36 s (simulator), 1–3 s (device, module cache warm) |
+
+**Architectural note that matters for the bundle:** at this commit the *application* target links
+**no** Go code — `project.pbxproj` puts `WireGuardAdapter.swift` and `libwg-go.a` in
+`WireGuardNetworkExtensioniOS` only. The app uses just the compile-time `WIREGUARD_GO_VERSION`
+string for its Settings row. The manifest therefore declares no `-lwg-go`; the c-archive is built
+because it is the extension's prerequisite and a platform capability in its own right.
+
+### 3.3 Products
+
+| Product | Size | Time | Notes |
+|---|---|---|---|
+| `WireGuard.app` (Debug, simulator arm64) | 2.9 MB | 57–91 s | ad-hoc signed, entitlements applied |
+| `WireGuard.app` (Release, simulator arm64) | 2.4 MB | 17–32 s | `Assets.car`, `Base.lproj`, 15 app icons, `_CodeSignature` |
+| `WireGuard.ipa` (Release, **arm64 iphoneos**) | 2.2 MB | 64–106 s | unsigned; `Payload/WireGuard.app/`, **no `PlugIns/`** (see §7) |
+| `WireGuard.app.dSYM` | — | — | Release symbols, kept per target |
+
+Bundle identity (`bundle-info.json`): `CFBundleIdentifier = com.wireguard.qualification.ios`,
+`CFBundleExecutable = WireGuard`, `1.0.16 (27)`, `MinimumOSVersion = 15.0`, `UIDeviceFamily = [1,2]`,
+`CFBundleSupportedPlatforms = [iPhoneSimulator]`, app group `group.com.wireguard.qualification.ios`.
+IPA binary: `magic=0xfeedfacf cputype=0x100000c` → **arm64**.
+
+### 3.4 SwiftPM evaluation (negative, app-side)
+
+`swift package dump-package` fails on the application's own manifest:
+
+```
+Package.swift:9:17: error: 'v12' is unavailable   (requires PackageDescription 5.5)
+Package.swift:10:15: error: 'v15' is unavailable  (requires PackageDescription 5.5)
+```
+
+`Package.swift` declares `swift-tools-version:5.3` but uses `.macOS(.v12)`/`.iOS(.v15)`. This is an
+**application defect**, reproducible with any SwiftPM (macOS included); it is not a cross-compile
+limitation. The `swift build --swift-sdk darwin --triple arm64-apple-ios-simulator` step therefore
+cannot run (recorded FAIL, cause above).
+
+### 3.5 Unit tests
+
+The repository declares **no XCTest/XCUITest targets** (verified: 0 occurrences of
+`com.apple.product-type.bundle.unit-test` and `.ui-testing` in `project.pbxproj`). Its only test
+artifact, `Sources/Shared/Logging/test_ringlogger.c`, **does not compile** at the pinned commit
+(calls `view_lines_from_cursor()` with 3 arguments; the header declares 4). A harness probe
+(`scripts/ringlogger_probe.c`, written against the pinned header) builds and passes:
+
+```
+PASS: ring buffer readable across processes (2 lines)   # write → fork → read back
 ```
 
 ---
 
-## 4. Build-system analysis (what an unblocked run will exercise, and why it is shaped this way)
+## 4. Runtime qualification (Phases C–E)
 
-### 4.1 The `.xcodeproj` is not buildable by `xtool` — external manifest is the only honest route
+### 4.1 Device bring-up (x86sim)
 
-The pinned `xtool` (rev `4af76c88`) supports two layouts: a SwiftPM package (+ optional
-`xtool.yml` v1) and an **`xtool.yml` v2 "original host"** manifest that compiles an existing
-app's sources directly (`OriginalHostBuildOperation`/`OriginalHostCompiler`). There is no
-`.xcodeproj`/`xcodebuild` emulation, and v2 explicitly refuses to auto-discover source phases:
+| Step | Result |
+|---|---|
+| `x86sim check` | ✅ Apple's simulator parts present (CoreSimulator 1174.21 from Xcode.xip), Darling runs unprivileged, no GPU → llvmpipe |
+| `x86sim runtime fetch 24B8117` | ✅ 8.3 GB, 264–747 s |
+| `x86sim device create --model "iPhone 17 Pro"` | ✅ 0 s |
+| `x86sim start --wait 180` + `wait home 840` | ✅ home screen in 168–294 s |
+| `x86sim install WireGuard-release.app` | ✅ |
+| `x86sim launch com.wireguard.qualification.ios` | ✅ starts, then **SIGTRAP after 1.59–2.13 s** |
+| `app-state` | `running: false`, `last_exit: SIGTRAP` |
 
-> `xtool.yml (v2): explicit 'host.sources' are required for Linux compilation (Xcode project phase discovery is not yet automatic …)`
+### 4.2 The launch trap, diagnosed
 
-So `apps/11-wireguard-apple/xtool.yml` reproduces the `WireGuardiOS` target by hand: the same 63
-compile inputs, the same bridging header, the same four resource classes (asset catalog,
-`LaunchScreen.storyboard` via `x86sim tool ibtool`, compiled `.strings` via the app's own
-localisations, four document icons), the same `Info.plist`/entitlements, `PRODUCT_NAME =
-WireGuard`, `IPHONEOS_DEPLOYMENT_TARGET = 15.0`, `SWIFT_VERSION = 5.0` (Swift 5 language mode).
-The manifest is verified to be *exactly* the target's Sources phase, so a silently dropped file
-cannot pass — that is the static check `manifest == WireGuardiOS Sources phase`.
+`x86sim launch --console` + `x86sim debug … --batch -o continue -o "thread backtrace all"` (with the
+simulator Release dSYM):
 
-### 4.2 Two target-set gaps that are toolchain limits, not app defects
+```
+Process stopped
+* thread #1, stop reason = EXC_BREAKPOINT (code=1, subcode=0xd4200000)
+    frame #0: 0x00000001c47c6c48 UIKitCore`___UIApplicationEvaluateRuntimeIssueForNoSceneLifecycleAdoption_block_invoke + 712
+UIKitCore`___UIApplicationEvaluateRuntimeIssueForNoSceneLifecycleAdoption_block_invoke:
+-> 0x1c47c6c48 <+712>: brk    #0
+```
 
-| Gap | Evidence | Classification |
+Apple's rule, quoted from *Transitioning to the UIKit scene-based life cycle*:
+
+> "Adopting the scene-based life cycle is required. Beginning in iOS 27 … apps built with the latest
+> SDK must adopt the scene-based life cycle or they fail to launch."
+
+The app (2023) creates its window in `AppDelegate.willFinishLaunchingWithOptions` and has **no
+`UIApplicationSceneManifest`** and no `application(_:configurationForConnecting:options:)`. Built
+with the iOS 27.2 SDK, UIKit asserts at launch — on this simulator exactly as it would on a device.
+**`x86sim` reproduced the on-device behaviour faithfully**, including the trap symbol.
+
+### 4.3 Attempt to separate "app vs platform" (legacy SDK-version variant)
+
+To exercise the app's own logic, the same sources were linked a second time with the recorded SDK
+version lowered (what the app's original toolchain would have produced):
+
+| Attempt | Flag set | Result |
 |---|---|---|
-| **App extension cannot be expressed.** `WireGuardNetworkExtensioniOS` (`com.apple.product-type.app-extension`, `PKT` tunnel point) is a second product. In v2 host mode `xtool` assembles **one** app bundle; the `extensions:` key is only consumed by the SwiftPM planner (`Planner.createPlan`), which v2 never calls. | upstream `Planner.swift` vs `OriginalHostBuildOperation.swift` at pin | **`xtool` limitation** → the produced `.app` has no `PlugIns/WireGuardNetworkExtension.appex`, therefore **no real VPN tunnel can be started even on a device-side build attempt** |
-| **`PBXLegacyTarget` (External Build System) cannot run.** Both bridge targets invoke `/usr/bin/make` with `xcrun --show-sdk-path`, `lipo`, and macOS `sed -i ''`, and rely on Xcode-injected `DEPLOYMENT_TARGET_CLANG_*`. | `project.pbxproj` + `Sources/WireGuardKitGo/Makefile` | **macOS toolchain assumption** → replaced by `scripts/build-go-bridge.sh`, which performs the same four steps (private GOROOT copy + the app's own runtime patch, version header, `go build -buildmode c-archive` with CGO, staging) |
+| 1 | `-sdk_version 18.0` | link succeeded but ignored: `LC_BUILD_VERSION sdk` stayed `27.2.0` → same trap |
+| 2 | `-platform_version ios-simulator 15.0 18.0` | ignored by the driver/linker: `sdk=27.2.0` → same trap |
 
-The manifest is therefore *deliberately* app-only. Reporting "the extension does not build" as a
-platform bug would be wrong; it is a measured expressiveness limit of the pinned manifest schema.
+Verified by parsing `LC_BUILD_VERSION` of both binaries in-run (`build/lc-build-version.txt`). No
+supported way exists here to emit a pre-27 SDK stamp with the pinned SDK; rewriting the Mach-O's
+load command by hand would be binary patching and was rejected as out of policy.
 
-### 4.3 Go / cgo cross-compile — the highest-risk item, and how it is made falsifiable
+### 4.4 UI / lifecycle suite (30 steps) and performance
 
-`api-apple.go` is the only bridge between `wireguard-go` and Apple's packet-tunnel model. The
-harness reproduces the Makefile exactly, including the app's own `goruntime-boottime-over-monotonic.diff`
-(which rewrites `mach_absolute_time` → `mach_continuous_time` so timers account for device sleep —
-a semantic change, not cosmetic). Known failure modes are surfaced as distinct exit codes rather
-than papered over:
+The suite runs (both fidelities) but every assertion fails for the same reason:
 
-| Risk | Handling |
-|---|---|
-| Go runtime layout drifted since the 2020-era diff | `patch` runs with the Makefile's own flags; non-zero exit ⇒ `exit 4` with the real patch output. No silent fallback to an unpatched runtime. |
-| `xcrun` absent ⇒ empty `SDKROOT` | `--sdkroot` / auto-discovery under `~/.swiftpm/swift-sdks/*/Platforms/*/Developer/SDKs/`; a CC wrapper pins `-target arm64-apple-ios{15.0,-simulator}` and `-isysroot`. |
-| `-arch` ignored on a Linux host | never relied upon: the target triple is explicit in the wrapper. |
-| Module downloads | `GOPATH`/`GOMODCACHE` inside the build dir (disk-backed, never `/tmp`), `GOTOOLCHAIN=local`. |
-| Wrong/empty archive | size floor (1 MiB), `llvm-objdump --archive-headers`, JSON receipt with the derived `WIREGUARD_GO_VERSION`. |
+```
+launch: app is the frontmost app (not SpringBoard)   FAIL  front='com.apple.springboard'
+launch: app process still running                    FAIL  running=False
+list: simulator mock tunnels present (>=5)           FAIL  labels = home-screen icons
+toggle: status switch found on 'demo' row            FAIL  no switch element
+```
 
-The visible end-to-end proof is independent of the VPN: `SettingsTableViewController` renders the
-compile-time `WIREGUARD_GO_VERSION` (derived from `go.mod`, expected prefix `1e2c3e5a`) — so a
-launched app either shows the bridge's version or it does not.
-
-### 4.4 SwiftPM route (evaluated, but not a full app path)
-
-`Package.swift` declares `WireGuardKit` only, and upstream's README states the Go bridge "cannot
-build it automatically due to Swift package manager limitations". The pinned manifest test is
-`swift package dump-package` plus `swift build --swift-sdk arm64-apple-ios-simulator`; a library
-product needs no final link, so this measures whether the package's Swift/C compile under the
-Linux toolchain. It does **not** produce the app (no bridging header, no UIKit app main, no
-resources), which is why the v2 host manifest is the primary route. Both are recorded, neither is
-overstated.
-
-### 4.5 The untracked developer configuration
-
-`Config.xcconfig` `#include`s `Developer.xcconfig`, which is `.gitignore`d and in the template only
-defines `DEVELOPMENT_TEAM`, `APP_ID_IOS`, `APP_ID_MACOS`. The project therefore **cannot configure
-itself from a clean clone** even on macOS. The harness supplies equivalents through manifest
-`infoOverrides`/`entitlementsOverrides` (bundle id `com.wireguard.qualification.ios`, app group
-`group.com.wireguard.qualification.ios`), which is exactly what an "external declarative manifest"
-is for.
+The recorded `perf-{1x,2x}.json` numbers are therefore **device-harness timings, not app launch
+times** (measured cold launch ≈ 2.6–2.9 s is SpringBoard time; snapshot 41–253 ms; a 17 s
+`tap roundtrip` is the CLI's fixed settle on a screen that never changes). They are kept as
+evidence of the harness, and are explicitly *not* reported as application performance.
 
 ---
 
-## 5. Why WireGuard is an unusually good simulator target (and where it stops)
+## 5. Findings
 
-The iOS sources contain explicit simulator branches, so the app is *designed* to run with no
-NetworkExtension at all:
+### F1 — BLOCKING: no UIScene adoption ⇒ cannot launch when built with the iOS 27 SDK
+*Evidence:* symbolicated LLDB frame (§4.2), Apple TN3187, SIGTRAP 1.6–2.1 s, `UIApplicationSceneManifest`
+absent from `Info.plist`. *Category:* **application** incompatibility with iOS 27 (not a platform bug).
+*Would also affect:* real devices; any 27-SDK build. *Fix (app-side only, not implemented):* adopt the
+scene lifecycle (manifest + `SceneDelegate` or `configurationForConnecting`).
 
-| Source | Simulator behaviour |
-|---|---|
-| `TunnelsManager.create` | `#if targetEnvironment(simulator)` → `TunnelsManager(tunnelProviders: MockTunnels.createMockTunnels())` — **nine mock tunnels** (`demo, edgesecurity, home, office, infra-fr, infra-us, krantz, metheny, frisell`), each with a real Curve25519 keypair, `demo.wireguard.com:51820`, `0.0.0.0/0`, DNS `8.8.8.8/8.8.4.4` |
-| `TunnelsManager.startActivation`/`startDeactivation` | status is set to `.active`/`.inactive` **without** an `NETunnelProviderSession` |
-| `SSIDOptionEditTableViewController` | skips the real SSID enumeration |
+### F2 — `Package.swift` is invalid for its declared tools version
+`swift-tools-version:5.3` + `.macOS(.v12)`/`.iOS(.v15)` (5.5 APIs) ⇒ SwiftPM refuses the manifest.
+Application defect; independent of Linux.
 
-Therefore, **without any Apple entitlement**, the following are genuinely testable and are what the
-UI suite asserts: launch, list, detail, editor + real key generation (`curve25519_generate_private_key`
-in `WireGuardKitC/x25519.c`), `.conf` parsing, zip import/export code paths, ring-buffer logging,
-settings incl. `WIREGUARD_GO_VERSION`, empty-name validation, lifecycle and repeated
-background/foreground stability.
+### F3 — the repository's only test harness is stale
+`test_ringlogger.c` calls `view_lines_from_cursor()` with 3 args (header: 4) ⇒ does not compile.
+Application defect. The ring buffer itself works (harness probe).
 
-And these are **not** testable in the simulator, each for a *different* reason — the distinction is
-the point of this qualification:
+### F4 — (informational) the app target contains no VPN backend
+`WireGuardAdapter.swift` + `libwg-go.a` belong to `WireGuardNetworkExtensioniOS` only.
+Consequences for qualification: the produced `.app` is *correctly* free of Go symbols, and the
+actual tunnel data path cannot be exercised from this bundle even in principle.
 
-| Behaviour | Why it cannot be observed on the Linux simulator | Category |
+---
+
+## 6. Platform issues filed / confirmed (all reproducible, sanitized)
+
+| Where | Issue | Status |
 |---|---|---|
-| `NEPacketTunnelProvider.startTunnel` → utun fd → `wgTurnOn` → `setTunnelNetworkSettings` | needs the NE daemon and the `packet-tunnel-provider` entitlement; the appex also cannot be assembled by the pinned manifest | **Apple entitlement + kernel service**, not `x86sim` |
-| Saving a real VPN configuration (`saveToPreferences`) | requires the entitlement; the simulator branch bypasses it entirely | **Apple entitlement** |
-| QR code scan | no camera device in a headless VM (`AVCaptureDevice.default(for: .video)` → nil) | **hardware** |
-| Face ID / passcode gate on private-key export | no biometric hardware; `LAContext.canEvaluatePolicy` fails, and the app deliberately proceeds when `passcodeNotSet` | **hardware/TCC** by design |
-| Wi-Fi SSID based on-demand rules | no Wi-Fi radio; needs the `wifi-info` entitlement *and* location permission | **hardware + entitlement** |
-| Keychain access-group items | app-group/keychain access group under ad-hoc signing: must be *measured*, not assumed | **entitlement (empirical)** |
+| `p2pKit/fb3cbgcbnf` | **#2** — `x86sim ibtool` rejects valid Xcode storyboards: landscape/`ipad9_7` `<device>`, `<tableView style="plain">`, `separatorStyle="none"` | open, with verbatim errors + workaround |
+| `p2pKit/fb3cbgcbnf` | **#3** — `x86sim aot update` exits 1 with contradictory output ("0/0 chunks" vs "411/411 need rebuilding"), breaking `ci/x86sim-ci.sh prepare` | open, 4 runs / 3 pins, with workaround |
+| `ios-linux/xtool` | **#26** — v2 host Obj-C pass could not build the SDK modules (`found_incompatible_headers__check_search_paths`) — **confirmed** with an independent WireGuard repro, root cause (missing `-resource-dir`) and the one-line fix; **fixed in the rebuilt pin** (`9ce1fa468` passes `-resource-dir`) | commented (no new duplicate) |
 
-The UI suite encodes this explicitly: steps that depend on TCC/hardware are recorded as `record`
-(never fail the build), while pure app-code steps are `assert`. That prevents a missing camera from
-ever being reported as a WireGuard or `x86sim` defect.
+Not filed: the UIScene trap (Apple mandate, app-side), the SwiftPM manifest and the stale C test
+(application defects, reported here only), and the inability to override the recorded SDK version
+(a driver/linker behaviour with no clean API; documented in §4.3).
 
 ---
 
-## 6. What the unblocked pipeline will produce (deterministic, already committed)
+## 7. Fidelity ledger — what this external build does and does not reproduce
 
+| Aspect | Real Xcode build | This qualification | Why |
+|---|---|---|---|
+| Sources compiled | 63 (app target) | **63/63 identical** (audit-enforced) | — |
+| Bridging header | `Sources/WireGuardApp/WireGuard-Bridging-Header.h` | generated equivalent at `build/harness/bridging-header.h` with `<sys/types.h>` first and the C headers included **textually** | the app's C header is not self-contained; under clang modules the umbrella build fails (`ios-linux/xtool#26` family). No app file changed. |
+| Launch screen | `LaunchScreen.storyboard` compiled by `ibtool` | **omitted**; `UILaunchScreen = {}` (iOS 14+) | pinned `ibtool` refuses the storyboard (`p2pKit/fb3cbgcbnf#2`). Cosmetic only: the app builds its window in code. |
+| App extension (`WireGuardNetworkExtension.appex`) | built as a second target | **absent** from the bundle | `xtool.yml` v2 original-host mode assembles exactly one app bundle; `extensions:` is only read by the SwiftPM planner |
+| Go backend linked into the app | no (extension only) | **no** (faithful) | `project.pbxproj` target membership |
+| Entitlements | Apple-issued provisioning profile | same entitlement *keys*, ad-hoc signed | no Apple account; simulator does not enforce them |
+| Signing | `iPhone Developer` / distribution | ad-hoc (simulator), unsigned `.ipa` | no signing assets |
+
+Consequence: the `.ipa` is structurally correct but not installable on a device (unsigned), and the
+VPN data path is untestable in every configuration available here.
+
+---
+
+## 8. Boundaries that remain (regardless of this app's trap)
+
+| Feature | Why it cannot be observed on this platform | Category |
+|---|---|---|
+| `NEPacketTunnelProvider.startTunnel` → utun fd → `wgTurnOn` → `setTunnelNetworkSettings` | extension bundle absent (manifest limit) + NE daemon + `packet-tunnel-provider` entitlement | entitlement/kernel |
+| Saving/loading real VPN configurations | same entitlement; the app's simulator branch bypasses it by design | entitlement |
+| Camera QR import | no camera device (`AVCaptureDevice.default(for: .video)` → nil) | hardware |
+| Face ID / passcode gate on key export | no biometric hardware; `LAContext.canEvaluatePolicy` fails and the app proceeds by design | hardware/TCC |
+| Wi-Fi SSID on-demand rules | no Wi-Fi radio; needs `wifi-info` entitlement + location permission | hardware + entitlement |
+| Keychain access-group items | app-group/keychain group under ad-hoc signing | entitlement (empirical) |
+
+These are *not* reported as defects: the app ships `#if targetEnvironment(simulator)` branches
+(9 mock tunnels, stubbed activation), which is the app's own design.
+
+---
+
+## 9. Reproduction
+
+```bash
+# Phase A artefacts (this branch)
+apps/11-wireguard-apple/{xtool.yml,scripts/*,INVENTORY.md}
+
+# Phase B–E via the central runner (secrets live there; the script never sees one)
+gh workflow run campaign-14app-runner.yml -R ios-linux/ios-linux-qualification --ref main \
+  -f agent_branch=agent-11-wireguard-apple \
+  -f app_slug=11-wireguard-apple \
+  -f script_relpath=apps/11-wireguard-apple/run-qualification.sh \
+  -f phase=all -f mode=both -f provision_x86sim=true -f fetch_ios_runtime=true \
+  -f extract_macos_sdk=false
 ```
-workflow_dispatch / push → preflight (secrets present)
-  qualify job:
-    provisioning: oras 1.4.0 (checksum-verified) → Swift 6.4.3 → LLVM/lld 20 →
-                  x86sim sources @ pin → provision-baseline.sh (xtool+x86sim+actool)
-    SDK:          receive-xcode-registry.sh → unzip → xtool sdk install --slim → sdk status
-    app:          clone @ 2fec12a6 → copy xtool.yml → static-audit (8 checks) → pristine check
-    build:        build-go-bridge.sh (sim) → xtool dev build (Debug) → xtool dev build (Release)
-                  → build-go-bridge.sh (device) → xtool dev build --ipa --configuration release
-                    (+ dSYM, + structural IPA inspection, + Go version string in binary)
-    unit:         no XCTest targets (verified by grepping product-type bundle.unit-test/ui-testing,
-                  0 each) → repository's own C harness (ringlogger write/follow/fork)
-    SwiftPM:      dump-package + swift build --swift-sdk arm64-apple-ios-simulator
-    runtime:      x86sim-ci prepare → boot 1 → install → launch → qualify-ui.py (1x)
-                  → perf-probe.py (1x) → x86sim fidelity high → qualify-ui.py (2x)
-                  → perf-probe.py (2x) → x86sim-ci collect → artifacts → wipe decrypted store
-```
 
-Artifacts: build/Go logs, `receipt-*.json`, `libwg-go-{sim,device}.a`,
-`WireGuard-unsigned.ipa`, `.dSYM`, `static-audit.json`, `ui-results.json` (per step, with
-screenshots and snapshot revs), `perf-{1x,2x}.json`, simulator capture bundle. Everything runs on
-free `ubuntu-24.04`; no macOS, no paid runner, no local execution.
+Artifacts: `campaign-11-wireguard-apple-evidence` — `summary.{md,json}`, `logs/*`, `build/*`
+(receipts, `libwg-go-{sim,device}.a`, both `.app`s, `lc-build-version.txt`, IPA listing),
+`runtime/{x86sim-check,console-launch,lldb-trap,app-state,snapshot}.txt|json`, `ui/{1x,2x}`,
+`perf/perf-{1x,2x}.json`, `unit/*`, `static-audit.json`, `WireGuard-unsigned.ipa`, `*.dSYM`.
 
 ---
 
-## 7. Honest risk register for the first real run
+## 10. Bottom line
 
-| # | Risk | Likelihood | Impact | Detected by |
-|---|---|---|---|---|
-| R1 | `goruntime-boottime-over-monotonic.diff` no longer applies to the runner's Go | medium | bridge build fails (exit 4, explicit) | `build-go-bridge.sh` patch step |
-| R2 | cgo needs an Apple-targeted `clang` configuration the wrapper does not fully satisfy | medium | compile failures with SDK-header diagnostics | Go build log artifact |
-| R3 | `ld64.lld-20` cannot link the app's UIKit/NE symbols with the slim SDK's TBDs | low–medium | `xtool dev build` link error | build log |
-| R4 | `actool`/`ibtool` gap: the app icon set or `LaunchScreen.storyboard` fails strict compilation | low | bundle assembly error | build log, `BundleAssembler` diagnostics |
-| R5 | Ad-hoc signature + restricted entitlements rejected at install time on `x86sim` | low | install/launch failure | `x86sim install` exit code |
-| R6 | UI assertion drift (accessibility labels differ from `Localizable.strings`) | low | a few `assert` steps fail spuriously | step-level screenshot + snapshot in `ui-results.json` |
+The *platform* did its job end to end: a 2023 UIKit app was configured from an external declarative
+manifest, compiled (Swift + C + assets + strings), linked against a Linux-built `wireguard-go`
+c-archive, packaged as `.app`/`.ipa`/`.dSYM`, installed into a booted iOS 27.2 simulator and launched
+— and when it died, it died at exactly the instruction a real iOS 27 device would trap on, for a
+reason that is fully documented by Apple.
 
-None of these can be resolved by guessing; each is a measurement the workflow takes and records.
-
----
-
-## 8. Repository artefacts
-
-| Path | Purpose |
-|---|---|
-| `apps/11-wireguard-apple/INVENTORY.md` | pinned-commit feature/source/entitlement inventory + boundary classification |
-| `apps/11-wireguard-apple/CHECKPOINT.md` | phase checkpoint, secret evidence, static-audit transcript |
-| `apps/11-wireguard-apple/REPORT.md` | this report |
-| `apps/11-wireguard-apple/xtool.yml` | external xtool v2 manifest for the `WireGuardiOS` target |
-| `apps/11-wireguard-apple/scripts/build-go-bridge.sh` | wireguard-go c-archive cross-compile (replaces the legacy Makefile route) |
-| `apps/11-wireguard-apple/scripts/static-audit.py` | manifest ↔ pbxproj equivalence, header/plist/entitlement/string checks |
-| `apps/11-wireguard-apple/scripts/qualify-ui.py` | 30-step UI/lifecycle suite (22 asserting, 8 observational); `--mode x86sim` (self-contained) or `--mode uita` (live `ui-test-actions` session via `ui_sdk`, pinned `eb4aa11`) |
-| `apps/11-wireguard-apple/scripts/perf-probe.py` | launch / snapshot / tap / memory sampling, 1x and 2x |
-| `.github/workflows/qualify-11-wireguard-apple.yml` | preflight → blocked | build + unit + runtime (free `ubuntu-24.04`) |
-
-Nothing in `WireGuard/wireguard-apple` was modified; the checkout used for the audit is pristine
-(`git status --porcelain` empty).
-
----
-
-## 9. Bottom line
-
-WireGuard for Apple Platforms is a **well-suited but unexecuted** qualification target: its
-UI/parsing/crypto/logging surface is reachable on the pinned Linux simulator without any Apple
-entitlement because upstream ships simulator stubs, while its actual purpose — an
-`NEPacketTunnelProvider` data path through `wireguard-go` — is behind Apple-issued entitlements,
-a provisioning profile, the NE daemon, and a second (extension) product that the pinned
-`xtool.yml` v2 schema cannot express.
-
-**Nothing was built, launched or measured**, because the two repository secrets that gate the
-private `xtool`/`x86sim`/Xcode artefacts are not provisioned. Provision
-`QUALIFICATION_COMPONENT_AGE_IDENTITY` and `IOS_LINUX_GHCR_TOKEN` in `p2pKit/fb3cbgcbnf` and
-re-run `qualify-11-wireguard-apple`; the committed workflow will then produce the Build, Runtime
-and Feature verdicts with full evidence and no further changes.
+The *application* cannot be qualified further at this revision: WireGuard 1.0.16 predates the
+mandatory UIScene lifecycle, so any build with the iOS 27 SDK — ours or Xcode's — fails to launch.
+Re-running this suite against an app revision that adopts UIScene (upstream's iOS 27 work) would
+exercise the 30-step UI suite and the 1x/2x measurements unchanged.

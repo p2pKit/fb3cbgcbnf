@@ -87,7 +87,22 @@ Additional tooling validation performed locally (no product build):
 | `apps/11-wireguard-apple/scripts/perf-probe.py` | launch / snapshot / tap / memory sampling for 1x and 2x |
 | `.github/workflows/qualify-11-wireguard-apple.yml` | preflight → blocked | build+unit+runtime pipeline on free `ubuntu-24.04` |
 
-## 5. What would run next (deterministic sequence once secrets exist)
+## 4b. Post-checkpoint: Phases B–E were executed (2026-12-07)
+
+The central runner (`ios-linux/ios-linux-qualification`) resolved the secret blocker; the full
+pipeline then ran. Results are in `REPORT.md`; the short version:
+
+* static manifest audit **8/8**; `wireguard-go` c-archive cross-compiled for `ios/arm64` and
+  `ios-simulator/arm64` on Linux; Debug/Release `.app`, device `.ipa`, `.dSYM` all produced.
+* simulator boot, install and launch succeeded; the app then traps in
+  `UIKitCore ___UIApplicationEvaluateRuntimeIssueForNoSceneLifecycleAdoption` (iOS 27 SDK's
+  mandatory UIScene lifecycle, Apple TN3187) — an application incompatibility, reproduced by the
+  platform faithfully and captured with an LLDB backtrace.
+* three platform issues were filed/confirmed: `p2pKit/fb3cbgcbnf#2` (ibtool storyboard subsets),
+  `#3` (`aot update` exit status breaking `x86sim-ci.sh prepare`), and a confirming comment with
+  root cause on `ios-linux/xtool#26`.
+
+## 5. Deterministic pipeline (as executed by `campaign-14app-runner.yml`)
 
 ```
 preflight  → detects both secrets
