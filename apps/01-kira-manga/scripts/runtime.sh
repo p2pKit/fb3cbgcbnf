@@ -49,7 +49,21 @@ timeout 900 "$sim" --phone "$device" wait home 900
 
 step "install + launch"
 started=$SECONDS
-timeout 300 "$sim" --phone "$device" install "$handoff/Kira.app" | tee "$evidence/logs/install.txt"
+install_ok=0
+for attempt in 1 2 3 4 5 6; do
+  log="$evidence/logs/install-attempt-$attempt.txt"
+  if timeout 600 "$sim" --phone "$device" install "$handoff/Kira.app" > "$log" 2>&1; then
+    install_ok=1
+  fi
+  # A cold guest's CoreSimulator bridge can lag SpringBoard by a minute or two.
+  if (( install_ok == 1 )) || ! grep -Eq 'no CoreSimulatorBridge|look up: 1[0-9]+|not booted|not running' "$log"; then
+    cp "$log" "$evidence/logs/install.txt"
+    break
+  fi
+  echo "install attempt $attempt: bridge not ready; retrying in 30 s" | tee -a "$evidence/logs/install.txt"
+  sleep 30
+done
+[[ $install_ok == 1 ]] || { cat "$evidence/logs/install.txt" >&2; die "x86sim install never succeeded"; }
 echo "install_seconds=$((SECONDS - started))" | tee -a "$evidence/logs/install.txt"
 "$sim" --phone "$device" listapps --json > "$evidence/logs/listapps.json"
 python3 - "$evidence/logs/listapps.json" "$BUNDLE_ID_DEBUG" <<'PY'
