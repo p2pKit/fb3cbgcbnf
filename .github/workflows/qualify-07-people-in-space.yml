@@ -67,6 +67,8 @@ jobs:
 
       - name: Resolve and verify the pinned application revision
         id: pin
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           umask 077
@@ -79,6 +81,8 @@ jobs:
           echo "commit=$APP_COMMIT" >> "$GITHUB_OUTPUT"
 
       - name: Verify public access and license
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           evidence="$RUNNER_TEMP/preflight"
@@ -202,51 +206,82 @@ jobs:
           set -euo pipefail
           evidence="$RUNNER_TEMP/linux-gradle"
           chmod +x "$APP_DIR/gradlew"
-          set +e
-          ( cd "$APP_DIR" && ./gradlew --no-daemon --console=plain --stacktrace \
-              :ios-export:tasks --all ) > "$evidence/gradle-tasks.log" 2>&1
-          status=$?
-          set -e
-          echo "gradle_tasks_exit=$status" > "$evidence/apple-target-probe.txt"
-          if grep -q 'embedSwiftExportForXcode' "$evidence/gradle-tasks.log"; then
+          # Attempt A keeps the app's own `org.gradle.unsafe.configuration-cache=true`.
+          # Attempt B adds only the command-line `--no-configuration-cache`, because the
+          # pinned Kotlin Gradle Plugin fails during plugin application under the
+          # configuration cache on this Gradle version; B is what actually answers the
+          # host-capability question.
+          probe() {
+            local label=$1
+            shift
+            set +e
+            ( cd "$APP_DIR" && ./gradlew --no-daemon --console=plain --stacktrace "$@" \
+                :ios-export:tasks --all ) > "$evidence/gradle-tasks-$label.log" 2>&1
+            local status=$?
+            set -e
+            printf 'gradle_tasks_%s_exit=%s\n' "$label" "$status"
+          }
+          probe as-configured > "$evidence/apple-target-probe.txt"
+          probe no-config-cache --no-configuration-cache >> "$evidence/apple-target-probe.txt"
+          if grep -q 'embedSwiftExportForXcode' "$evidence/gradle-tasks-no-config-cache.log"; then
             apple_tasks=true
           else
             apple_tasks=false
           fi
           {
             echo "apple_tasks=$apple_tasks"
-            echo "disabled_target_warnings=$(grep -c -i 'not supported on this host\|is not supported on host\|target.*disabled' "$evidence/gradle-tasks.log" || true)"
-            grep -i 'ios\|apple\|konan\|host' "$evidence/gradle-tasks.log" | head -40 || true
+            echo "disabled_host_warnings=$(grep -c 'cannot run on the current host' "$evidence/gradle-tasks-no-config-cache.log" || true)"
+            grep 'cannot run on the current host' "$evidence/gradle-tasks-no-config-cache.log" | head -10 || true
+            echo "configuration_cache_failures=$(grep -c 'IllegalMutationException' "$evidence/gradle-tasks-as-configured.log" || true)"
+            grep -E '^w: .*disabled|^Task .* for target' "$evidence/gradle-tasks-no-config-cache.log" | head -20 || true
+            echo '--- tasks matching iOS/Kotlin/Native ---'
+            grep -i 'ios\|embedSwiftExport\|link.*Framework' "$evidence/gradle-tasks-no-config-cache.log" | head -30 || true
+            echo '--- outcome ---'
+            tail -5 "$evidence/gradle-tasks-no-config-cache.log"
           } >> "$evidence/apple-target-probe.txt"
           echo "apple_tasks=$apple_tasks" >> "$GITHUB_OUTPUT"
           if [[ $apple_tasks == false ]]; then
             echo "::warning title=KMP Apple targets unavailable on Linux host::The pinned app does not expose :ios-export:embedSwiftExportForXcode on this host."
           fi
-          # An unrecognisable crash is a workflow failure; a clean "no Apple tasks" result
-          # is the expected, documented Linux-host restriction.
-          if (( status != 0 )) && ! grep -q 'What went wrong' "$evidence/gradle-tasks.log"; then
-            echo "::error::Gradle failed before reporting any configuration result"
+          # Only an unrecognisable crash is a workflow failure; a clean "no Apple tasks"
+          # result is the expected, documented Linux-host restriction.
+          if ! grep -q 'What went wrong\|BUILD SUCCESSFUL\|BUILD FAILED' "$evidence/gradle-tasks-no-config-cache.log"; then
+            echo "::error::Gradle produced neither a task listing nor a reported failure"
             exit 1
           fi
 
       - name: Shared Kotlin/Compose tests on the JVM (existing app configuration)
         id: jvmtest
-        if: inputs.run_shared_jvm_tests != false
+        if: github.event_name == 'push' || inputs.run_shared_jvm_tests
         continue-on-error: true
         run: |
           set -euo pipefail
           evidence="$RUNNER_TEMP/linux-gradle"
-          ( cd "$APP_DIR" && ./gradlew --no-daemon --console=plain --stacktrace :common:jvmTest ) \
-            > "$evidence/jvm-test.log" 2>&1
-          echo "jvm_test_exit=0" > "$evidence/jvm-test-result.txt"
+          run_jvm() {
+            local label=$1
+            shift
+            set +e
+            ( cd "$APP_DIR" && ./gradlew --no-daemon --console=plain --stacktrace \
+                :common:jvmTest "$@" ) > "$evidence/jvm-test-$label.log" 2>&1
+            local status=$?
+            set -e
+            printf 'jvm_test_%s_exit=%s\n' "$label" "$status"
+            return "$status"
+          }
+          if run_jvm as-configured > "$evidence/jvm-test-result.txt" 2>&1; then
+            :
+          else
+            run_jvm no-config-cache --no-configuration-cache >> "$evidence/jvm-test-result.txt" 2>&1 || true
+          fi
           shopt -s nullglob
           for report in "$APP_DIR"/common/build/test-results/jvmTest/*.xml; do
-            printf '%s %s\n' "$(basename "$report")" "$(grep -o 'tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' "$report" | head -1)" \
+            printf '%s %s\n' "$(basename "$report")" \
+              "$(grep -o 'tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' "$report" | head -1)" \
               >> "$evidence/jvm-test-result.txt"
           done
 
       - name: Record the shared-test outcome
-        if: always() && inputs.run_shared_jvm_tests != false
+        if: always() && (github.event_name == 'push' || inputs.run_shared_jvm_tests)
         run: |
           echo "jvm_test_step_outcome=${{ steps.jvmtest.outcome }}" \
             >> "$RUNNER_TEMP/linux-gradle/jvm-test-result.txt"
