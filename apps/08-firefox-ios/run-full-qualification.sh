@@ -161,6 +161,122 @@ ls -la "$FF/firefox-ios/Client/Generated" 2>&1 | head -8 >> "$EVIDENCE_DIR/06-ni
 tail -25 "$EVIDENCE_DIR/06-nimbus.log" | tee -a "$EVIDENCE_DIR/06-nimbus.md"
 
 # --------------------------------------------------------------------------- #
+section "PlistBuddy shim (Debug Info.plist phase)"
+if [ -x /usr/libexec/PlistBuddy ]; then
+  note "/usr/libexec/PlistBuddy already provided by the platform"
+  echo "platform-provided" > "$EVIDENCE_DIR/07b-plistbuddy.txt"
+else
+  cat > "$WORK_DIR/PlistBuddy" <<'PB'
+#!/usr/bin/env python3
+"""Minimal, faithful PlistBuddy: supports Print / Add / Set / Delete on plists.
+
+Installed by the qualification harness because Firefox for iOS's Debug build
+calls /usr/libexec/PlistBuddy from bin/add-browser-data-transfer-activities.sh.
+"""
+import plistlib, sys
+
+args = sys.argv[1:]
+if not args:
+    sys.exit(1)
+path = args[-1]
+cmds = [args[i + 1] for i, a in enumerate(args) if a == "-c"]
+if not cmds:
+    sys.exit(1)
+
+with open(path, "rb") as fh:
+    root = plistlib.load(fh)
+
+def parts(p):
+    return [x for x in p.split(":") if x != ""]
+
+def resolve(container, keys, create=False):
+    cur = container
+    for k in keys:
+        if isinstance(cur, list):
+            idx = int(k)
+            if idx >= len(cur):
+                raise KeyError(k)
+            cur = cur[idx]
+        else:
+            cur = cur[k]
+    return cur
+
+for c in cmds:
+    op, _, rest = c.partition(" ")
+    if op == "Print":
+        try:
+            val = resolve(root, parts(rest))
+        except (KeyError, IndexError, ValueError):
+            sys.stderr.write("Does Not Exist\n")
+            sys.exit(1)
+        if isinstance(val, bool):
+            print("true" if val else "false")
+        elif isinstance(val, (list, dict)):
+            print(val)
+        else:
+            print(val)
+    elif op == "Add":
+        pathpart, _, typed = rest.partition(" ")
+        typ, _, value = typed.partition(" ")
+        keys = parts(pathpart)
+        append = pathpart.endswith(":")
+        if append:
+            keys = keys
+        parent = resolve(root, keys[:-1]) if len(keys) > 1 else root
+        last = keys[-1] if keys else None
+        if isinstance(parent, list):
+            if typ == "string":
+                parent.append(value)
+            elif typ in ("integer", "real"):
+                parent.append(float(value) if typ == "real" else int(value))
+            elif typ == "bool":
+                parent.append(value.lower() in ("true", "yes", "1"))
+            else:
+                parent.append(value)
+        else:
+            if typ == "string":
+                parent[last] = value
+            elif typ in ("integer", "real"):
+                parent[last] = float(value) if typ == "real" else int(value)
+            elif typ == "bool":
+                parent[last] = value.lower() in ("true", "yes", "1")
+            elif typ == "array":
+                parent[last] = []
+            elif typ == "dict":
+                parent[last] = {}
+            else:
+                parent[last] = value
+    elif op == "Set":
+        pathpart, _, value = rest.partition(" ")
+        keys = parts(pathpart)
+        parent = resolve(root, keys[:-1])
+        if isinstance(parent, list):
+            parent[int(keys[-1])] = value
+        else:
+            parent[keys[-1]] = value
+    elif op == "Delete":
+        keys = parts(rest)
+        parent = resolve(root, keys[:-1])
+        if isinstance(parent, list):
+            del parent[int(keys[-1])]
+        else:
+            del parent[keys[-1]]
+    else:
+        sys.stderr.write("unsupported command\n")
+        sys.exit(1)
+
+with open(path, "wb") as fh:
+    plistlib.dump(root, fh)
+PB
+  chmod 755 "$WORK_DIR/PlistBuddy"
+  if sudo -n install -m755 "$WORK_DIR/PlistBuddy" /usr/libexec/PlistBuddy 2>"$EVIDENCE_DIR/07b-plistbuddy.txt"; then
+    note "installed harness PlistBuddy shim (Print/Add/Set/Delete via plistlib)"
+    echo "harness-shim" >> "$EVIDENCE_DIR/07b-plistbuddy.txt"
+  else
+    note "could not install PlistBuddy (no sudo); build will fail at that phase"
+  fi
+fi
+
 section "native xcodebuild"
 if command -v x86sim >/dev/null 2>&1; then
   timeout 600 x86sim dev setup swiftbuild 2>&1 | tail -8
@@ -179,7 +295,7 @@ attempt "08-xcodebuild-debug" 3200 "$FF" \
     build
 
 APP=""
-for cand in $(find "$FF" -maxdepth 9 -type d -name 'Client.app' -path '*Debug-iphonesimulator*' 2>/dev/null); do
+for cand in $(find "$FF" "$HOME/Library/Developer/Xcode/DerivedData" -maxdepth 9 -type d -name 'Client.app' -path '*Debug-iphonesimulator*' 2>/dev/null); do
   if [ -f "$cand/Client" ] && [ -f "$cand/Info.plist" ]; then APP="$cand"; break; fi
 done
 note "debug app: ${APP:-none}"
