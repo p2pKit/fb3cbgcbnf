@@ -18,7 +18,7 @@
 | Area | Verdict | One-line basis |
 |---|---|---|
 | **Build** | 🟡 **PARTIAL — real project builds up to one SDK payload** | `WMFLocalizations` harness `.app` built (91–113 s); packages with `.xcassets`/`.xib`/`.xcdatamodeld` blocked on the SwiftPM path (#22); the **real `Wikipedia.xcodeproj` parses, plans and reaches a single missing Apple stub** in the slim SDK (#27) |
-| **Runtime** | 🟡 **PARTIAL — toolchain and provisioning only** | Simulator never reached the app: `x86sim` needs Apple's simulator parts and the runner does not install them (see §3); no launch, no UI session |
+| **Runtime** | 🟡 **PARTIAL — provisioning probed, no app launch** | `x86sim` reaches its setup check with Apple's simulator parts present on the new pins, but `prepare` aborts on an empty AOT cache; no device booted, no UI session (see §3) |
 | **Feature** | ⚪ **NOT EXERCISED** | complete static inventory of all ten areas; zero behavioural observations of Wikipedia UI, WebKit article rendering, search, offline reading or accessibility |
 | **Overall** | 🟡 **PARTIALLY QUALIFIED / BLOCKED** | the platform compiles and packages application-owned Swift; it cannot build this app; no platform defect confirmed at runtime because runtime never started |
 
@@ -146,7 +146,8 @@ Three runtime attempts were made; the simulator never reached the app.
 | R4 `phase=all` | `x86sim-ci.sh install installed` created a self-referential symlink (`Too many levels of symbolic links`) — harness bug, fixed by reusing the runner's install |
 | R5 `phase=runtime` | `x86sim prepare` fails its setup check: **`SimulatorHID`, `CoreSimulatorBridge` are not set up** (`x86sim dev setup sdk --xip <Xcode>`) |
 | R6 `phase=runtime` | `x86sim dev setup sdk --xip` rejects a directory (`... is not a file`) |
-| R10 `phase=runtime` (new pins) | Apple's simulator parts now report **ok** on the runner; `prepare` still aborts after `x86sim aot update` returns non-zero with an empty translation cache; a direct `device create/start` fallback was added |
+| R10 `phase=runtime` (new pins) | Apple's simulator parts now report **ok** on the runner; `prepare` still aborts after `x86sim aot update` returns non-zero with an empty translation cache |
+| R12 `phase=runtime` | `run-runtime-probe.sh` with a direct `device create → start → wait home` fallback, then install/launch/UITA if a device appears (evidence in `EVIDENCE.md`) |
 
 R5 evidence:
 
@@ -259,6 +260,8 @@ coordinator; a candidate one-line provisioning addition is
 | `manifest/`, `manifest-localizations/` | external harness packages (full / strings-only) |
 | `run-qualification.sh` | central runner entry point |
 | `uitest/` | ui-test-actions scenario driver + in-session launcher |
+| `run-runtime-probe.sh` | runtime-only probe: harness build, sim-parts extraction, device fallback, UITA |
+| `run-qualification-xcodeproj.sh` | real `Wikipedia.xcodeproj` build through x86sim's `xcodebuild` |
 
 ---
 
