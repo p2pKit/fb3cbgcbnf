@@ -1,0 +1,13 @@
+device ci-wikipedia-33043 · 393x852 pt · front org.wikimedia.qualification.wikipedia14
+app org.wikimedia.qualification.wikipedia14:
+@e1 element "WMFData module: PASS — linked and imported" id=probe.wmfdata (196,230)
+@e2 element "WMFComponents module: PASS — linked and imported" id=probe.wmfcomponents (196,299)
+@e3 element "Nested resource bundles: PASS — SDWebImage_SDWebImage, WMFComponents_WMFComponents, WMFData_WMFData, WMFData_WMFDataMocks, WMFLocalizations_WMFNativeLocalizatio…" id=probe.resourcebundles (196,469)
+@e4 element "Compiled asset catalog: PASS — WMFComponents_WMFComponents.bundle/Assets.car (14596255 bytes, 2 catalog(s))" id=probe.assetcatalog (196,600)
+@e5 element "Core Data compiled model: PASS — WMFData.momd loaded, 13 entities" id=probe.coredata (196,687)
+@e6 element "Localization bundles: PASS — 117 .lproj present" id=probe.localizations (196,755)
+@e7 element "SDWebImage: PASS — linked; SDWebImage_SDWebImage.bundle present (no class loaded yet)" id=probe.sdwebimage (196,821)
+@e8 heading "LINKED MODULES" (196,176)
+@e9 heading "PLATFORM PROBES" (196,370)
+@e10 heading "Wikipedia Qualification" (196,129)
+status bar: 9:04 PM | Cellular: No signal | SSID, 3 of 3 Wi-Fi bars | 100% battery power: Not charging

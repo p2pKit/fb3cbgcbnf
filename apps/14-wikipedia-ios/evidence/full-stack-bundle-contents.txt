@@ -1,0 +1,7 @@
+/home/runner/work/_temp/campaign-private/work/harness/xtool/WikipediaQualification.app/SDWebImage_SDWebImage.bundle
+/home/runner/work/_temp/campaign-private/work/harness/xtool/WikipediaQualification.app/WMFComponents_WMFComponents.bundle
+/home/runner/work/_temp/campaign-private/work/harness/xtool/WikipediaQualification.app/WMFComponents_WMFComponents.bundle/Assets.car
+/home/runner/work/_temp/campaign-private/work/harness/xtool/WikipediaQualification.app/WMFData_WMFDataMocks.bundle
+/home/runner/work/_temp/campaign-private/work/harness/xtool/WikipediaQualification.app/WMFData_WMFData.bundle
+/home/runner/work/_temp/campaign-private/work/harness/xtool/WikipediaQualification.app/WMFData_WMFData.bundle/WMFData.momd
+/home/runner/work/_temp/campaign-private/work/harness/xtool/WikipediaQualification.app/WMFLocalizations_WMFNativeLocalizations.bundle

@@ -452,3 +452,33 @@ The two `FAIL` rows are probe-scope bugs of mine, now fixed: `Assets.car` lives 
 SDWebImage probe now also accepts the package bundle when no class is loaded yet.
 
 Screenshot: `evidence/runtime-full-stack-ios27.2.png`.
+
+## R30 — final confirmation: all five probes and all runtime probes PASS
+
+| Field | Value |
+|---|---|
+| Run | [47914539436](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47914539436) |
+| Runner | `8513ec8` (xtool `9944ec859`, x86sim `99af556b3`, PR #87 `actool`, `libheif-plugin-libde265`) |
+| Matrix | `plain` 53 s · `strings` 47 s · `assets` 47 s · `xib` 48 s · `coredata` 47 s — **all pass** |
+| Build | `harness-full exit=0 seconds=150` → `WikipediaQualification.app` |
+| Runtime | device `ci-wikipedia-33043` booted 200 s · install 22 s · launch 1 s |
+
+Live accessibility tree, every probe green
+(`evidence/runtime-full-stack-ax-run30.txt`):
+
+```
+WMFData module: PASS — linked and imported
+WMFComponents module: PASS — linked and imported
+Nested resource bundles: PASS — SDWebImage, WMFComponents, WMFData, WMFDataMocks, WMFLocalizations
+Compiled asset catalog: PASS — WMFComponents_WMFComponents.bundle/Assets.car (14596255 bytes, 2 catalog(s))
+Core Data compiled model: PASS — WMFData.momd loaded, 13 entities
+Localization bundles: PASS — 117 .lproj present
+SDWebImage: PASS — linked; SDWebImage_SDWebImage.bundle present
+```
+
+Screenshot: `evidence/runtime-full-stack-ios27.2.png`; bundle listing:
+`evidence/full-stack-bundle-contents.txt`.
+
+`ui-test-actions` still reports `tree.snapshot returned no nodes list` for this device;
+the assertions above are read from `x86sim capture`'s accessibility tree, which is
+complete.

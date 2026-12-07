@@ -18,9 +18,9 @@
 | Area | Verdict | One-line basis |
 |---|---|---|
 | **Build** | 🟢 **APPLICATION PACKAGES BUILD** (app target still gated) | `WikipediaQualification.app` built in **126 s** from `WMFData` + `WMFComponents` + `WMFLocalizations` (+ SDWebImage, Rive) with XIBs, asset catalogs (SVG), Core Data and the TipKit macros; the `Wikipedia.xcodeproj` target remains gated by the sealed-store Messages stub (#27) |
-| **Runtime** | 🟢 **FULL APP STACK RUNS ON THE SIMULATOR** | The built stack installed and launched on iPhone 17 Pro / iOS 27.2: `WMFData.momd` loaded with **13 entities**, **117 `.lproj`**, `Assets.car` in the package bundle, `RiveRuntime.RiveViewModel` resolved, RTL mirrored, no crash; AX tree and screenshot captured |
+| **Runtime** | 🟢 **FULL APP STACK RUNS — ALL PROBES PASS** | Final run `47914539436`: app installed and launched on iPhone 17 Pro / iOS 27.2; AX tree reports **PASS** for WMFData, WMFComponents, all five resource bundles, **`Assets.car` (14.6 MB, 2 catalogs)**, **Core Data `momd` with 13 entities**, **117 `.lproj`**, SDWebImage and Rive; screenshot captured |
 | **Feature** | ⚪ **NOT EXERCISED** | complete static inventory of all ten areas; zero behavioural observations of Wikipedia UI, WebKit article rendering, search, offline reading or accessibility |
-| **Overall** | 🟢 **QUALIFIED FOR THE PACKAGE LAYER** | the platform compiles and packages application-owned Swift; it cannot build this app; no platform defect confirmed at runtime because runtime never started |
+| **Overall** | 🟢 **QUALIFIED FOR THE APPLICATION PACKAGE LAYER** (app target still gated by #27) | the platform compiles and packages application-owned Swift; it cannot build this app; no platform defect confirmed at runtime because runtime never started |
 
 Nothing here converts "could not build/launch" into "does not work". Two
 concrete, reproducible platform gaps were found and are filed/being filed against
