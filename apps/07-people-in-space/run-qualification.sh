@@ -232,6 +232,7 @@ fi
 # Export artifacts discovered in the build tree (generated Swift sources, staged modules,
 # static archive). Nothing inside the app's own sources is touched.
 /usr/bin/python3 - "$APP_DIR/xtool.yml" "$app" "$app/.option-a/swift-export" <<'PY'
+import os
 import sys
 from pathlib import Path
 import yaml
@@ -245,11 +246,12 @@ host = data["host"]
 generated = []
 
 modules_dir = stage / "swift-modules"
-flags = ["-I", str(modules_dir if modules_dir.is_dir() and any(modules_dir.glob("*.swiftmodule")) else stage / "modules"),
-         "-I", str(stage / "modules"), "-I", str(stage / "modules" / "kotlin_runtime")]
-runtime_map = stage / "modules" / "kotlin_runtime" / "module.modulemap"
-if runtime_map.is_file():
-    flags += ["-Xcc", f"-fmodule-map-file={runtime_map}"]
+# Match the assembler's toolchain view exactly: xtool's own base flags do not carry the
+# SDK-paired Swift resource directory on this bundle, and the ObjC module maps must come
+# from one source only (the package's), never twice.
+resource_dir = os.environ.get("SWIFT_SDK_BUNDLE", "") + "/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift"
+flags = ["-resource-dir", resource_dir, "-Xfrontend", "-enable-cross-import-overlays",
+         "-I", str(modules_dir)]
 flag_file = modules_dir / "include-flags.txt"
 if flag_file.is_file():
     flags += [line for line in flag_file.read_text().splitlines() if line.strip()]
