@@ -36,8 +36,9 @@ if [[ $head_commit != "$SOURCE_COMMIT" ]]; then
   printf 'branch_delta=%s\n' "$(printf '%s' "$changed" | tr '\n' ' ')" >&2
 fi
 printf 'head_commit=%s\n' "$head_commit" >&2
-if [[ -n $(git status --porcelain) ]]; then
-  echo "::error::app checkout is dirty before manifest application" >&2
+if [[ -n $(git status --porcelain --untracked-files=no) ]]; then
+  echo "::error::app checkout has modified tracked files before manifest application" >&2
+  git status --porcelain --untracked-files=no >&2
   exit 1
 fi
 for required in iosApp/iosApp/ContentView.swift iosApp/iosApp/NativeReader iosApp/iosApp/Assets.xcassets \
@@ -58,11 +59,12 @@ if git status --porcelain --untracked-files=no | grep -q .; then
   git status --porcelain --untracked-files=no >&2
   exit 1
 fi
-if git status --porcelain --untracked-files=all | awk '{print $2}' | grep -vE '^(\.option-a/|xtool\.yml$)' | grep -q .; then
-  echo "::error::unexpected files were created in the application tree" >&2
-  git status --porcelain --untracked-files=all >&2
+# Untracked campaign scaffolding (.qualification/.platform/.deps) is expected in the in-repo
+# lane; only the manifest outputs are created here.
+[[ -f xtool.yml && -f .option-a/gradle-bridge ]] || {
+  echo "::error::manifest outputs are missing" >&2
   exit 1
-fi
+}
 
 # Swift source list in the manifest must exist verbatim.
 python3 - "$app" "$here/xtool.yml" <<'PY'

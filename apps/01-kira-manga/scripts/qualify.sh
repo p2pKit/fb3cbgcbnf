@@ -93,8 +93,10 @@ if [[ -n ${APP_CHECKOUT:-} ]]; then
   # exact allowed delta are asserted by manifest/apply-manifest.sh below.
   git -C "$APP_CHECKOUT" merge-base --is-ancestor "$SOURCE_COMMIT" HEAD \
     || die "APP_CHECKOUT does not descend from $SOURCE_COMMIT"
-  [[ -z $(git -C "$APP_CHECKOUT" status --porcelain) ]] \
-    || die "APP_CHECKOUT is dirty before the overlay is applied"
+  # Tracked files only: the lane's auxiliary checkouts (.qualification/.platform/.deps) live
+  # inside the repository directory and are untracked by design.
+  [[ -z $(git -C "$APP_CHECKOUT" status --porcelain --untracked-files=no) ]] \
+    || die "APP_CHECKOUT has modified tracked files before the overlay is applied"
   app_root=$APP_CHECKOUT
 else
   git init -q "$root/app"
