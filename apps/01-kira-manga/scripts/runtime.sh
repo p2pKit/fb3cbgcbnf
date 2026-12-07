@@ -60,21 +60,19 @@ export X86SIM_CI_RUNTIME="$QUALIFICATION_IOS_BUILD"
 export X86SIM_CI_MODEL="${DEVICE_MODEL:-iPhone 17 Pro}"
 export X86SIM_CI_BOOT_SECS="${BOOT_SECS:-1500}"
 
-step "prepare runtime + pre-translated image + base device ($fidelity)"
-# Point the helper at the provisioned binary directly. `install installed` would symlink
-# command -v x86sim into $CI_DIR/bin, which can resolve back to itself when PATH already holds
-# that directory ("Too many levels of symbolic links").
-mkdir -p "$work/x86sim-ci/bin"
-ln -sfn "$(readlink -f "$sim")" "$work/x86sim-ci/bin/x86sim"
-echo "x86sim -> $(readlink -f "$work/x86sim-ci/bin/x86sim")" | tee "$evidence/logs/ci-install.txt"
-timeout 7200 bash "$ci_script" prepare 2>&1 | tee "$evidence/logs/ci-prepare.txt"
-
-step "boot a pool device ($fidelity)"
+step "device create/boot ($fidelity)"
+# Apple's simulator parts (SimulatorHID/CoreSimulatorBridge) are provisioned by the workflow into
+# $X86SIM_APPLESIM; the runtime is pre-fetched into $X86SIM_DATA. Boot directly and wait generously:
+# a cold guest on 4 vCPU is slow, and the input service appears only once SpringBoard is up.
+device="kira-$fidelity"
+timeout 240 "$sim" device delete "$device" --stop >/dev/null 2>&1 || true
+"$sim" device create --model "${DEVICE_MODEL:-iPhone 17 Pro}" --ios "$QUALIFICATION_IOS_BUILD" "$device" \
+  | tee "$evidence/logs/device-create.txt"
+"$sim" fidelity "$device" "$sim_fidelity"
 started=$SECONDS
-devices=$(timeout 3000 bash "$ci_script" boot 1 2>>"$evidence/logs/ci-boot.txt")
-device=${devices%%,*}
-[[ -n $device ]] || die "no pool device reached its home screen"
-printf 'device=%s\nboot_seconds=%s\n' "$device" "$((SECONDS - started))" | tee "$evidence/logs/boot.json"
+timeout 900 "$sim" start "$device" --wait 600 | tee "$evidence/logs/start.txt"
+printf 'boot_seconds=%s\n' "$((SECONDS - started))" | tee "$evidence/logs/boot.json"
+timeout 1500 "$sim" --phone "$device" wait home 1500 || die "guest never reached Home"
 
 step "install + launch"
 started=$SECONDS

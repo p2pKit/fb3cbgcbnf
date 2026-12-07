@@ -357,6 +357,38 @@ jobs:
           X86SIM_IMAGE: ${{ env.X86SIM_IMAGE }}
         run: bash .qualification/shared/provision-baseline.sh
 
+      - name: Provision Apple's simulator parts for x86sim
+        env:
+          GH_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+          PACKAGE_REGISTRY_REF: ${{ vars.QUALIFICATION_COMPONENT_REGISTRY_REF }}
+          PACKAGE_AGE_IDENTITY: ${{ secrets.QUALIFICATION_COMPONENT_AGE_IDENTITY }}
+        run: |
+          set -euo pipefail
+          # The store carries XcodeSystemResources.pkg; x86sim needs SimulatorHID and
+          # CoreSimulatorBridge from it to boot a guest (ios-linux/xtool#29).
+          store="$RUNNER_TEMP/kira-store"
+          mkdir -p "$store"
+          bash .qualification/shared/setup/receive-xcode-registry.sh "$store"
+          (
+            cd "$store"
+            unzip -q artifact.zip XcodeSystemResources.pkg package.sha256
+            sha256sum --check package.sha256
+            data="$RUNNER_TEMP/x86sim/data"
+            mkdir -p "$data/applesim"
+            x86sim ctl xip applesim "$PWD/XcodeSystemResources.pkg" --out "$data/applesim"
+          )
+          rm -rf "$store"
+          {
+            echo "X86SIM_DATA=$RUNNER_TEMP/x86sim/data"
+            echo "X86SIM_CACHE=$RUNNER_TEMP/x86sim/cache"
+            echo "X86SIM_APPLESIM=$RUNNER_TEMP/x86sim/data/applesim"
+            echo "X86SIM_NO_AUTO_AOT=1"
+            echo "X86SIM_AOT_AUTOUPDATE=0"
+            echo "X86SIM_OS_LOG=none"
+            echo "A64_BOOTWATCH=0"
+          } >> "$GITHUB_ENV"
+          x86sim check || true
+
       - name: Fetch the pinned iOS simulator runtime (24B8117)
         run: |
           set -euo pipefail
@@ -377,38 +409,6 @@ jobs:
           ( cd "$handoff" && zstd -d -q -o simulator-app.tar "$RUNNER_TEMP/kira-handoff-pkg/simulator-app.tar.zst" && tar -xf simulator-app.tar )
           test -d "$handoff/Kira.app"
           echo "HANDOFF_DIR=$handoff" >> "$GITHUB_ENV"
-
-      - name: Provision Apple's simulator parts for x86sim
-        env:
-          GH_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
-          PACKAGE_REGISTRY_REF: ${{ vars.QUALIFICATION_COMPONENT_REGISTRY_REF }}
-          PACKAGE_AGE_IDENTITY: ${{ secrets.QUALIFICATION_COMPONENT_AGE_IDENTITY }}
-        run: |
-          set -euo pipefail
-          # The store carries XcodeSystemResources.pkg; x86sim needs SimulatorHID and
-          # CoreSimulatorBridge from it to boot a guest (ios-linux/xtool#29).
-          handoff="$RUNNER_TEMP/kira-store"
-          mkdir -p "$handoff"
-          bash .qualification/shared/setup/receive-xcode-registry.sh "$handoff"
-          (
-            cd "$handoff"
-            unzip -q artifact.zip XcodeSystemResources.pkg package.sha256
-            sha256sum --check package.sha256
-            data="$RUNNER_TEMP/x86sim/data"
-            mkdir -p "$data/applesim"
-            x86sim ctl xip applesim "$PWD/XcodeSystemResources.pkg" --out "$data/applesim"
-          )
-          rm -rf "$handoff"
-          {
-            echo "X86SIM_DATA=$RUNNER_TEMP/x86sim/data"
-            echo "X86SIM_CACHE=$RUNNER_TEMP/x86sim/cache"
-            echo "X86SIM_APPLESIM=$RUNNER_TEMP/x86sim/data/applesim"
-            echo "X86SIM_NO_AUTO_AOT=1"
-            echo "X86SIM_AOT_AUTOUPDATE=0"
-            echo "X86SIM_OS_LOG=none"
-            echo "A64_BOOTWATCH=0"
-          } >> "$GITHUB_ENV"
-          x86sim check || true
 
       - name: Runtime, functional UI and latency evidence
         env:
