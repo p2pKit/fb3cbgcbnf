@@ -144,3 +144,28 @@ Run [`47747596744`](https://github.com/ios-linux/ios-linux-qualification/actions
   `CompileAssetCatalogVariant` because the SDK's `Developer/usr/bin/actool` shim reports `exec: actool: not found`.
 
 Issue comments posted: `#24`, `#25`, `#26` (verification) and `#22` (actool shim datapoint).
+
+
+---
+
+## 9. Platform refresh `xtool f2b975aa7388` / `x86sim be371ece51f2` (store `sha256:92ee2304…`)
+
+Runs: [`47900866960`](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47900866960),
+[`47904175596`](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47904175596),
+[`47909147139`](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47909147139)
+(`apps/08-firefox-ios/run-full-qualification.sh`).
+
+* **`#27` / `#46` / `#64` verified present/fixed**: `MessagesApplicationExtensionStub`, `version.plist`,
+  `XCTRunner.app`, `XCTest.framework` all present; `actool --print-asset-tag-combinations` returns a valid
+  plist (`probe_exit=0`).
+* **Nimbus generator unblocked**: `nimbus-fml` built from Mozilla's source with `cargo` (49.7 MB Linux binary),
+  placed in the app's gitignored cache path; the app's own phase runs **rc=0** and emits
+  `Client/Generated/FxNimbus.swift` (185,863 B). Mozilla publishes no artefact for the pinned
+  `164.0.20261206050325`, so this is the only working route.
+* **Current single gate**: `Compile asset catalogs` traps inside `actool` on the Icon Composer inputs
+  (`LiquidGlassAppIcons/AppIcon*.icon`) with `NSCocoaErrorDomain 260` on a derived path
+  `…/firefox-ios/firefox-ios/extension` and `Illegal instruction`. Reported on `ios-linux/xtool#55`
+  (comment) with the backtrace; `EXCLUDED_SOURCE_FILE_NAMES="*.icon"` and clearing
+  `ASSETCATALOG_COMPILER_APPICON_NAME` do not avoid it.
+* Runtime/UITA still not executed (no `.app`); the full runtime path (install, launch, Firefox
+  accessibility suite, fixtures) is wired in the same script and runs automatically once an `.app` exists.
