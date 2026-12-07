@@ -55,7 +55,7 @@ for arg in "$@"; do
 	esac
 	prev=$arg
 done
-"$NNW_XSIM" tool xcstringstool "$@" || exit $?
+@XSIM@ tool xcstringstool "$@" || exit $?
 # Swift Build's builtin-copyStrings requires an encoding it can detect. Apple's
 # xcstringstool writes UTF-16 with a BOM; x86sim writes UTF-8 without one.
 if [ -n "$outdir" ] && [ -d "$outdir" ]; then
@@ -72,6 +72,7 @@ if [ -n "$outdir" ] && [ -d "$outdir" ]; then
 fi
 XCSTRINGS
 chmod 755 "$WORK_DIR/bin/xcstringstool"
+sed -i "s|@XSIM@|$xsim|g" "$WORK_DIR/bin/xcstringstool"
 for tool in momc ibtool; do
 	cat > "$WORK_DIR/bin/$tool" <<EOF
 #!/bin/sh
