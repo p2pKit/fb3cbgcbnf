@@ -501,7 +501,10 @@ jobs:
 
   # ---------------------------------------------------------------------------
   # Platform-input probes: encrypted Xcode 27.2 store + xtool macOS capability.
-  # SKIPPED unless both platform secrets are provisioned.
+  # SKIPPED unless both platform secrets are provisioned. In this campaign the
+  # platform half of Phase B ran through campaign-14app-runner.yml in
+  # ios-linux/ios-linux-qualification instead (see REPORT.md §3); this job is kept
+  # as the in-repo fallback only.
   # ---------------------------------------------------------------------------
   xcode-store-audit:
     name: Encrypted Xcode 27.2 store + xtool macOS audit

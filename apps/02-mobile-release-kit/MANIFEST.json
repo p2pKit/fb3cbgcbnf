@@ -313,7 +313,7 @@
     {
       "repo": "ios-linux/xtool",
       "number": 33,
-      "title": "macOS triple: xtool dev build aborts at /usr/bin/derq (ProcessProductDER) on Linux"
+      "title": "macOS triple: xtool dev build aborts at /usr/bin/derq (ProcessProductPackagingDER) on Linux"
     }
   ]
 }

@@ -167,12 +167,15 @@ Measured through `campaign-14app-runner.yml` (run `47727461572`) with
    `error: unable to spawn process '/usr/bin/derq' (No such file or directory)`.
    No `derq` exists in the Linux-hosted store, so no macOS `.app` can be sealed even
    though compilation succeeded.
-2. **`ld64.lld` (darwin-tools 1.1.0) cannot parse Xcode 27.2 macOS stubs.**
+2. **The *host* `ld64.lld` (Ubuntu LLVM 20.1.2) cannot parse Xcode 27.2 stubs.**
    `ld64.lld -arch arm64 -platform_version macos 26.0 26.0 -syslibroot MacOSX.sdk …
    -lSystem` → `could not load TAPI file …/libSystem.tbd: malformed file` /
    `unknown architecture` on the `arm64e.x1-macos` (and `arm64e.x1-maccatalyst`)
-   spellings. The same LLD parses the iPhoneOS stubs, which is why xtool's iOS
-   path is unaffected (see §7 and REPORT.md §3a).
+   spellings. The **iPhoneOS** stubs fail identically (`arm64e.x1-ios`), so this is a
+   TAPI-spelling gap in LLD 20, not a macOS-specific one. xtool's own SwiftPM path is
+   unaffected because it drives the **darwin-tools bundle's LLD 21.1.6**
+   (`$SWIFT_SDK_BUNDLE/toolset/bin/ld64.lld`), which parses both and links both.
+   Filed as `ios-linux/xtool#32`.
 3. **`swiftc` cross-compilation to macOS itself works** through the bundle:
    `swiftc -target arm64-apple-macosx26.0 -sdk MacOSX.sdk -resource-dir
    <bundle>/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift -typecheck`
