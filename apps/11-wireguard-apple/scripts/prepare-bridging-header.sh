@@ -42,14 +42,19 @@ if [[ -f "$sb_src" ]]; then
 import re, sys
 source, dest = sys.argv[1], sys.argv[2]
 text = open(source, encoding="utf-8").read()
-text, n = re.subn(
+# 1. Interface Builder design-time device: pinned ibtool accepts portrait iPhone ids only.
+text, n_dev = re.subn(
     r'<device id="[^"]*" orientation="[^"]*">',
     '<device id="retina6_1" orientation="portrait">',
     text, count=1,
 )
-text = re.sub(r'<adaptation id="[^"]*"/>', '<adaptation id="fullscreen"/>', text)
+# 2. Pinned ibtool compiles only <tableView style="insetGrouped">; the app's launch-screen table
+#    is an empty placeholder (the real UI is built in code), so the style is a canvas attribute.
+text, n_style = re.subn(
+    r'(<tableView\b[^>]*?)style="plain"', r'\1style="insetGrouped"', text,
+)
 open(dest, "w", encoding="utf-8").write(text)
-print(f"storyboard device rewritten: {n} replacement(s) -> {dest}")
+print(f"storyboard: device rewrites={n_dev}, table style rewrites={n_style} -> {dest}")
 PYSTORYBOARD
 else
   echo "no launch storyboard at $sb_src (skipped)"
