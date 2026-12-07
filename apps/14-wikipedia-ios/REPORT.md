@@ -147,7 +147,7 @@ Three runtime attempts were made; the simulator never reached the app.
 | R5 `phase=runtime` | `x86sim prepare` fails its setup check: **`SimulatorHID`, `CoreSimulatorBridge` are not set up** (`x86sim dev setup sdk --xip <Xcode>`) |
 | R6 `phase=runtime` | `x86sim dev setup sdk --xip` rejects a directory (`... is not a file`) |
 | R10 `phase=runtime` (new pins) | Apple's simulator parts now report **ok** on the runner; `prepare` still aborts after `x86sim aot update` returns non-zero with an empty translation cache |
-| R12 `phase=runtime` | `run-runtime-probe.sh` with a direct `device create → start → wait home` fallback, then install/launch/UITA if a device appears (evidence in `EVIDENCE.md`) |
+| R12 `phase=runtime` | `run-runtime-probe.sh` with a direct `device create → start → wait home` fallback (dispatched; still queued/executing behind the campaign's 14-way runner contention when this report was written, so no result is claimed) |
 
 R5 evidence:
 
