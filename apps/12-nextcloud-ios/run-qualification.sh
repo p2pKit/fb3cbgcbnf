@@ -147,7 +147,7 @@ native_build() {
     -destination "$destination" -derivedDataPath "$derived" \
     CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
     CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
-    "${extra[@]}" build 2>&1 | tee "$EVIDENCE_DIR/logs/native-$configuration.log"
+    SDKROOT="$sdk" "${extra[@]}" build 2>&1 | tee "$EVIDENCE_DIR/logs/native-$configuration.log"
   local status=${PIPESTATUS[0]}
   set -e
   return "$status"
