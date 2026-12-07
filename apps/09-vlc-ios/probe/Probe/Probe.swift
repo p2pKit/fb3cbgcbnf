@@ -9,7 +9,7 @@ import VLCKit
 
 @objc(ProbeSwiftDescription)
 public func ProbeSwiftDescription() -> String {
-    let media = VLCMedia(path: "/nonexistent.mp4")
+    let media = VLCMedia(url: URL(fileURLWithPath: "/nonexistent.mp4"))
     let player = VLCMediaPlayer()
-    return "swift: \(type(of: media)) / \(type(of: player)) / \(VLCMediaPlayer.self)"
+    return "swift: \(type(of: player)) / \(String(describing: media)) / \(VLCMediaPlayer.self)"
 }

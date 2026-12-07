@@ -103,6 +103,15 @@ automatic` error above.
   it (or an explicit `unsupported` marker), so coverage is machine-checkable.
 * Regression fixture: a two-target `.xcodeproj` (app + unit test) builds on Linux.
 
+## Independent corroboration (second application)
+
+Agent 10's Organic Maps qualification reached the same conclusion from a different codebase:
+43 `.xcodeproj` files, 72 native targets, **no** `Package.swift`/`Podfile`/`Cartfile`, and an
+upstream build that requires an Xcode workspace build
+(`apps/10-organic-maps/REPORT.md` on branch `agent-10-organic-maps` in this repository).
+That report additionally identifies a separate, distinct gap (Apple's Metal shader compiler /
+`com.apple.product-type.metal-library`) which is **not** covered by this issue.
+
 ## Duplicate check
 
 `gh issue list -R p2pKit/fb3cbgcbnf --state all` → 0 issues at filing time (Agent 10/Organic

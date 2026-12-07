@@ -13,6 +13,9 @@
 #import <UIKit/UIKit.h>
 #import <VLCKit/VLCKit.h>
 
+// Implemented in Probe.swift and exported with @objc(ProbeSwiftDescription).
+extern NSString *ProbeSwiftDescription(void);
+
 @interface ProbeAppDelegate : UIResponder <UIApplicationDelegate>
 @property (nonatomic, strong) UIWindow *window;
 @end
