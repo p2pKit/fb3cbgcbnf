@@ -214,57 +214,18 @@ fi
 
 # Xcode would compile the generated Swift sources into Swift modules; on Linux that step
 # has to be done explicitly before the host can `import Common`.
-triple="arm64-apple-ios${IOS_MIN}-simulator"
-if ! bash "$APP_DIR/scripts/assemble-swift-export.sh" "$app" "$app/.option-a/swift-export" \
-      "$SDKROOT_SIM" "$triple" "$b" "$SWIFT_SDK_BUNDLE"; then
-  log "Swift module assembly did not complete; see build/swift-assembly.txt"
-fi
-{
-  echo "--- head of generated Common.swift ---"
-  head -25 "$app/ios-export/build/SwiftExport/iosSimulatorArm64/files/Common/Common.swift" 2>/dev/null || true
-  echo "--- head of KotlinCoroutineSupport.swift ---"
-  head -15 "$app/ios-export/build/SwiftExport/iosSimulatorArm64/KotlinCoroutineSupport/KotlinCoroutineSupport/KotlinCoroutineSupport.swift" 2>/dev/null || true
-  echo "--- merge task probe ---"
-  ( cd "$app" && ./gradlew --no-daemon --console=plain -q :ios-export:mergeIosSimulatorDebugSwiftExportLibraries --dry-run 2>&1 | tail -5 ) || true
-} > "$b/swift-sources-and-merge-probe.txt" 2>&1
+prepare_host_inputs() {
+  triple="arm64-apple-ios${IOS_MIN}-simulator"
+  if ! bash "$APP_DIR/scripts/assemble-swift-export.sh" "$app" "$app/.option-a/swift-export" \
+        "$SDKROOT_SIM" "$triple" "$b" "$SWIFT_SDK_BUNDLE"; then
+    log "Swift module assembly did not complete; see build/swift-assembly.txt"
+  fi
+  /usr/bin/python3 "$APP_DIR/scripts/write-manifest.py" \
+    "$APP_DIR/xtool.yml" "$app" "$app/.option-a/swift-export" >> "$b/manifest.log" 2>&1 || true
+}
 
-# Assemble the external manifest for this run: the repository copy plus the real Swift
-# Export artifacts discovered in the build tree (generated Swift sources, staged modules,
-# static archive). Nothing inside the app's own sources is touched.
-/usr/bin/python3 - "$APP_DIR/xtool.yml" "$app" "$app/.option-a/swift-export" <<'PY'
-import os
-import sys
-from pathlib import Path
-import yaml
+prepare_host_inputs
 
-manifest_src, app_root, stage = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
-data = yaml.safe_load(manifest_src.read_text())
-host = data["host"]
-
-# The exported Swift modules are compiled separately (scripts/assemble-swift-export.sh)
-# and consumed through -I; adding their sources here would compile them twice.
-generated = []
-
-modules_dir = stage / "swift-modules"
-# Match the assembler's toolchain view exactly: xtool's own base flags do not carry the
-# SDK-paired Swift resource directory on this bundle, and the ObjC module maps must come
-# from one source only (the package's), never twice.
-resource_dir = os.environ.get("SWIFT_SDK_BUNDLE", "") + "/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift"
-flags = ["-resource-dir", resource_dir, "-Xfrontend", "-enable-cross-import-overlays",
-         "-I", str(modules_dir)]
-flag_file = modules_dir / "include-flags.txt"
-if flag_file.is_file():
-    flags += [line for line in flag_file.read_text().splitlines() if line.strip()]
-host["extraSwiftFlags"] = flags
-archive = stage / "libPeopleInSpaceShared.a"
-link = sorted(str(p) for p in modules_dir.glob("*.o")) if modules_dir.is_dir() else []
-if archive.is_file():
-    host["extraLinkerFlags"] = link + [str(archive)]
-    host["linkedLibraries"] = [lib for lib in host.get("linkedLibraries", []) if lib != "sqlite3"] + ["sqlite3"]
-(Path(app_root) / "xtool.yml").write_text(yaml.safe_dump(data, sort_keys=False))
-print(f"manifest written: sources={len(host['sources'])} generated_swift={len(generated)} "
-      f"archive={archive.is_file()}")
-PY
 log "stage: xtool dev build (Debug, simulator)"
 ( cd "$app" && SDKROOT="$SDKROOT_SIM" xtool dev build --configuration debug \
     --triple arm64-apple-ios-simulator --receipt "$b/receipt-debug-sim.json" ) \
@@ -346,6 +307,7 @@ PY
 # Release simulator build (same patched backend, reuses kn).
 log "stage: Swift Export + build (Release, simulator)"
 if stage_export release ios-simulator "$SDKROOT_SIM" ios_simulator_arm64 "$b/swift-export-release-sim.log"; then
+  prepare_host_inputs || log "release host inputs could not be prepared"
   ( cd "$app" && SDKROOT="$SDKROOT_SIM" xtool dev build --configuration release \
       --triple arm64-apple-ios-simulator --receipt "$b/receipt-release-sim.json" ) \
     > "$b/xtool-release-sim.log" 2>&1 || log "release simulator build failed (see build/xtool-release-sim.log)"
@@ -393,11 +355,24 @@ runtime_detail="no simulator .app"
 boot_device() { # <tag> <fidelity fast|high> <base> <pool>
   local tag=$1 fidelity=$2 base=$3 pool=$4
   X86SIM_CI_FIDELITY="$fidelity" X86SIM_CI_BASE="$base" X86SIM_CI_POOL="$pool" \
-    bash "$GITHUB_WORKSPACE/.deps/x86sim/ci/x86sim-ci.sh" prepare > "$rt/prepare-$tag.log" 2>&1 || return 1
-  X86SIM_CI_FIDELITY="$fidelity" X86SIM_CI_BASE="$base" X86SIM_CI_POOL="$pool" \
-    bash "$GITHUB_WORKSPACE/.deps/x86sim/ci/x86sim-ci.sh" boot 1 > "$rt/boot-$tag.log" 2>&1 || return 1
-  x86sim pool status --pool "$pool" --json 2>/dev/null | /usr/bin/python3 -c \
-    'import json,sys; print(next((m["phone"] for m in json.load(sys.stdin)["members"] if m.get("ready")),""))'
+    bash "$GITHUB_WORKSPACE/.deps/x86sim/ci/x86sim-ci.sh" prepare > "$rt/prepare-$tag.log" 2>&1 || true
+  if X86SIM_CI_FIDELITY="$fidelity" X86SIM_CI_BASE="$base" X86SIM_CI_POOL="$pool" \
+      bash "$GITHUB_WORKSPACE/.deps/x86sim/ci/x86sim-ci.sh" boot 1 > "$rt/boot-$tag.log" 2>&1; then
+    x86sim pool status --pool "$pool" --json 2>/dev/null | /usr/bin/python3 -c \
+      'import json,sys; print(next((m["phone"] for m in json.load(sys.stdin)["members"] if m.get("ready")),""))'
+    return 0
+  fi
+  # Fallback: create and boot one device directly (no AOT warm-up, no pool).
+  local name="pis07-$tag"
+  {
+    echo "ci_prepare_failed=1; falling back to a direct device"
+    x86sim device create --model "iPhone 17 Pro" "$name" 2>&1 || true
+    x86sim fidelity "$name" "$fidelity" 2>&1 || true
+    x86sim start "$name" --wait 300 2>&1 || true
+    x86sim --phone "$name" wait home 1800 2>&1 || true
+    x86sim --phone "$name" app-state 2>&1 | head -5 || true
+  } > "$rt/boot-$tag-direct.log" 2>&1
+  printf '%s' "$name"
 }
 
 run_journeys() { # <tag> <device> <journeys> <output> <log>
