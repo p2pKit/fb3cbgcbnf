@@ -99,11 +99,12 @@ assembled. This is not an iOS runtime result.
 
 ## 4. Runtime result — reproducible launch crash (prior pinned stack)
 
-> **New-stack re-run:** the workflow was updated to the `main@9081a38` stack
-> (`xtool 9944ec859ee5`, `x86sim 92ccf0760…/170f631307…`, `actool 70171ac75…`)
-> and run `47927965173` was dispatched. On the private 2 vCPU runner it was still
-> in simulator boot/AOT at handoff, so no new-stack runtime verdict is claimed.
-> The evidence below is from the prior pinned stack.
+> **New-stack re-run:** the workflow now carries the golden stack
+> (`xtool 9944ec859ee5`, `x86sim 620e9780253…/sha256:5d8a2a70…`, `actool` checkout
+> `eed7fa69…`) plus Mesa lavapipe/Vulkan (`mesa-vulkan-drivers`, `vulkan-tools`).
+> Run `47940523171` was dispatched; on the private 2 vCPU runner it was still in
+> simulator boot after ~45 minutes at handoff, so no new-stack runtime verdict is
+> claimed. The evidence below is from the prior pinned stack.
 
 The qualification-only cleanup freed the disk (72 GB root: 36 GB free) and the
 pinned iOS 27.2 runtime downloaded, decrypted and unpacked successfully. The

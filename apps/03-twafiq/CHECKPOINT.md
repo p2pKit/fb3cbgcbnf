@@ -53,7 +53,7 @@ device booted. Results on both 1x and 2x:
 - Kotlin/Native tests: **11/11 pass** (1x);
 - app launch: process starts, then **SIGABRT after 57–61 s** without presenting
   the first screen; accessibility tree remains SpringBoard. This was on the
-  prior pinned stack; new-stack run `47927965173` was still booting at handoff.
+  prior pinned stack; golden-stack run `47940523171` was still booting at handoff.
 - cold/warm ready: timed out; 0/10 stability cycles.
 
 Crash evidence: SwiftUI/UIKit layout while inserting the hosted Compose view
