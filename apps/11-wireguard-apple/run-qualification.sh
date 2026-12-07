@@ -316,6 +316,45 @@ PY
     fi
   fi
 
+  # The pinned SDK is iOS 27.2. Apple requires apps *built with the iOS 27 SDK* to adopt the UIScene
+  # life cycle (TN3187); WireGuard 1.0.16 (2023) creates its window in AppDelegate and has no
+  # UIApplicationSceneManifest, so a 27.2-SDK build traps in
+  # _UIApplicationEvaluateRuntimeIssueForNoSceneLifecycleAdoption. To separate that app-side
+  # incompatibility from the platform's own capability, the same sources are linked once more with
+  # LC_BUILD_VERSION's SDK field lowered to 18.0 (what the app's era toolchain would have recorded);
+  # UIKit then applies the legacy rules and the app's own logic can be exercised.
+  STEP=legacy-sdk
+  say "simulator Release .app, legacy SDK version (LC_BUILD_VERSION sdk=18.0)"
+  cp "$APP_TREE/xtool.yml" "$BUILD/xtool-legacy-sdk.yml"
+  python3 - "$BUILD/xtool-legacy-sdk.yml" <<'PYLEGACY'
+import sys
+path = sys.argv[1]
+text = open(path).read()
+needle = "  extraLinkerFlags:\n"
+add = "  extraLinkerFlags:\n    - -sdk_version\n    - \"18.0\"\n"
+if needle in text:
+    text = text.replace(needle, add, 1)
+else:
+    text = text.replace("host:\n", "host:\n  extraLinkerFlags:\n    - -sdk_version\n    - \"18.0\"\n", 1)
+open(path, "w").write(text)
+print("legacy-sdk manifest written")
+PYLEGACY
+  cp "$BUILD/xtool-legacy-sdk.yml" "$APP_TREE/xtool.yml"
+  if xtool_build "build: simulator Release .app (legacy SDK version)" "$LOGS/build-sim-legacy.log" \
+      arm64-apple-ios-simulator release "$BUILD/receipt-sim-legacy.json"; then
+    local lapp; lapp=$(find "$APP_TREE/xtool" -maxdepth 2 -name 'WireGuard.app' -type d | head -n1)
+    if [[ -n "$lapp" ]]; then
+      cp -a "$lapp" "$BUILD/WireGuard-release-legacy-sdk.app"
+      local ldsym; ldsym=$(find "$APP_TREE/xtool" -maxdepth 1 -name '*.dSYM' -type d | head -n1)
+      [[ -n "$ldsym" ]] && cp -a "$ldsym" "$BUILD/WireGuard-legacy-sdk.app.dSYM" || true
+      record PASS "build: legacy-SDK .app produced" "$(du -sh "$BUILD/WireGuard-release-legacy-sdk.app" | cut -f1)"
+    else
+      record FAIL "build: legacy-SDK .app produced" "no WireGuard.app"
+    fi
+  fi
+  # restore the reviewed manifest for the record and for any later step
+  cp "$APP_DIR/xtool.yml" "$APP_TREE/xtool.yml"
+
   STEP=device
   say "Go c-archive (device arm64) + unsigned .ipa"
   run_step "go-bridge: arm64-apple-ios" "$LOGS/go-bridge-device.log" \
@@ -529,6 +568,18 @@ runtime_phase() {
         "$(grep -m1 -E "frame #0:" "$RT/lldb-trap.txt" | cut -c1-150) -> runtime/lldb-trap.txt"
     else
       record FINDING "runtime: launch trap (no LLDB backtrace)" "see runtime/lldb-trap.txt"
+    fi
+  fi
+
+  # Functional phases run the legacy-SDK-version build: the 27.2-SDK build's launch trap is an
+  # app-vs-iOS-27 incompatibility (recorded above), not something the simulator can host.
+  if [[ -d "$BUILD/WireGuard-release-legacy-sdk.app" ]]; then
+    say "installing the legacy-SDK-version build for UI and performance phases"
+    if "$X86SIM_BIN" --phone "$device" install "$BUILD/WireGuard-release-legacy-sdk.app" \
+        > "$LOGS/install-legacy.log" 2>&1; then
+      record PASS "runtime: install legacy-SDK .app" "WireGuard-release-legacy-sdk.app"
+    else
+      record FAIL "runtime: install legacy-SDK .app" "see logs/install-legacy.log"
     fi
   fi
 
