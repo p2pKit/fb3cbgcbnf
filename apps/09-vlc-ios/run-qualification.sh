@@ -310,20 +310,35 @@ record darwin_clang_resource_dir "$DARWIN_CLANG_RD"
 PROBE6B="$WK/probe-a-rd"
 rm -rf "$PROBE6B"; cp -a "$PROBE" "$PROBE6B" 2>/dev/null
 if [[ -d "$DARWIN_CLANG_RD" ]]; then
+  # clang's driver hook: "+<arg>" appends a single argument to every clang invocation.
   measure 06b-probe-rd "$PROBE6B" -- env \
-    CCC_OVERRIDE_OPTIONS="+=-resource-dir=$DARWIN_CLANG_RD" \
+    CCC_OVERRIDE_OPTIONS="+-resource-dir=$DARWIN_CLANG_RD" \
     "$XTOOL" dev build --triple arm64-apple-ios-simulator -c debug \
     2>&1 | tee "$EV/logs/06b-probe-rd.console.log"
   RD_RC=$(rc_of 06b-probe-rd)
+
+  PROBE6C="$WK/probe-a-rd-feature"
+  rm -rf "$PROBE6C"; cp -a "$PROBE" "$PROBE6C" 2>/dev/null
+  measure 06c-probe-rd-feature "$PROBE6C" -- env \
+    CCC_OVERRIDE_OPTIONS="+-resource-dir=$DARWIN_CLANG_RD +-fmodule-feature=found_incompatible_headers__check_search_paths" \
+    "$XTOOL" dev build --triple arm64-apple-ios-simulator -c debug \
+    2>&1 | tee "$EV/logs/06c-probe-rd-feature.console.log"
+  RD_FEATURE_RC=$(rc_of 06c-probe-rd-feature)
+  APP6C=$(find "$PROBE6C/xtool" -maxdepth 3 -name "*.app" -type d 2>/dev/null | head -1)
 else
   echo "darwin clang resource dir absent; experiment skipped" | tee "$EV/logs/06b-probe-rd.log"
   RD_RC="skipped"
+  RD_FEATURE_RC="skipped"
+  APP6C="absent"
 fi
+record probe_rd_feature_rc "$RD_FEATURE_RC"
+record probe_rd_feature_app "${APP6C:-absent}"
 record probe_rd_rc "$RD_RC"
 APP6B=$(find "$PROBE6B/xtool" -maxdepth 3 -name "*.app" -type d 2>/dev/null | head -1)
 record probe_rd_app "${APP6B:-absent}"
 {
   echo "probe_with_resource_dir_rc=$RD_RC app=${APP6B:-absent}"
+  echo "probe_with_resource_dir_and_module_feature_rc=$RD_FEATURE_RC app=${APP6C:-absent}"
   echo "module feature error still present: $(grep -c 'found_incompatible_headers__check_search_paths' "$EV/logs/06b-probe-rd.log" 2>/dev/null || echo 0)"
   if [[ -n "${APP6B:-}" ]]; then
     ls "$APP6B"; du -sh "$APP6B"
@@ -596,6 +611,7 @@ lines += [
     f"* probe D (.xib): rc={app('probe_xib_rc')}",
     f"* probe A + forced Darwin clang resource dir (root-cause experiment): rc={app('probe_rd_rc')} app={app('probe_rd_app')}",
     f"* probe E (Swift-only v2 app control): rc={app('probe_swift_rc')} app={app('probe_swift_app')}",
+    f"* probe A + resource dir + module feature: rc={app('probe_rd_feature_rc')} app={app('probe_rd_feature_app')}",
     "", "## measured steps", "",
     "| step | rc | wall_s | cpu_s | peak_rss_mb |", "|---|---|---|---|---|",
 ]
