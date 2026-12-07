@@ -202,7 +202,7 @@ jobs:
           python-version: '3.11'
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24.20.0'
       - name: Install the Python test dependency set
         run: |
           set -euo pipefail
@@ -218,8 +218,8 @@ jobs:
           cd "$RUNNER_TEMP/app"
           start=$(date +%s)
           set +e
-          PYTHONPATH="src:tests/unit" PYTHONDONTWRITEBYTECODE=1 \
-            python -B -m unittest discover -s tests/unit -t tests/unit -p 'test_*.py' \
+          PYTHONPATH="src:." PYTHONDONTWRITEBYTECODE=1 \
+            python -B -m unittest discover -s tests/unit -t . -p 'test_*.py' \
             > "$RUNNER_TEMP/evidence/python-unit.log" 2>&1
           rc=$?
           set -e
@@ -267,8 +267,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/evidence"
           cd "$RUNNER_TEMP/app"
           set +e
-          PYTHONPATH="src:tests/desktop:tests" PYTHONDONTWRITEBYTECODE=1 \
-            python -B -m unittest discover -s tests/desktop -t tests/desktop -p 'test_macos_*.py' \
+          PYTHONPATH="src:." PYTHONDONTWRITEBYTECODE=1 \
+            python -B -m unittest discover -s tests/desktop -t . -p 'test_macos_*.py' \
             > "$RUNNER_TEMP/evidence/python-macos-gated.log" 2>&1
           rc=$?
           set -e
@@ -427,17 +427,20 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/evidence"
-          cd "$RUNNER_TEMP/app/desktop"
-          # desktop/rust-toolchain.toml pins channel 1.98.0; install the Darwin
-          # targets into that exact toolchain, not the runner default.
-          rustup show active-toolchain | tee "$RUNNER_TEMP/evidence/rustup.log"
-          rustc -V | tee -a "$RUNNER_TEMP/evidence/rustup.log"
-          rustup target add aarch64-apple-darwin x86_64-apple-darwin 2>&1 | tee -a "$RUNNER_TEMP/evidence/rustup.log"
-          rustup target list --installed | tee -a "$RUNNER_TEMP/evidence/rustup.log"
+          # The app's own build script requires an exact reviewed compiler tuple:
+          # arm64-apple-darwin needs rustc 1.98.1 (commit 48a229ce...), and
+          # desktop/rust-toolchain.toml pins 1.98.0, so the Darwin targets must be
+          # installed into 1.98.1 and selected explicitly.
+          rustup toolchain install 1.98.1 --profile minimal --no-self-update \
+            2>&1 | tee "$RUNNER_TEMP/evidence/rustup.log"
+          rustup target add --toolchain 1.98.1 aarch64-apple-darwin x86_64-apple-darwin \
+            2>&1 | tee -a "$RUNNER_TEMP/evidence/rustup.log"
+          rustup target list --toolchain 1.98.1 --installed | tee -a "$RUNNER_TEMP/evidence/rustup.log"
           cd "$RUNNER_TEMP/app/desktop/src-tauri"
           start=$(date +%s)
           set +e
-          RUSTFLAGS="" cargo check --locked --lib --no-default-features \
+          RUSTUP_TOOLCHAIN=1.98.1 rustc -V | tee "$RUNNER_TEMP/evidence/cargo-tuple.log"
+          RUSTUP_TOOLCHAIN=1.98.1 cargo check --locked --lib --no-default-features \
             --target aarch64-apple-darwin > "$RUNNER_TEMP/evidence/probe-cargo.log" 2>&1
           rc=$?
           set -e
@@ -449,7 +452,7 @@ jobs:
             echo '### P05 — `cargo check --lib --target aarch64-apple-darwin`'
             echo ''
             echo '```'
-            grep -E '^(error|warning: unused|   Compiling mrk-macos|error:)' "$RUNNER_TEMP/evidence/probe-cargo.log" | tail -12 || true
+            grep -E 'fatal error|error\[|error:|panicked at' "$RUNNER_TEMP/evidence/probe-cargo.log" | tail -12 || true
             tail -6 "$RUNNER_TEMP/evidence/probe-cargo.log" || true
             echo "exit=$rc seconds=$((end - start))"
             echo '```'
