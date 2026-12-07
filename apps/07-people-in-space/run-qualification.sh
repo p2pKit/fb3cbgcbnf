@@ -200,6 +200,22 @@ if ! stage_export debug ios-simulator "$SDKROOT_SIM" ios_simulator_arm64 "$b/swi
   die "Swift Export (Debug, simulator) failed"
 fi
 
+# Xcode would compile the generated Swift sources into Swift modules; on Linux that step
+# has to be done explicitly before the host can `import Common`.
+triple="arm64-apple-ios${IOS_MIN}-simulator"
+if ! bash "$APP_DIR/scripts/assemble-swift-export.sh" "$app" "$app/.option-a/swift-export" \
+      "$SDKROOT_SIM" "$triple" "$b"; then
+  log "Swift module assembly did not complete; see build/swift-assembly.txt"
+fi
+{
+  echo "--- head of generated Common.swift ---"
+  head -25 "$app/ios-export/build/SwiftExport/iosSimulatorArm64/files/Common/Common.swift" 2>/dev/null || true
+  echo "--- head of KotlinCoroutineSupport.swift ---"
+  head -15 "$app/ios-export/build/SwiftExport/iosSimulatorArm64/KotlinCoroutineSupport/KotlinCoroutineSupport/KotlinCoroutineSupport.swift" 2>/dev/null || true
+  echo "--- merge task probe ---"
+  ( cd "$app" && ./gradlew --no-daemon --console=plain -q :ios-export:mergeIosSimulatorDebugSwiftExportLibraries --dry-run 2>&1 | tail -5 ) || true
+} > "$b/swift-sources-and-merge-probe.txt" 2>&1
+
 # Assemble the external manifest for this run: the repository copy plus the real Swift
 # Export artifacts discovered in the build tree (generated Swift sources, staged modules,
 # static archive). Nothing inside the app's own sources is touched.
@@ -216,11 +232,14 @@ generated = sorted(p for p in (app_root / "ios-export/build").rglob("*.swift") i
 if generated:
     host["sources"] = list(host.get("sources", [])) + [str(p) for p in generated]
 
-flags = ["-I", str(stage / "modules")]
+modules_dir = stage / "swift-modules"
+flags = ["-I", str(modules_dir if modules_dir.is_dir() and any(modules_dir.glob("*.swiftmodule")) else stage / "modules"),
+         "-I", str(stage / "modules")]
 host["extraSwiftFlags"] = flags
 archive = stage / "libPeopleInSpaceShared.a"
+link = sorted(str(p) for p in modules_dir.glob("*.o")) if modules_dir.is_dir() else []
 if archive.is_file():
-    host["extraLinkerFlags"] = [str(archive)]
+    host["extraLinkerFlags"] = link + [str(archive)]
     host["linkedLibraries"] = [lib for lib in host.get("linkedLibraries", []) if lib != "sqlite3"] + ["sqlite3"]
 (Path(app_root) / "xtool.yml").write_text(yaml.safe_dump(data, sort_keys=False))
 print(f"manifest written: sources={len(host['sources'])} generated_swift={len(generated)} "
