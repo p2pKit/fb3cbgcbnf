@@ -20,15 +20,40 @@ All 14 independent qualification agents MUST use this exact pinned baseline, dir
 - **2x Quality Mode (`fidelity=2x`, `804x1748`, `scale=2`, `LP_NUM_THREADS=2`, `X86SIM_OS_LOG=none`):** Native Retina quality mode.
 - Boot command reference: `x86sim create` / `x86sim boot` (see `shared/setup/x86sim-userns.sh`, `shared/setup/x86sim-libimobiledevice.sh`, `shared/setup/x86sim-fetch-runtime.sh`).
 
-## 3. Required Repository Secrets & Variables (GitHub Actions in `p2pKit/fb3cbgcbnf`)
+## 3. Authorized GitHub Actions Execution Runner (Centralized Secrets in `ios-linux/ios-linux-qualification`)
 
-- Variable `QUALIFICATION_COMPONENT_REGISTRY_REF`: already configured to the pinned Xcode 27.2 OCI digest above.
-- Secret `QUALIFICATION_COMPONENT_AGE_IDENTITY`: age decryption key for the encrypted Xcode 27.2 OCI package.
-- Secret `IOS_LINUX_GHCR_TOKEN`: GitHub token with `read:packages` on org `ios-linux` (required for cross-org pulls of `qualification-xtool-ci`, `qualification-x86sim-ci`, and `qualification-xcode-*`).
+**RESOLVED SHARED BLOCKER:** `p2pKit/fb3cbgcbnf` intentionally does NOT store `QUALIFICATION_COMPONENT_AGE_IDENTITY` or `IOS_LINUX_GHCR_TOKEN` (secrets are never duplicated or transferred across repositories). Instead, all public-app agents MUST execute their Phase B–E Ubuntu 24.04 GitHub Actions builds, tests, and simulator runs using the authorized central runner workflow in **`ios-linux/ios-linux-qualification`**, where `QUALIFICATION_COMPONENT_AGE_IDENTITY`, `QUALIFICATION_COMPONENT_REGISTRY_REF`, and same-org `github.token` (`packages: read` on `ghcr.io/ios-linux/*`) are already configured:
 
-### In-Repo Execution Policy for Apps Requiring Existing Secrets or Private Dependencies
-- If an assigned application requires existing GitHub Actions repository secrets or private dependencies and you have authorized `ADMIN`/`WRITE` access (specifically: **`kira-manga/kira-app`** which has `KIRA_PACKAGES_READ_TOKEN`, `GOOGLE_SERVICE_INFO_PLIST`, etc., and private repos **`Apdelrahman1911/twafiq`** and **`Apdelrahman1911/sleet`**), you MUST run the qualification GitHub Actions workflow directly in the application's own repository (on an isolated temporary qualification branch, e.g. `qualify/ios-linux-campaign`, without modifying any application source code, app-owned build config, or dependencies, and NEVER exposing or transferring any secret).
-- Keep ALL final reports, sanitized evidence, external manifests/test scripts (non-sensitive), and confirmed platform compatibility issues in `https://github.com/p2pKit/fb3cbgcbnf`!
+```bash
+gh workflow run campaign-14app-runner.yml \
+  -R ios-linux/ios-linux-qualification \
+  --ref main \
+  -f agent_branch=agent-XX-<slug> \
+  -f app_slug=XX-<slug> \
+  -f script_relpath=apps/XX-<slug>/run-qualification.sh \
+  -f phase=all \
+  -f mode=both \
+  -f provision_x86sim=true \
+  -f fetch_ios_runtime=false \
+  -f extract_macos_sdk=false
+```
+
+### Contract Inside `apps/XX-<slug>/run-qualification.sh`
+Before invoking your script, `campaign-14app-runner.yml` has ALREADY:
+1. Checked out `p2pKit/fb3cbgcbnf` at `agent_branch` into `$CAMPAIGN_DIR` (your folder is `$APP_DIR`).
+2. Prepared Ubuntu 24.04 + LLVM/Clang 20 + Swift 6.4.3 + `x86sim-userns.sh` + `x86sim-libimobiledevice.sh`.
+3. Provisioned pinned **`xtool` (`4af76c88`)**, pinned **`x86sim` (`0b82626e6`)**, and **`actool`** on `$PATH` (also exported as `$XTOOL_BIN`, `$X86SIM_BIN`, `$ACTOOL_BIN`), plus `$UITA_DIR` (`ui-test-actions@eb4aa111`).
+4. Decrypted the pinned Xcode 27.2 (`27B52`) store into disposable `$XCODE_APP_DIR`, installed `xtool sdk install --slim` into `$SWIFT_SDK_BUNDLE` (`$XDG_CONFIG_HOME/swiftpm/swift-sdks/darwin.artifactbundle`), exported `$SDKROOT_SIM`, `$SDKROOT_IOS`, `$LLVM_HOME`, `$KOTLIN_LINUX_APPLE`, `$WORK_DIR`, and `$EVIDENCE_DIR`, AND **`unset PACKAGE_AGE_IDENTITY GH_TOKEN`** so zero secrets are ever exposed to your script or logs!
+5. If `fetch_ios_runtime=true`, pre-fetched iOS `27.2` (`24B8117`) via `x86sim runtime fetch 24B8117`.
+6. If `extract_macos_sdk=true` (Agent 02 only), kept `MacOSX.platform`/`MacOSX*.sdk` when extracting the Xcode archive so Agent 02 can empirically verify macOS SDK presence and build support on Ubuntu.
+7. After your script exits (even on failure), `if: always()` wipes all private SDK/tool directories and uploads sanitized `$EVIDENCE_DIR` as artifact `campaign-XX-<slug>-evidence`!
+
+- **Write all reports, logs, metrics, and screenshots you want preserved into `$EVIDENCE_DIR`** (never copy Apple `.sdk`/`Xcode.app` files into `$EVIDENCE_DIR`!).
+- **Keep ALL final reports (`apps/XX-<slug>/REPORT.md`), manifests, scripts, sanitized evidence, and confirmed platform issues (`p2pKit/fb3cbgcbnf/issues`) exclusively in `https://github.com/p2pKit/fb3cbgcbnf`!**
+
+### In-Repo Execution Policy for Private Repos / Apps Requiring App-Own Secrets
+- For **private repositories** (`Apdelrahman1911/twafiq`, `Apdelrahman1911/sleet`), NEVER execute them inside public `ios-linux/ios-linux-qualification` (public Actions logs would leak private code/symbols!).
+- For public **`kira-manga/kira-app`**, you may run non-secret Phase B–E verification on `ios-linux/ios-linux-qualification` via `campaign-14app-runner.yml` (up to any dependency strictly gated by `KIRA_PACKAGES_READ_TOKEN`), NEVER transferring or exposing `KIRA_PACKAGES_READ_TOKEN`.
 
 **Security & Confidentiality:**
 - `p2pKit/fb3cbgcbnf` is currently **public**. NEVER commit, print, upload in artifacts, or include in GitHub issues any private source code, proprietary Apple SDK/Xcode binaries, signing assets, tokens, or unredacted logs/symbols from private repos (`Apdelrahman1911/twafiq`, `Apdelrahman1911/sleet`).
