@@ -547,6 +547,114 @@ else
 fi
 
 # --------------------------------------------------------------------------- #
+# 6b. Minimal host-compiler repros (isolate Obj-C module maps and path resolution)
+# --------------------------------------------------------------------------- #
+if out_of_time; then
+  note "SKIPPING host-compiler repros: time budget exhausted"
+else
+  section "minimal host-compiler repros"
+  R="$WORK_DIR/repro"
+
+  # 15: Swift-only control for the v2 host build
+  mkdir -p "$R/swift"
+  cat > "$R/swift/Main.swift" <<'SW_EOF'
+import Foundation
+print("repro ok")
+SW_EOF
+  cat > "$R/swift/xtool.yml" <<'YML_SW'
+version: 2
+bundleID: com.example.reproswift
+product: ReproSwift
+host:
+  moduleName: ReproSwift
+  executableName: ReproSwift
+  deploymentTarget: "15.0"
+  sources:
+    - Main.swift
+  linkedFrameworks:
+    - Foundation
+YML_SW
+  BUDGET_REMAINING=$(remaining)
+  record_attempt "15-repro-host-swift" 300 "$R/swift" \
+    xtool dev build -c debug --triple "$SIM_TRIPLE"
+
+  # 16: the same build with one Objective-C translation unit importing Foundation
+  mkdir -p "$R/objc"
+  cat > "$R/objc/main.m" <<'M_EOF'
+#import <Foundation/Foundation.h>
+int main(void) {
+    @autoreleasepool { NSLog(@"repro ok"); }
+    return 0;
+}
+M_EOF
+  cat > "$R/objc/xtool.yml" <<'YML_M'
+version: 2
+bundleID: com.example.reproobjc
+product: ReproObjC
+host:
+  moduleName: ReproObjC
+  executableName: ReproObjC
+  deploymentTarget: "15.0"
+  sources:
+    - main.m
+  bridgingHeader: null
+  linkedFrameworks:
+    - Foundation
+YML_M
+  BUDGET_REMAINING=$(remaining)
+  record_attempt "16-repro-host-objc" 300 "$R/objc" \
+    xtool dev build -c debug --triple "$SIM_TRIPLE"
+
+  # 17: relative path resolution — parent-relative vs same-directory
+  mkdir -p "$R/rel/a" "$R/rel/b" "$R/rel/a2"
+  cat > "$R/rel/b/File.swift" <<'SW2_EOF'
+import Foundation
+print("relative ok")
+SW2_EOF
+  cat > "$R/rel/a/xtool.yml" <<'YML_R1'
+version: 2
+bundleID: com.example.reprorel
+product: ReproRel
+host:
+  moduleName: ReproRel
+  executableName: ReproRel
+  deploymentTarget: "15.0"
+  sources:
+    - ../b/File.swift
+YML_R1
+  BUDGET_REMAINING=$(remaining)
+  record_attempt "17a-repro-relative-parent" 240 "$R/rel/a" \
+    xtool dev build -c debug --triple "$SIM_TRIPLE"
+
+  cp "$R/rel/b/File.swift" "$R/rel/a2/File.swift"
+  cat > "$R/rel/a2/xtool.yml" <<'YML_R2'
+version: 2
+bundleID: com.example.reprorel2
+product: ReproRel2
+host:
+  moduleName: ReproRel2
+  executableName: ReproRel2
+  deploymentTarget: "15.0"
+  sources:
+    - File.swift
+YML_R2
+  BUDGET_REMAINING=$(remaining)
+  record_attempt "17b-repro-relative-samedir" 240 "$R/rel/a2" \
+    xtool dev build -c debug --triple "$SIM_TRIPLE"
+
+  {
+    echo "# Minimal host-compiler repros"
+    echo
+    for id in 15-repro-host-swift 16-repro-host-objc 17a-repro-relative-parent 17b-repro-relative-samedir; do
+      printf '## %s  rc=%s\n' "$id" "$(rc_of "$id")"
+      grep -m2 -E 'error|Error' "$EVIDENCE_DIR/$id.log" 2>/dev/null | cut -c1-200
+      echo
+    done
+  } > "$EVIDENCE_DIR/15-repro-matrix.md"
+  cat "$EVIDENCE_DIR/15-repro-matrix.md"
+fi
+
+# --------------------------------------------------------------------------- #
 # 7. Attempt F — Node/webpack user-script pipeline (Linux feasibility)
 # --------------------------------------------------------------------------- #
 if out_of_time; then
