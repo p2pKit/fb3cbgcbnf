@@ -102,7 +102,7 @@ Each area below lists the implementation surface, the mechanism that a Linux/sim
 
 **Observable behaviour:** a `Content-Disposition: attachment` response produces a download entry rather than a rendered document; the HTML `download` attribute renames the file; an inline JSON response still renders.
 
-**Fixture:** `fixtures/download.html`, `/download/sample.bin` (1,041 bytes, `application/octet-stream`), `/download/report.txt` (`text/plain`), `download="renamed.bin"`.
+**Fixture:** `fixtures/download.html`, `/download/sample.bin` (1,054 bytes, `application/octet-stream`), `/download/report.txt` (`text/plain`), `download="renamed.bin"`.
 
 **Dependencies:** the Downloads panel writes into the app container; a bundle assembled outside Xcode may lack the container-provided directories. Recorded as an environment caveat if it appears.
 
