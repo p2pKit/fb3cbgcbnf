@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
-# Agent 02 — Mobile Release Kit: verification of the deployed #32 / #33 fixes
-# (campaign-14app-runner@29689d7, xtool 8687ca425 / OCI sha256:8e705ccd…).
+# Agent 02 — Mobile Release Kit: round 9 — close the two observations from round 8.
 #
-# Checks, in order:
-#   P45  the ld64.lld wrapper on PATH resolves and actually links (#32 / 168f61c)
-#   P46  which xtool revision the runner provisioned
-#   P10  `xtool dev build --triple arm64-apple-macosx26.0` completes without /usr/bin/derq
-#        and produces a macOS .app bundle (#33 / PR #35)
-#   P47  the CODE_SIGNING_* overrides exist on MacOSX only (no iOS impact)
-#   P48  iOS triple control still behaves as before
-#   P49  Rust/Cargo Debug link using only PATH ld64.lld + a --target-qualified clang
+# Round 8 verified:
+#   * #32 wrapper: `ld64.lld` on PATH is LLD 21.1.6 and links a real Mach-O (PASS).
+#   * #33: `/usr/bin/derq` is no longer spawned; `xtool dev build --triple
+#     arm64-apple-macosx26.0` reports "Build complete!" (PASS on the DER step).
+#   * iOS control now produces `xtool/ProbeKit.app` (no regression).
+# Round 8 left two precise questions:
+#   1. macOS packaging then failed looking for
+#      `.build/out/Products/Debug-iphoneos/ProbeKit-App` — i.e. the product path
+#      still uses the iOS name for a macOS triple. This round records what Swift
+#      Build actually emitted under `.build/out/Products`.
+#   2. Cargo still linked with GNU `ld` because plain clang does not choose
+#      `ld64.lld` from PATH. This round links with `-fuse-ld=lld` (no --ld-path).
 
 set -uo pipefail
 
@@ -44,42 +47,17 @@ rc_of() { awk -F'\t' -v k="$1" '$1==k{print $2}' "$PROBES" | tail -1; }
 platforms="$XCODE_APP_DIR/Contents/Developer/Platforms"
 macos_sdk=$(find "$platforms" -maxdepth 5 -type d -name 'MacOSX*.sdk' 2>/dev/null | sort | head -1)
 
-say "# Agent 02 — Mobile Release Kit: #32 / #33 fix verification (round 8)"
+say "# Agent 02 — round 9: macOS product path + Cargo -fuse-ld=lld"
 say ""
 
-###############################################################################
-# 1. #32 — the PATH wrapper
-###############################################################################
-probe_sh P45_LD64_PATH "ld64.lld on PATH resolves and links a real Mach-O (#32)" 180 '
-    echo "which=$(command -v ld64.lld)"
-    ld64.lld --version 2>&1 | head -2
-    echo "wrapper_bytes=$(stat -c %s "$(command -v ld64.lld)")"
-    echo "sibling_orig=$([ -e "$(dirname "$(command -v ld64.lld)")/orig/ld64.lld" ] && echo present || echo absent)"
-    printf "int main(void){return 0;}\n" > "$WORK_DIR/v.c"
-    clang -target arm64-apple-macosx26.0 -isysroot "'"$macos_sdk"'" -c "$WORK_DIR/v.c" -o "$WORK_DIR/v.o"
-    ld64.lld -arch arm64 -platform_version macos 26.0 26.0 \
-        -syslibroot "'"$macos_sdk"'" -o "$WORK_DIR/v" "$WORK_DIR/v.o" -lSystem -framework Foundation
-    echo "linked_bytes=$(stat -c %s "$WORK_DIR/v")"
-    file "$WORK_DIR/v"
-'
-
-probe_sh P46_XTOOL_REV "provisioned xtool revision" 60 '
-    xtool --version
-    xtool sdk status 2>&1 | head -4
-'
-
-say "## 1. #32 — ld64.lld on PATH"
-say '```'; cat "$EVIDENCE_DIR/P45_LD64_PATH.log" 2>/dev/null; say '```'; say ""
-say "## xtool revision"
-say '```'; cat "$EVIDENCE_DIR/P46_XTOOL_REV.log" 2>/dev/null; say '```'; say ""
+probe_sh P46_XTOOL_REV "provisioned xtool revision" 60 'xtool --version'
 
 ###############################################################################
-# 2. #33 — macOS triple must now complete without /usr/bin/derq
+# 1. What does Swift Build emit for the macOS triple?
 ###############################################################################
 probe_sh P10_SETUP "minimal SwiftPM probe (library product + @main)" 120 '
-    for name in macosprobe iosprobe; do
-        d="$WORK_DIR/$name"; mkdir -p "$d/Sources/ProbeKit"
-        cat > "$d/Package.swift" <<SWIFT
+    d="$WORK_DIR/macosprobe"; mkdir -p "$d/Sources/ProbeKit"
+    cat > "$d/Package.swift" <<SWIFT
 // swift-tools-version: 6.0
 import PackageDescription
 let package = Package(
@@ -88,7 +66,7 @@ let package = Package(
     targets: [.target(name: "ProbeKit", path: "Sources/ProbeKit")]
 )
 SWIFT
-        cat > "$d/Sources/ProbeKit/Probe.swift" <<SWIFT
+    cat > "$d/Sources/ProbeKit/Probe.swift" <<SWIFT
 import Foundation
 
 @main
@@ -96,7 +74,7 @@ struct ProbeApp {
     static func main() { print("probe") }
 }
 SWIFT
-        cat > "$d/Info.plist" <<'PLIST'
+    cat > "$d/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
@@ -106,85 +84,75 @@ SWIFT
 <key>CFBundleShortVersionString</key><string>1.0</string>
 </dict></plist>
 PLIST
-        printf "version: 1\nbundleID: com.example.probekit\nproduct: ProbeKit\ninfoPath: Info.plist\n" > "$d/xtool.yml"
-    done
+    printf "version: 1\nbundleID: com.example.probekit\nproduct: ProbeKit\ninfoPath: Info.plist\n" > "$d/xtool.yml"
     echo probes-created
 '
 
-probe_sh P10_MACOS "xtool dev build --triple arm64-apple-macosx26.0 (#33 acceptance)" 900 '
+probe_sh P10_MACOS "xtool dev build --triple arm64-apple-macosx26.0" 900 '
     cd "$WORK_DIR/macosprobe"
     xtool dev build --triple arm64-apple-macosx26.0 --configuration debug
-    echo "--- derq references in log: (none expected) ---"
     echo "--- artifacts ---"
     find . -maxdepth 4 -name "*.app" -print
 '
 
-probe_sh P10_MACOS_LAYOUT "inspect the produced macOS .app" 120 '
-    app=$(find "$WORK_DIR/macosprobe" -maxdepth 4 -name "*.app" | head -1)
-    [ -n "$app" ] || { echo "no .app produced"; exit 0; }
-    echo "app=$app"
-    echo "--- bundle tree (depth 3) ---"
-    find "$app" -maxdepth 3 | sed "s|$app|.|" | head -30
-    echo "has_Contents=$([ -d "$app/Contents" ] && echo yes || echo no)"
-    echo "exe_at_root=$([ -x "$app/ProbeKit" ] && echo yes || echo no)"
-    echo "exe_in_Contents_MacOS=$([ -x "$app/Contents/MacOS/ProbeKit" ] && echo yes || echo no)"
-    plist="$app/Contents/Info.plist"; [ -f "$plist" ] || plist="$app/Info.plist"
-    python3 - "$plist" <<PY
-import plistlib,sys
-d=plistlib.load(open(sys.argv[1],"rb"))
-for k in ("CFBundleSupportedPlatforms","LSRequiresIPhoneOS","UIRequiredDeviceCapabilities","CFBundleExecutable","CFBundleIdentifier"):
-    print(f"{k}={d.get(k)}")
-PY
-    for exe in "$app/ProbeKit" "$app/Contents/MacOS/ProbeKit"; do
-        [ -f "$exe" ] && { echo "--- $exe ---"; file "$exe"; }
-    done
+probe_sh P50_PRODUCTS_TREE "what Swift Build actually emitted for the macOS triple" 120 '
+    cd "$WORK_DIR/macosprobe"
+    echo "== .build/out/Products =="
+    ls -1 .build/out/Products 2>/dev/null || echo "(absent)"
+    echo
+    echo "== .build/out/Products/* (recursive, depth 3) =="
+    find .build/out/Products -maxdepth 3 2>/dev/null | head -40
+    echo
+    echo "== any ProbeKit-App binaries =="
+    find .build -maxdepth 6 -name "ProbeKit-App*" -type f 2>/dev/null | head -10
+    echo
+    echo "== any xtool .app already assembled =="
+    find . -maxdepth 3 -name "*.app" -print 2>/dev/null
 '
 
-say "## 2. #33 — xtool macOS triple"
+say "## 1. macOS product path"
 say "**P10_MACOS** (exit $(rc_of P10_MACOS)):"
-say '```'; last_lines P10_MACOS 14; say '```'; say ""
-say "**Bundle layout**:"
-say '```'; cat "$EVIDENCE_DIR/P10_MACOS_LAYOUT.log" 2>/dev/null; say '```'; say ""
+say '```'; last_lines P10_MACOS 8; say '```'; say ""
+say "**Emitted products**:"
+say '```'; cat "$EVIDENCE_DIR/P50_PRODUCTS_TREE.log" 2>/dev/null; say '```'; say ""
 
 ###############################################################################
-# 3. #33 must not affect iOS
+# 2. Which CODE_SIGNING keys exist per platform (names only)
 ###############################################################################
-probe_sh P47_SIGNING_OVERRIDES "CODE_SIGNING_* overrides present on MacOSX only (keys only)" 120 '
+probe_sh P47_SIGNING_KEYS "CODE_SIGNING_* key paths per platform (names only)" 120 '
     for kind in MacOSX iPhoneOS iPhoneSimulator; do
         p="$XCODE_APP_DIR/Contents/Developer/Platforms/$kind.platform"
         echo "== $kind =="
-        if [ -f "$p/Info.plist" ]; then
-            echo "  platform_info_codesigning_keys=$(grep -c "CODE_SIGNING_" "$p/Info.plist" 2>/dev/null || echo 0)"
-        else
-            echo "  platform_info=absent"
-        fi
         sdk=$(find "$p/Developer/SDKs" -maxdepth 1 -type d -name "*.sdk" 2>/dev/null | head -1)
         [ -n "$sdk" ] || { echo "  sdk=absent"; continue; }
         echo "  sdk=$(basename "$sdk")"
-        echo "  SDKSettings.json_CODE_SIGNING_occurrences=$(grep -c "CODE_SIGNING_" "$sdk/SDKSettings.json" 2>/dev/null || echo 0)"
-        if [ -f "$sdk/SDKSettings.plist" ]; then
-            echo "  SDKSettings.plist_CODE_SIGNING_occurrences=$(grep -c "CODE_SIGNING_" "$sdk/SDKSettings.plist" 2>/dev/null || echo 0)"
-        else
-            echo "  SDKSettings.plist=absent"
+        if [ -f "$sdk/SDKSettings.json" ]; then
+            echo "  SDKSettings.json keys:"
+            jq -r "paths(scalars) as \$p | select((\$p|join(\".\"))|test(\"CODE_SIGNING\")) | \"    \(\$p|join(\".\"))\"" \
+               "$sdk/SDKSettings.json" 2>/dev/null | head -8
+        fi
+        if [ -f "$p/Info.plist" ]; then
+            echo "  platform Info.plist keys:"
+            python3 - "$p/Info.plist" <<PY
+import plistlib,sys
+d=plistlib.load(open(sys.argv[1],"rb"))
+def walk(o,pre=""):
+    if isinstance(o,dict):
+        for k,v in o.items():
+            if "CODE_SIGNING" in str(k): print("    "+pre+str(k)+"="+repr(v))
+            else: walk(v,pre+str(k)+".")
+for root in ("DefaultProperties","OverrideProperties"):
+    walk(d.get(root,{}),root+".")
+PY
         fi
     done
 '
 
-probe_sh P48_IOS_CONTROL "iOS triple control: xtool dev build --triple arm64-apple-ios" 900 '
-    cd "$WORK_DIR/iosprobe"
-    xtool dev build --triple arm64-apple-ios --configuration debug
-    echo "--- artifacts ---"
-    find . -maxdepth 4 -name "*.app" -print
-'
-
-say "## 3. iOS non-regression"
-say "Signing overrides:"
-say '```'; cat "$EVIDENCE_DIR/P47_SIGNING_OVERRIDES.log" 2>/dev/null; say '```'; say ""
-say "**P48_IOS_CONTROL** (exit $(rc_of P48_IOS_CONTROL)):"
-say '```'; last_lines P48_IOS_CONTROL 12; say '```'; say ""
+say "## 2. Signing override keys"
+say '```'; cat "$EVIDENCE_DIR/P47_SIGNING_KEYS.log" 2>/dev/null; say '```'; say ""
 
 ###############################################################################
-# 4. #32 end-to-end — Cargo link with PATH ld64.lld only
+# 3. Cargo link with -fuse-ld=lld (PATH ld64.lld, no --ld-path)
 ###############################################################################
 probe_sh APP_CLONE "clone app at pinned SHA" 600 '
     set -eu
@@ -198,8 +166,9 @@ APP="$WORK_DIR/app"
 
 cat > "$WORK_DIR/clang-darwin" <<EOF
 #!/usr/bin/env bash
-# Only fixes the target; the linker comes from PATH (the #32 wrapper).
-exec $LLVM_HOME/bin/clang --target=arm64-apple-macosx26.0 -isysroot "$macos_sdk" "\$@"
+# Target-only shim; linker selection is left to clang (-fuse-ld=lld), which
+# resolves ld64.lld from PATH (the deployed #32 wrapper -> LLD 21).
+exec $LLVM_HOME/bin/clang --target=arm64-apple-macosx26.0 -isysroot "$macos_sdk" -fuse-ld=lld "\$@"
 EOF
 chmod +x "$WORK_DIR/clang-darwin"
 
@@ -214,8 +183,7 @@ probe_sh P15A_FRONTEND "build the React/Vite frontend" 900 '
     npm run build
     test -f dist/index.html && echo dist-ok
 '
-
-probe_sh P49_CARGO_LINK_PATH "cargo build --bin mobile-release-kit-desktop with PATH ld64.lld (no --ld-path)" 2400 '
+probe_sh P51_CARGO_LINK_FUSELD "cargo build (debug) with clang -fuse-ld=lld and PATH ld64.lld" 2400 '
     set -eu
     cd "'"$APP"'/desktop/src-tauri"
     export SDKROOT="'"$macos_sdk"'"
@@ -229,9 +197,9 @@ probe_sh P49_CARGO_LINK_PATH "cargo build --bin mobile-release-kit-desktop with 
     ls -l "$bin"; file "$bin"
 '
 
-say "## 4. #32 end-to-end (Cargo, no --ld-path)"
-say "**P49** (exit $(rc_of P49_CARGO_LINK_PATH)):"
-say '```'; last_lines P49_CARGO_LINK_PATH 10; say '```'; say ""
+say "## 3. Cargo with -fuse-ld=lld"
+say "**P51** (exit $(rc_of P51_CARGO_LINK_FUSELD)):"
+say '```'; last_lines P51_CARGO_LINK_FUSELD 10; say '```'; say ""
 
 {
     echo ""
@@ -243,5 +211,5 @@ say '```'; last_lines P49_CARGO_LINK_PATH 10; say '```'; say ""
     echo "Total wall clock: $(( $(date +%s) - START_EPOCH ))s."
 } >> "$SUMMARY"
 
-echo "round 8 complete: $(wc -l < "$PROBES") probes"
+echo "round 9 complete: $(wc -l < "$PROBES") probes"
 exit 0
