@@ -1,0 +1,69 @@
+{
+  "application": {
+    "name": "PeopleInSpace",
+    "repository": "https://github.com/joreilly/PeopleInSpace",
+    "default_branch": "main",
+    "pinned_commit": "2db46a039837989b3a9337a56bab832318c05fa4",
+    "pinned_commit_date": "2026-11-08T11:10:12Z",
+    "license": "Apache-2.0",
+    "visibility": "public",
+    "archived": false,
+    "ios_clients_at_pin": [
+      "PeopleInSpaceSwiftUI (SwiftUI host + embedded Compose Multiplatform ISS screen, Kotlin 2.5 Swift Export)"
+    ],
+    "compose_ios_app_target_at_pin": false
+  },
+  "toolchain_declared_by_the_application": {
+    "kotlin": "2.5.0-Beta2",
+    "gradle": "9.6.1",
+    "compose_multiplatform": "1.12.2",
+    "android_gradle_plugin": "9.5.1",
+    "ktor": "3.6.1",
+    "sqldelight": "2.4.1",
+    "koin": "4.2.2",
+    "kotlinx_serialization": "1.12.0",
+    "compile_sdk": "37",
+    "min_sdk": "24",
+    "ios_deployment_target": "18.0"
+  },
+  "ios_integration": {
+    "style": "Kotlin 2.5 Swift Export (no Objective-C framework)",
+    "xcode_build_phase": "./gradlew :ios-export:embedSwiftExportForXcode",
+    "exported_modules": ["Common (from :common)", "Shared (from :ios-export)"],
+    "swift_runtime_modules_imported_by_the_host": ["KotlinRuntime", "KotlinCoroutineSupport"],
+    "classic_framework_target_present": false
+  },
+  "pinned_platform_baseline": {
+    "xtool": {
+      "revision": "4af76c8807293861beb9fe948b781477ec3d35bf",
+      "image": "ghcr.io/ios-linux/qualification-xtool-ci@sha256:e9eaeab04f49fa45c46b7910070188e0c0c53434b5cf6ceed425fdd1ceef4986"
+    },
+    "x86sim": {
+      "revision": "0b82626e615b3f3547b6d52e8d2c9a41e78e8391",
+      "image": "ghcr.io/ios-linux/qualification-x86sim-ci@sha256:2cd682e3532d7c21f5faffdb31a145eac6675aa6723c2478936f03e57c27cd0f"
+    },
+    "metal2vulkan": "e6a538c6b",
+    "ui_test_actions": "eb4aa1116513de6228b23a599782a7a2c2e16f41",
+    "xcode_build": "27B52",
+    "ios_simulator_runtime": "24B8117",
+    "runner": "ubuntu-24.04 (GitHub-hosted, free)"
+  },
+  "files_inspected": {
+    "common/build.gradle.kts": "sha256:04f307d264c0fdc74a31c6eb619e76e9972099a0ce0049f543592c0e3f5ffaa7",
+    "ios-export/build.gradle.kts": "sha256:83d66d8119ac7f505b80ad061681730efa20ba24e6b09a48497c7f13c29c4064",
+    "gradle/libs.versions.toml": "sha256:a063757aec195b72c9f2c23bc97fc3f1574308dfcb7b89283a9a82c645ef2a77",
+    "gradle/wrapper/gradle-wrapper.properties": "sha256:c94d41b634a5e0ff8a2f812023697b1337eebac18e9962610356a1793f72896d",
+    "PeopleInSpaceSwiftUI/PeopleInSpaceSwiftUI.xcodeproj/project.pbxproj": "sha256:4164e777f8af8e6de847894294ba69a4afd9ad6ca39bb85886e4b5635f90386e",
+    "maestro/PeopleInSpace.flow": "sha256:bd0e78c071294304466e94fc1e3d8dbf3c201187072faa6051da5eaf25f81439",
+    ".github/workflows/ios.yml": "sha256:16e7ae3e0c2af07a5ff13650a634c3b06a4f083b76fef9ab6ac02a888d015ee8"
+  },
+  "harness": {
+    "manifest": "apps/07-people-in-space/xtool.yml",
+    "workflow": ".github/workflows/qualify-07-people-in-space.yml",
+    "ui_suite": "apps/07-people-in-space/uita/people_in_space_suite.py",
+    "source_pin_guard": "apps/07-people-in-space/scripts/verify-source-pin.sh",
+    "swift_export_stage": "apps/07-people-in-space/scripts/prepare-swift-export.sh",
+    "session_wrapper": "apps/07-people-in-space/scripts/uita-session.sh",
+    "application_files_modified": []
+  }
+}

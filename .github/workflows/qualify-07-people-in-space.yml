@@ -1,0 +1,776 @@
+name: Qualify 07 PeopleInSpace (KMP / Compose Multiplatform / SwiftUI)
+
+# Independent, read-only compatibility qualification of joreilly/PeopleInSpace on the
+# pinned Linux Apple baseline (xtool + x86sim + metal2vulkan + ui-test-actions).
+#
+# Read BASELINE.md first. Nothing in the application repository is modified: the
+# external manifest apps/07-people-in-space/xtool.yml and the harness scripts are copied
+# into the pristine checkout, and every build input is pinned.
+#
+# Job map
+#   preflight        source pin, license, manifest/script validation, secret probe      (no secrets)
+#   linux-gradle     empirical Kotlin/Native Apple-target availability + shared JVM tests (no secrets)
+#   build-option-a   simulator Debug/Release .app, device .ipa/.dSYM, KMP iOS tests        (secrets)
+#   runtime-sim      x86sim boot, install, launch, accessibility + functional journeys    (secrets)
+#   performance      1x and 2x fidelity launch/latency/CPU/RSS/stability                  (secrets)
+#   summary          aggregated, sanitized receipt collection
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_shared_jvm_tests:
+        description: Run the app's existing :common:jvmTest suite (no secrets needed)
+        type: boolean
+        default: true
+  push:
+    branches: ['agent-07-people-in-space']
+    paths:
+      - 'apps/07-people-in-space/**'
+      - '.github/workflows/qualify-07-people-in-space.yml'
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  APP_REPOSITORY: joreilly/PeopleInSpace
+  APP_COMMIT: 2db46a039837989b3a9337a56bab832318c05fa4
+  APP_PRODUCT: PeopleInSpaceSwiftUI
+  APP_BUNDLE_ID: dev.johnoreilly.peopleinspace
+  APP_DIR: app
+  KOTLIN_VERSION: 2.5.0-Beta2
+  GRADLE_VERSION: 9.6.1
+  QUALIFICATION_IOS_BUILD: 24B8117
+  UITA_SHA: eb4aa1116513de6228b23a599782a7a2c2e16f41
+  X86SIM_SOURCE_REF: 0b82626e615b3f3547b6d52e8d2c9a41e78e8391
+  # Published baseline fidelity knobs (BASELINE.md section 2). The x86sim store paths
+  # are set per job: `runner` is not available in workflow-level env.
+  LP_NUM_THREADS: '2'
+  X86SIM_OS_LOG: none
+  PYTHONDONTWRITEBYTECODE: '1'
+
+jobs:
+  preflight:
+    name: Source pin, license, manifest and secret probe
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      secrets_ready: ${{ steps.secrets.outputs.ready }}
+      app_commit: ${{ steps.pin.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Resolve and verify the pinned application revision
+        id: pin
+        run: |
+          set -euo pipefail
+          umask 077
+          evidence="$RUNNER_TEMP/preflight"
+          mkdir -p "$evidence"
+          commit=$(gh api "repos/$APP_REPOSITORY/commits/main" --jq .sha)
+          jq -n --arg pinned "$APP_COMMIT" --arg main "$commit" \
+            '{pinned:$pinned,main:$main,same:($pinned==$main)}' > "$evidence/app-commit.json"
+          test "$(gh api "repos/$APP_REPOSITORY/commits/$APP_COMMIT" --jq .sha)" = "$APP_COMMIT"
+          echo "commit=$APP_COMMIT" >> "$GITHUB_OUTPUT"
+
+      - name: Verify public access and license
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/preflight"
+          gh api "repos/$APP_REPOSITORY" --jq \
+            '{full_name,private,archived,default_branch,license:.license.spdx_id,pushed_at,size}' \
+            > "$evidence/repository.json"
+          jq -e '.private == false and .archived == false and .license == "Apache-2.0"' \
+            "$evidence/repository.json" > /dev/null
+          gh api "repos/$APP_REPOSITORY/contents/LICENSE?ref=$APP_COMMIT" --jq .content \
+            | base64 -d | head -5 | grep -q 'Apache License' \
+            || { echo '::error::LICENSE at the pinned revision is not the Apache License'; exit 1; }
+
+      - name: Check out the pinned application tree
+        run: |
+          set -euo pipefail
+          umask 077
+          git init -q "$RUNNER_TEMP/pin-check"
+          git -C "$RUNNER_TEMP/pin-check" fetch -q --depth 1 \
+            "https://github.com/$APP_REPOSITORY.git" "$APP_COMMIT"
+          git -C "$RUNNER_TEMP/pin-check" checkout -q --detach FETCH_HEAD
+          bash apps/07-people-in-space/scripts/verify-source-pin.sh "$RUNNER_TEMP/pin-check" "$APP_COMMIT"
+
+      - name: Install the YAML parser used by the validators
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends python3-yaml
+
+      - name: Validate the external manifest against the pinned tree
+        run: |
+          python3 apps/07-people-in-space/scripts/validate_manifest.py \
+            apps/07-people-in-space/xtool.yml "$RUNNER_TEMP/pin-check"
+
+      - name: Validate the harness scripts and the UI suite
+        run: |
+          set -euo pipefail
+          bash -n apps/07-people-in-space/scripts/*.sh
+          python3 -c 'import pathlib,sys; [compile(p.read_text(), str(p), "exec") for p in pathlib.Path("apps/07-people-in-space").rglob("*.py")]; print("harness python ok")'
+          python3 apps/07-people-in-space/uita/people_in_space_suite.py --self-test \
+            --output "$RUNNER_TEMP/preflight/uita-self-test.json"
+          python3 -c 'import yaml; yaml.safe_load(open(".github/workflows/qualify-07-people-in-space.yml")); print("workflow yaml ok")'
+
+      - name: Probe the required repository secrets
+        id: secrets
+        env:
+          GHCR_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+          AGE_IDENTITY: ${{ secrets.QUALIFICATION_COMPONENT_AGE_IDENTITY }}
+        run: |
+          set -euo pipefail
+          ready=true
+          missing=()
+          [[ -n "$GHCR_TOKEN" ]] || { ready=false; missing+=("IOS_LINUX_GHCR_TOKEN"); }
+          [[ -n "$AGE_IDENTITY" ]] || { ready=false; missing+=("QUALIFICATION_COMPONENT_AGE_IDENTITY"); }
+          echo "ready=$ready" >> "$GITHUB_OUTPUT"
+          if [[ $ready == false ]]; then
+            printf '::warning title=Qualification blocked::Missing repository secrets: %s\n' "${missing[*]}"
+            jq -n --argjson missing "$(printf '%s\n' "${missing[@]}" | jq -R . | jq -s .)" \
+              '{status:"blocked",missing_secrets:$missing}' \
+              > "$RUNNER_TEMP/preflight/secret-probe.json"
+          else
+            jq -n '{status:"ready",missing_secrets:[]}' > "$RUNNER_TEMP/preflight/secret-probe.json"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pis07-preflight
+          path: ${{ runner.temp }}/preflight
+          if-no-files-found: warn
+
+  linux-gradle:
+    name: Linux Gradle probe (existing config, no secrets)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    outputs:
+      apple_tasks: ${{ steps.apple.outputs.apple_tasks }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check out the pinned application
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$APP_DIR"
+          git init -q "$APP_DIR"
+          git -C "$APP_DIR" remote add origin "https://github.com/$APP_REPOSITORY.git"
+          git -C "$APP_DIR" fetch -q --depth 1 origin "$APP_COMMIT"
+          git -C "$APP_DIR" checkout -q --detach FETCH_HEAD
+          test "$(git -C "$APP_DIR" rev-parse HEAD)" = "$APP_COMMIT"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: '17'
+
+      - name: Provide the Android SDK platform the app's AGP configuration requires
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/linux-gradle"
+          mkdir -p "$evidence"
+          sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_SDK_ROOT=$sdk_root" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$sdk_root" >> "$GITHUB_ENV"
+          sdkmanager="$sdk_root/cmdline-tools/latest/bin/sdkmanager"
+          {
+            echo "sdk_root=$sdk_root"
+            "$sdkmanager" --version || true
+            "$sdkmanager" --list_installed || true
+          } > "$evidence/android-sdk-before.txt" 2>&1 || true
+          if ! grep -q 'platforms;android-37' "$evidence/android-sdk-before.txt"; then
+            yes | "$sdkmanager" --licenses > /dev/null 2>&1 || true
+            "$sdkmanager" "platforms;android-37" "build-tools;37.0.0" \
+              > "$evidence/sdkmanager.log" 2>&1 || true
+          fi
+          "$sdkmanager" --list_installed > "$evidence/android-sdk-after.txt" 2>&1 || true
+
+      - name: Probe Kotlin/Native Apple target availability on this host
+        id: apple
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/linux-gradle"
+          chmod +x "$APP_DIR/gradlew"
+          set +e
+          ( cd "$APP_DIR" && ./gradlew --no-daemon --console=plain --stacktrace \
+              :ios-export:tasks --all ) > "$evidence/gradle-tasks.log" 2>&1
+          status=$?
+          set -e
+          echo "gradle_tasks_exit=$status" > "$evidence/apple-target-probe.txt"
+          if grep -q 'embedSwiftExportForXcode' "$evidence/gradle-tasks.log"; then
+            apple_tasks=true
+          else
+            apple_tasks=false
+          fi
+          {
+            echo "apple_tasks=$apple_tasks"
+            echo "disabled_target_warnings=$(grep -c -i 'not supported on this host\|is not supported on host\|target.*disabled' "$evidence/gradle-tasks.log" || true)"
+            grep -i 'ios\|apple\|konan\|host' "$evidence/gradle-tasks.log" | head -40 || true
+          } >> "$evidence/apple-target-probe.txt"
+          echo "apple_tasks=$apple_tasks" >> "$GITHUB_OUTPUT"
+          if [[ $apple_tasks == false ]]; then
+            echo "::warning title=KMP Apple targets unavailable on Linux host::The pinned app does not expose :ios-export:embedSwiftExportForXcode on this host."
+          fi
+          # An unrecognisable crash is a workflow failure; a clean "no Apple tasks" result
+          # is the expected, documented Linux-host restriction.
+          if (( status != 0 )) && ! grep -q 'What went wrong' "$evidence/gradle-tasks.log"; then
+            echo "::error::Gradle failed before reporting any configuration result"
+            exit 1
+          fi
+
+      - name: Shared Kotlin/Compose tests on the JVM (existing app configuration)
+        id: jvmtest
+        if: inputs.run_shared_jvm_tests != false
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/linux-gradle"
+          ( cd "$APP_DIR" && ./gradlew --no-daemon --console=plain --stacktrace :common:jvmTest ) \
+            > "$evidence/jvm-test.log" 2>&1
+          echo "jvm_test_exit=0" > "$evidence/jvm-test-result.txt"
+          shopt -s nullglob
+          for report in "$APP_DIR"/common/build/test-results/jvmTest/*.xml; do
+            printf '%s %s\n' "$(basename "$report")" "$(grep -o 'tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' "$report" | head -1)" \
+              >> "$evidence/jvm-test-result.txt"
+          done
+
+      - name: Record the shared-test outcome
+        if: always() && inputs.run_shared_jvm_tests != false
+        run: |
+          echo "jvm_test_step_outcome=${{ steps.jvmtest.outcome }}" \
+            >> "$RUNNER_TEMP/linux-gradle/jvm-test-result.txt"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pis07-linux-gradle
+          path: |
+            ${{ runner.temp }}/linux-gradle
+            app/common/build/test-results/jvmTest
+            app/common/build/reports/tests/jvmTest
+          if-no-files-found: warn
+
+  build-option-a:
+    name: Build simulator .app, device .ipa and iOS tests (Option A)
+    needs: [preflight, linux-gradle]
+    if: needs.preflight.outputs.secrets_ready == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check out the pinned application and apply the external harness
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$APP_DIR"
+          git init -q "$APP_DIR"
+          git -C "$APP_DIR" remote add origin "https://github.com/$APP_REPOSITORY.git"
+          git -C "$APP_DIR" fetch -q --depth 1 origin "$APP_COMMIT"
+          git -C "$APP_DIR" checkout -q --detach FETCH_HEAD
+          bash apps/07-people-in-space/scripts/verify-source-pin.sh "$APP_DIR" "$APP_COMMIT"
+          mkdir -p "$APP_DIR/.option-a"
+          install -m644 apps/07-people-in-space/xtool.yml "$APP_DIR/xtool.yml"
+          install -m755 apps/07-people-in-space/scripts/prepare-swift-export.sh \
+            "$APP_DIR/.option-a/prepare-swift-export.sh"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: '17'
+
+      - uses: oras-project/setup-oras@v1
+        with:
+          version: 1.4.0
+
+      - name: Provision the pinned xtool / x86sim baseline
+        env:
+          GH_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+        run: bash shared/provision-baseline.sh
+
+      - name: Receive and install the pinned Xcode 27.2 SDK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGE_REGISTRY_REF: ${{ vars.QUALIFICATION_COMPONENT_REGISTRY_REF }}
+          PACKAGE_AGE_IDENTITY: ${{ secrets.QUALIFICATION_COMPONENT_AGE_IDENTITY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          root="$RUNNER_TEMP/sdk"
+          mkdir -p "$root/handoff" "$root/Xcode.app" "$root/config"
+          bash shared/setup/receive-xcode-registry.sh "$root/handoff"
+          unset PACKAGE_AGE_IDENTITY GH_TOKEN
+          (
+            cd "$root/handoff"
+            unzip -q artifact.zip sdk.sha256 xcode-sdk-input.tar.zst
+            grep -Ex '[0-9a-f]{64}  (\./)?xcode-sdk-input.tar.zst' sdk.sha256 | sha256sum -c -
+            tar --warning=no-unknown-keyword --zstd -xf xcode-sdk-input.tar.zst -C "$root/Xcode.app"
+          )
+          rm -rf "$root/handoff"
+          export XDG_CONFIG_HOME="$root/config"
+          echo "XDG_CONFIG_HOME=$XDG_CONFIG_HOME" >> "$GITHUB_ENV"
+          xtool sdk install --slim "$root/Xcode.app"
+          bundle="$XDG_CONFIG_HOME/swiftpm/swift-sdks/darwin.artifactbundle"
+          sdk=$(jq -er '.targetTriples["arm64-apple-ios-simulator"].sdkRootPath' "$bundle/swift-sdk.json")
+          sdkroot=$(realpath -e "$bundle/$sdk")
+          [[ "$sdkroot" == "$root/"* ]]
+          {
+            echo "SDKROOT=$sdkroot"
+            echo "LD64_LLD=$bundle/toolset/bin/orig/ld64.lld"
+            echo "XTOOL_WORK=$RUNNER_TEMP/xtool-work"
+          } >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/xtool-work"
+          test -x "$bundle/toolset/bin/orig/ld64.lld"
+          xtool --version | tee "$RUNNER_TEMP/xtool-version.txt"
+
+      - name: Decide whether the Apple targets are buildable on this host
+        id: gate
+        env:
+          APPLE_TASKS: ${{ needs.linux-gradle.outputs.apple_tasks }}
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/build"
+          mkdir -p "$evidence"
+          if [[ "$APPLE_TASKS" == "true" ]]; then
+            echo "buildable=true" >> "$GITHUB_OUTPUT"
+            jq -n '{gate:"apple-targets",apple_tasks:true,decision:"build"}' > "$evidence/gate.json"
+          else
+            echo "buildable=false" >> "$GITHUB_OUTPUT"
+            jq -n --arg commit "$APP_COMMIT" --arg kotlin "$KOTLIN_VERSION" '{
+              gate:"apple-targets", apple_tasks:false, decision:"blocked",
+              reason:"Kotlin/Native disables Apple targets on a Linux host (HostManager.enabledByHost has no Apple target for LINUX_X64) and no Linux-host Apple toolchain patch exists for this app Kotlin version",
+              app_commit:$commit, kotlin_version:$kotlin,
+              evidence:"pis07-linux-gradle/apple-target-probe.txt"
+            }' > "$evidence/gate.json"
+            echo "::warning title=Option A build blocked::Apple targets are unavailable on the Linux host for Kotlin $KOTLIN_VERSION; see the pis07-linux-gradle artifact"
+          fi
+
+      - name: Produce the Swift Export modules (Debug, simulator)
+        if: steps.gate.outputs.buildable == 'true'
+        run: |
+          set -euo pipefail
+          # The Linux-host Apple backend needs the KGP/Kotlin patch wrapper that runs
+          # `gradlew` with the patched native-utils. It is not part of this repository's
+          # baseline, so a run that reaches this step must supply it explicitly.
+          : "${XTOOL_NATIVE_TOOL:?XTOOL_NATIVE_TOOL (patched KGP wrapper for Linux-host Apple targets) must be provisioned by the run's integration checkout; see apps/07-people-in-space/CHECKPOINT.md}"
+          cd "$APP_DIR"
+          export KONAN_DATA_DIR="$RUNNER_TEMP/konan"
+          mkdir -p "$KONAN_DATA_DIR"
+          bash .option-a/prepare-swift-export.sh debug ios-simulator
+
+      - name: Build the Debug simulator .app with the external manifest
+        if: steps.gate.outputs.buildable == 'true'
+        run: |
+          set -euo pipefail
+          cd "$APP_DIR"
+          xtool dev build --configuration debug --triple arm64-apple-ios-simulator \
+            --receipt "$RUNNER_TEMP/build/receipt-debug.json"
+
+      - name: Build the Release simulator .app with the external manifest
+        if: steps.gate.outputs.buildable == 'true'
+        run: |
+          set -euo pipefail
+          cd "$APP_DIR"
+          bash .option-a/prepare-swift-export.sh release ios-simulator
+          xtool dev build --configuration release --triple arm64-apple-ios-simulator \
+            --receipt "$RUNNER_TEMP/build/receipt-release-sim.json"
+
+      - name: Build the ARM64 device .ipa and dSYM
+        if: steps.gate.outputs.buildable == 'true'
+        run: |
+          set -euo pipefail
+          cd "$APP_DIR"
+          bash .option-a/prepare-swift-export.sh release ios-device
+          xtool dev build --configuration release --triple arm64-apple-ios --ipa \
+            --receipt "$RUNNER_TEMP/build/receipt-device.json"
+
+      - name: Run the shared Kotlin tests on the iOS simulator target
+        if: steps.gate.outputs.buildable == 'true'
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          cd "$APP_DIR"
+          ./gradlew --no-daemon --console=plain --stacktrace :common:iosSimulatorArm64Test \
+            > "$RUNNER_TEMP/build/ios-simulator-test.log" 2>&1
+
+      - name: Package the simulator handoff
+        if: steps.gate.outputs.buildable == 'true'
+        run: |
+          set -euo pipefail
+          cd "$APP_DIR"
+          app=$(find . -maxdepth 1 -name '*.app' -type d | head -1)
+          test -n "$app"
+          tar -cf "$RUNNER_TEMP/build/simulator-app.tar" "$app"
+          ( cd "$RUNNER_TEMP/build" && sha256sum simulator-app.tar > app.sha256 )
+          uname -a > "$RUNNER_TEMP/build/host.txt"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pis07-build
+          path: |
+            ${{ runner.temp }}/build
+            ${{ runner.temp }}/swift-export-logs
+            app/.option-a/swift-export/receipt.json
+          if-no-files-found: warn
+
+      - uses: actions/upload-artifact@v4
+        if: steps.gate.outputs.buildable == 'true'
+        with:
+          name: pis07-simulator-app
+          path: |
+            ${{ runner.temp }}/build/simulator-app.tar
+            ${{ runner.temp }}/build/app.sha256
+            ${{ runner.temp }}/build/receipt-debug.json
+
+  runtime-sim:
+    name: Boot x86sim, install, launch and drive the iOS client
+    needs: build-option-a
+    if: needs.build-option-a.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: pis07-simulator-app
+          path: ${{ runner.temp }}/handoff
+
+      - name: Unpack the simulator app
+        run: |
+          set -euo pipefail
+          [[ -s "$RUNNER_TEMP/handoff/simulator-app.tar" ]] || {
+            echo "::error::No simulator app was produced (the build job was blocked)"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/app"
+          tar -xf "$RUNNER_TEMP/handoff/simulator-app.tar" -C "$RUNNER_TEMP/app"
+          app="$RUNNER_TEMP/app/$(ls "$RUNNER_TEMP/app" | head -1)"
+          test -d "$app"
+          echo "APP_PATH=$app" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v4
+        with:
+          repository: ui-test-actions/ui-test-actions
+          ref: ${{ env.UITA_SHA }}
+          path: .deps/ui-test-actions
+          persist-credentials: false
+
+      - uses: actions/checkout@v4
+        with:
+          repository: ios-linux/x86sim
+          ref: ${{ env.X86SIM_SOURCE_REF }}
+          path: .deps/x86sim
+          sparse-checkout: ci
+          persist-credentials: false
+
+      - uses: oras-project/setup-oras@v1
+        with:
+          version: 1.4.0
+
+      - name: Provision the pinned xtool / x86sim baseline
+        env:
+          GH_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+        run: bash shared/provision-baseline.sh
+
+      - name: Prepare the user namespace, iOS runtime and device dependencies
+        env:
+          X86SIM_DATA: ${{ runner.temp }}/x86sim/data
+          X86SIM_CACHE: ${{ runner.temp }}/x86sim/cache
+        run: |
+          set -euo pipefail
+          mkdir -p "$X86SIM_DATA" "$X86SIM_CACHE"
+          bash shared/setup/x86sim-userns.sh
+          bash shared/setup/x86sim-libimobiledevice.sh
+          mkdir -p "$RUNNER_TEMP/runtime-evidence"
+          bash shared/setup/x86sim-fetch-runtime.sh \
+            "$RUNNER_TEMP/runtime-evidence" "$QUALIFICATION_IOS_BUILD" || true
+
+      - name: Boot a device in 1x mode
+        env:
+          X86SIM_CI_DIR: ${{ runner.temp }}/x86sim/ci
+          X86SIM_DATA: ${{ runner.temp }}/x86sim/data
+          X86SIM_CACHE: ${{ runner.temp }}/x86sim/cache
+          X86SIM_CI_FIDELITY: fast
+          X86SIM_CI_RUNTIME: ${{ env.QUALIFICATION_IOS_BUILD }}
+          X86SIM_NO_AUTO_AOT: '1'
+        run: |
+          set -euo pipefail
+          mkdir -p "$X86SIM_CI_DIR" "$X86SIM_DATA" "$X86SIM_CACHE"
+          bash .deps/x86sim/ci/x86sim-ci.sh prepare
+          bash .deps/x86sim/ci/x86sim-ci.sh boot 1
+          device=$(x86sim pool status --pool ci --json \
+            | jq -r '[.members[] | select(.ready) | .phone][0]')
+          [[ -n "$device" ]]
+          printf 'booted_device=%s\n' "$device"
+          {
+            echo "X86SIM_DEVICE=$device"
+            echo "X86SIM_DATA=$X86SIM_DATA"
+            echo "X86SIM_CACHE=$X86SIM_CACHE"
+            echo "X86SIM_CI_DIR=$X86SIM_CI_DIR"
+          } >> "$GITHUB_ENV"
+
+      - name: Open the pinned ui-test-actions session
+        id: session
+        env:
+          UI_TEST_TARGET: ios
+          UI_TEST_IOS_BACKEND: x86sim
+          UI_TEST_IOS_X86SIM: x86sim
+          UI_TEST_STARTUP_TIMEOUT: '600'
+          UI_TEST_DURATION: '45'
+          UI_TEST_APP_IDS: ${{ env.APP_BUNDLE_ID }}
+          UITA_EXPECTED_SHA: ${{ env.UITA_SHA }}
+        run: |
+          set -euo pipefail
+          umask 077
+          export UI_TEST_DEVICE="${X86SIM_DEVICE:?booted by the previous step}"
+          token_file="$RUNNER_TEMP/session-token"
+          openssl rand -hex 32 > "$token_file"
+          chmod 600 "$token_file"
+          UI_TEST_TOKEN_SHA256=$(openssl dgst -sha256 < "$token_file" | awk '{print $NF}')
+          export UI_TEST_TOKEN_SHA256
+          echo "TOKEN_FILE=$token_file" >> "$GITHUB_ENV"
+          # The pinned upstream lifecycle starts the session server in a detached
+          # process group, so the following steps act as the client.
+          UI_TEST_APP_INSTALLS=$(jq -cn --arg id "$APP_BUNDLE_ID" --arg path "$APP_PATH" '{($id):$path}')
+          export UI_TEST_APP_INSTALLS
+          bash apps/07-people-in-space/scripts/uita-session.sh start \
+            "$GITHUB_WORKSPACE/.deps/ui-test-actions" "$RUNNER_TEMP/connection.json"
+
+      - name: Run the functional acceptance journeys
+        env:
+          UITA_SOURCE: ${{ github.workspace }}/.deps/ui-test-actions
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/runtime"
+          cd "$GITHUB_WORKSPACE/.deps/ui-test-actions"
+          python3 "$GITHUB_WORKSPACE/apps/07-people-in-space/uita/people_in_space_suite.py" \
+            --connection "$RUNNER_TEMP/connection.json" \
+            --token-file "$TOKEN_FILE" \
+            --bundle-id "$APP_BUNDLE_ID" \
+            --output "$RUNNER_TEMP/runtime/functional.json" \
+            --journeys install_launch,people_list,person_detail,iss_position,tab_switching,background_foreground,terminate_relaunch,persistence,offline_error
+
+      - name: Collect the device capture and app logs
+        if: always()
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/runtime/capture"
+          bash .deps/x86sim/ci/x86sim-ci.sh collect "$RUNNER_TEMP/runtime/capture" || true
+          x86sim --json app-state "$APP_BUNDLE_ID" > "$RUNNER_TEMP/runtime/app-state.json" 2>/dev/null || true
+          x86sim logs "$APP_BUNDLE_ID" > "$RUNNER_TEMP/runtime/app-logs.txt" 2>/dev/null || true
+
+      - name: Close the session
+        if: always()
+        run: bash apps/07-people-in-space/scripts/uita-session.sh stop "$RUNNER_TEMP/connection.json" || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pis07-runtime
+          path: ${{ runner.temp }}/runtime
+          if-no-files-found: warn
+
+  performance:
+    name: Performance and stability (${{ matrix.fidelity }})
+    needs: build-option-a
+    if: needs.build-option-a.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        fidelity: ['1x', '2x']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: pis07-simulator-app
+          path: ${{ runner.temp }}/handoff
+
+      - name: Unpack the simulator app
+        run: |
+          set -euo pipefail
+          [[ -s "$RUNNER_TEMP/handoff/simulator-app.tar" ]] || { echo "::error::no app"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/app"
+          tar -xf "$RUNNER_TEMP/handoff/simulator-app.tar" -C "$RUNNER_TEMP/app"
+          echo "APP_PATH=$RUNNER_TEMP/app/$(ls "$RUNNER_TEMP/app" | head -1)" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v4
+        with:
+          repository: ui-test-actions/ui-test-actions
+          ref: ${{ env.UITA_SHA }}
+          path: .deps/ui-test-actions
+          persist-credentials: false
+
+      - uses: actions/checkout@v4
+        with:
+          repository: ios-linux/x86sim
+          ref: ${{ env.X86SIM_SOURCE_REF }}
+          path: .deps/x86sim
+          sparse-checkout: ci
+          persist-credentials: false
+
+      - uses: oras-project/setup-oras@v1
+        with:
+          version: 1.4.0
+
+      - name: Provision the pinned baseline
+        env:
+          GH_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+        run: bash shared/provision-baseline.sh
+
+      - name: Boot a device
+        env:
+          X86SIM_CI_DIR: ${{ runner.temp }}/x86sim/ci
+          X86SIM_DATA: ${{ runner.temp }}/x86sim/data
+          X86SIM_CACHE: ${{ runner.temp }}/x86sim/cache
+          X86SIM_CI_FIDELITY: ${{ matrix.fidelity == '2x' && 'high' || 'fast' }}
+          X86SIM_CI_RUNTIME: ${{ env.QUALIFICATION_IOS_BUILD }}
+          X86SIM_NO_AUTO_AOT: '1'
+        run: |
+          set -euo pipefail
+          bash shared/setup/x86sim-userns.sh
+          bash shared/setup/x86sim-libimobiledevice.sh
+          mkdir -p "$RUNNER_TEMP/perf" "$X86SIM_CI_DIR" "$X86SIM_DATA" "$X86SIM_CACHE"
+          bash .deps/x86sim/ci/x86sim-ci.sh prepare
+          start=$(date +%s%3N)
+          bash .deps/x86sim/ci/x86sim-ci.sh boot 1
+          end=$(date +%s%3N)
+          device=$(x86sim pool status --pool ci --json \
+            | jq -r '[.members[] | select(.ready) | .phone][0]')
+          [[ -n "$device" ]]
+          {
+            echo "fidelity=${{ matrix.fidelity }}"
+            echo "x86sim_ci_fidelity=$X86SIM_CI_FIDELITY"
+            echo "runtime=$X86SIM_CI_RUNTIME"
+            echo "boot_ms=$((end - start))"
+            echo "device=$device"
+          } > "$RUNNER_TEMP/perf/boot.txt"
+          {
+            echo "X86SIM_DEVICE=$device"
+            echo "X86SIM_DATA=$X86SIM_DATA"
+            echo "X86SIM_CACHE=$X86SIM_CACHE"
+            echo "X86SIM_CI_DIR=$X86SIM_CI_DIR"
+          } >> "$GITHUB_ENV"
+
+      - name: Open the ui-test-actions session
+        id: session
+        env:
+          UI_TEST_TARGET: ios
+          UI_TEST_IOS_BACKEND: x86sim
+          UI_TEST_IOS_X86SIM: x86sim
+          UI_TEST_STARTUP_TIMEOUT: '600'
+          UI_TEST_DURATION: '45'
+          UI_TEST_APP_IDS: ${{ env.APP_BUNDLE_ID }}
+          UITA_EXPECTED_SHA: ${{ env.UITA_SHA }}
+        run: |
+          set -euo pipefail
+          umask 077
+          export UI_TEST_DEVICE="${X86SIM_DEVICE:?booted by the previous step}"
+          token_file="$RUNNER_TEMP/session-token"
+          openssl rand -hex 32 > "$token_file"
+          chmod 600 "$token_file"
+          UI_TEST_TOKEN_SHA256=$(openssl dgst -sha256 < "$token_file" | awk '{print $NF}')
+          export UI_TEST_TOKEN_SHA256
+          echo "TOKEN_FILE=$token_file" >> "$GITHUB_ENV"
+          UI_TEST_APP_INSTALLS=$(jq -cn --arg id "$APP_BUNDLE_ID" --arg path "$APP_PATH" '{($id):$path}')
+          export UI_TEST_APP_INSTALLS
+          bash apps/07-people-in-space/scripts/uita-session.sh start \
+            "$GITHUB_WORKSPACE/.deps/ui-test-actions" "$RUNNER_TEMP/connection.json"
+
+      - name: Measure launch, latency, CPU/RSS and stability
+        env:
+          UITA_SOURCE: ${{ github.workspace }}/.deps/ui-test-actions
+          FIDELITY: ${{ matrix.fidelity }}
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE/.deps/ui-test-actions"
+          python3 "$GITHUB_WORKSPACE/apps/07-people-in-space/uita/people_in_space_suite.py" \
+            --connection "$RUNNER_TEMP/connection.json" \
+            --token-file "$TOKEN_FILE" \
+            --bundle-id "$APP_BUNDLE_ID" \
+            --output "$RUNNER_TEMP/perf/$FIDELITY.json" \
+            --journeys install_launch,tab_switching,metrics
+
+      - name: Close the session
+        if: always()
+        run: bash apps/07-people-in-space/scripts/uita-session.sh stop "$RUNNER_TEMP/connection.json" || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pis07-performance-${{ matrix.fidelity }}
+          path: ${{ runner.temp }}/perf
+          if-no-files-found: warn
+
+  summary:
+    name: Aggregate receipts
+    needs: [preflight, linux-gradle, build-option-a, runtime-sim, performance]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/artifacts
+
+      - name: Write the campaign summary
+        env:
+          APP_REPOSITORY: ${{ env.APP_REPOSITORY }}
+          APP_COMMIT: ${{ env.APP_COMMIT }}
+          PREFLIGHT_OUTCOME: ${{ needs.preflight.result }}
+          LINUX_GRADLE_OUTCOME: ${{ needs.linux-gradle.result }}
+          BUILD_OUTCOME: ${{ needs.build-option-a.result }}
+          RUNTIME_OUTCOME: ${{ needs.runtime-sim.result }}
+          PERF_OUTCOME: ${{ needs.performance.result }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/summary"
+          python3 apps/07-people-in-space/scripts/summarize.py \
+            "$RUNNER_TEMP/artifacts" "$RUNNER_TEMP/summary/campaign-summary.json"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pis07-summary
+          path: ${{ runner.temp }}/summary
+          if-no-files-found: error

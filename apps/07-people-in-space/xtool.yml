@@ -1,0 +1,70 @@
+# External Option A manifest for joreilly/PeopleInSpace (SwiftUI iOS client).
+#
+# STATUS: AUTHORED, NOT YET EXECUTED.
+#   Executing it requires the two repository secrets listed in CHECKPOINT.md
+#   (IOS_LINUX_GHCR_TOKEN, QUALIFICATION_COMPONENT_AGE_IDENTITY). It is committed
+#   ahead of the run so the manifest is reviewable and reproducible the moment the
+#   secrets exist. It must NOT be described as a passing build.
+#
+# SCOPE / READ-ONLY:
+#   This file is copied into the *pristine* application checkout at build time by
+#   .github/workflows/qualify-07-people-in-space.yml. No application source file,
+#   Gradle build script, dependency or Xcode project is modified.
+#
+# WHY THERE IS NO `frameworks:` ENTRY
+#   At the pinned app commit the iOS client does not consume a classic Kotlin/Native
+#   Objective-C framework. `:common` declares no `binaries.framework` and the Xcode
+#   project's Run Script phase invokes `:ios-export:embedSwiftExportForXcode`
+#   (Kotlin 2.5 Swift Export, `export { swift { xcodeIntegration { ... } } }`).
+#   Swift Export deliberately does not emit `Headers/<name>.h`, so xtool's Gradle
+#   framework producer (which requires a `.framework` with `Headers/` or
+#   `Modules/module.modulemap`) cannot stage it, and inventing a shim framework
+#   would be a fake workaround. Instead the workflow runs the Swift Export task
+#   itself and hands xtool the resulting Swift module + static archive through
+#   `host.extraSwiftFlags` / `host.extraLinkerFlags` under `.option-a/swift-export/`.
+#   See REPORT.md ("Manifest modelling") for the remaining unknowns.
+#
+# BUNDLE ID / DEPLOYMENT TARGET are the values in the app's own Xcode project:
+#   PRODUCT_BUNDLE_IDENTIFIER = dev.johnoreilly.peopleinspace (Debug + Release)
+#   IPHONEOS_DEPLOYMENT_TARGET = 18.0  (also the Swift Export floor)
+#   OTHER_LDFLAGS = -lsqlite3          (SQLDelight NativeSqliteDriver)
+#   ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon (icon set ships no image files, so
+#   `appIcon` is intentionally not declared; see FEATURE_INVENTORY.md).
+
+version: 2
+product: PeopleInSpace
+bundleID: dev.johnoreilly.peopleinspace
+
+host:
+  moduleName: "PeopleInSpaceSwiftUI"
+  executableName: "PeopleInSpaceSwiftUI"
+  deploymentTarget: "18.0"
+  marketingVersion: "1.0"
+  buildVersion: "1"
+  swiftLanguageMode: "5"
+  sources:
+    - "PeopleInSpaceSwiftUI/PeopleInSpaceSwiftUI/iOSApp.swift"
+    - "PeopleInSpaceSwiftUI/PeopleInSpaceSwiftUI/ContentView.swift"
+    - "PeopleInSpaceSwiftUI/PeopleInSpaceSwiftUI/Observing.swift"
+    - "PeopleInSpaceSwiftUI/PeopleInSpaceSwiftUI/ISSPositionScreen.swift"
+    - "PeopleInSpaceSwiftUI/PeopleInSpaceSwiftUI/NativeISSMapView.swift"
+    - "PeopleInSpaceSwiftUI/PeopleInSpaceSwiftUI/NativeViewFactory.swift"
+  assetCatalogs:
+    - "PeopleInSpaceSwiftUI/PeopleInSpaceSwiftUI/Assets.xcassets"
+  infoPath: "PeopleInSpaceSwiftUI/PeopleInSpaceSwiftUI/Info.plist"
+  debugSwiftDefines: ["DEBUG"]
+  emitDSYM: true
+  # Swift `import MapKit` / `import UIKit` autolink, but the Kotlin/Native
+  # MapKit cinterop used by the shared Compose ISS screen links explicitly.
+  linkedFrameworks: ["MapKit"]
+  # `OTHER_LDFLAGS = -lsqlite3` in the app's Xcode target (SQLDelight native driver).
+  linkedLibraries: ["sqlite3"]
+  # Written by scripts/prepare-swift-export.sh before `xtool dev build` runs.
+  # `-I` makes `import Common` / `import KotlinRuntime` /
+  # `import KotlinCoroutineSupport` resolvable; the archive supplies the Kotlin
+  # runtime + shared code objects.
+  extraSwiftFlags:
+    - "-I"
+    - ".option-a/swift-export/modules"
+  extraLinkerFlags:
+    - ".option-a/swift-export/libPeopleInSpaceShared.a"
