@@ -121,6 +121,27 @@ log "booting $DEVICE"
 "$X86SIM_BIN" start "$DEVICE" --wait 600 2>&1 | tee "$RUNTIME_EVIDENCE/logs/device-start.log"
 "$X86SIM_BIN" --phone "$DEVICE" wait home 900 2>&1 | tee -a "$RUNTIME_EVIDENCE/logs/device-start.log"
 
+# ------------------------------------------------------------ unit tests
+if compgen -G "$EVIDENCE_DIR/build/*.xctestrun" >/dev/null; then
+  XCODEBUILD_BIN="$(command -v xcodebuild || true)"
+  if [[ -n "$XCODEBUILD_BIN" ]]; then
+    XCTESTRUN=$(ls "$EVIDENCE_DIR/build/"*.xctestrun | head -1)
+    log "running NextcloudUnitTests from $XCTESTRUN"
+    set +e
+    XCODEBUILD_PHONE="$DEVICE" timeout 1800 "$XCODEBUILD_BIN" test-without-building \
+      -xctestrun "$XCTESTRUN" \
+      -destination "platform=iOS Simulator,name=$DEVICE" \
+      -only-testing:NextcloudUnitTests \
+      -resultBundlePath "$RUNTIME_EVIDENCE/unit-tests.xcresult" \
+      2>&1 | tee "$RUNTIME_EVIDENCE/logs/unit-tests.log"
+    UNIT_TEST_STATUS=${PIPESTATUS[0]}
+    set -e
+    echo "$UNIT_TEST_STATUS" > "$RUNTIME_EVIDENCE/logs/unit-tests.status"
+  else
+    log "xcodebuild not on PATH; unit tests not run"
+  fi
+fi
+
 # --------------------------------------------------------------- UITA run
 TOKEN_FILE="$WORK_DIR/uita.token"
 TOKEN=$(openssl rand -hex 32)
