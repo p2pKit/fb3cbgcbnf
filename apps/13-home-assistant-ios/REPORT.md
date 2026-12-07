@@ -5,7 +5,7 @@
 **Pinned revision:** `84edcaad60d8507ff41fc28b2f40649eeccb5d72` · `main` · 2026-12-04 · Apache-2.0 · public
 **App version in tree:** `2026.12.1` (`CURRENT_PROJECT_VERSION 2026`)
 **Platform baseline:** `xtool 4af76c88…` (`sha256:e9eaeab0…`) · `x86sim 0b82626e…` (`sha256:2cd682e3…`) · `metal2vulkan e6a538c6b` · `ui-test-actions eb4aa111…` · Xcode `27.2 / 27B52` · iOS runtime `24B8117` · free `ubuntu-24.04` runners
-**Phase A CI run:** https://github.com/p2pKit/fb3cbgcbnf/actions/runs/47726335191 (source audit ✅, prerequisites ✅, gated jobs skipped)
+**Phase A CI runs:** [47726335191](https://github.com/p2pKit/fb3cbgcbnf/actions/runs/47726335191) · [47726587059](https://github.com/p2pKit/fb3cbgcbnf/actions/runs/47726587059) · [47726755730](https://github.com/p2pKit/fb3cbgcbnf/actions/runs/47726755730) — source audit ✅ and prerequisites ✅ on every push; gated Phase B–E jobs correctly skipped.
 **Central branch:** `agent-13-home-assistant-ios` in `p2pKit/fb3cbgcbnf`
 
 ---
@@ -32,7 +32,7 @@ secrets that are absent. Section 6 states them exactly.
 |---|---|---|
 | Pin and verify all four upstream revisions | local + Actions | ✅ `84edcaad…`, `4af76c88…`, `0b82626e…`, `eb4aa111…` all resolved to the pinned SHAs |
 | Clone the application at `APP_SHA`, verify clean checkout | local + Actions | ✅ unmodified, 492 MB, no submodules |
-| Deterministic static build audit | local + Actions | ✅ run [47726335191](https://github.com/p2pKit/fb3cbgcbnf/actions/runs/47726335191), artifact `home-assistant-ios-source-audit` (ID 16020050256) |
+| Deterministic static build audit | local + Actions | ✅ three green runs on `agent-13-home-assistant-ios` (latest [47726755730](https://github.com/p2pKit/fb3cbgcbnf/actions/runs/47726755730)), artifact `home-assistant-ios-source-audit` (first: ID 16020050256) |
 | Pinned-toolchain prerequisite gate | Actions | ✅ correctly reports `ready=false`, missing `QUALIFICATION_COMPONENT_AGE_IDENTITY IOS_LINUX_GHCR_TOKEN`, and does **not** fail the run |
 | Secret re-check after push (Phase B instruction) | local | ✅ still absent (see §6) |
 | Debug/Release `.app`, device `.ipa`/`.dSYM`, unit tests | — | ⛔ not run (secret gate) |
