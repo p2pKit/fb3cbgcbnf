@@ -52,6 +52,18 @@ Executed in `kira-manga/kira-app`, workflow `iOS Linux qualification campaign`
 | Binary | 139,243,040 B, `arm64`, `MH_EXECUTE`, `LC_BUILD_VERSION platform 7`, minOS 15.0.0 |
 | Crash/missing-symbol | 0 (linker warnings only: `ld64.lld` "does not support linking for platform iOS Simulator"; auto-linked private `UIUtilities`/`CoreAudioTypes` not found — warning-level, resolved at runtime on device/simulator) |
 
+### 2.4 Release and device lanes
+
+- **Debug simulator `.app` (qualified):** built and verified as above (runs `47759123596`, `47884950842`, `47892190903`, `47902817063`; latest build time 629 s including the added Release/IPA attempts).
+- **Release simulator `.app`:** the app's own Release gate refuses to assemble without the signed
+  source-config delivery (`KIRA_SOURCE_CONFIG_BASE_URL` / `KIRA_SOURCE_CONFIG_PINNED_KEYS`). Those
+  repository variables are now passed into the build step, but the Release framework link plus the
+  device link did not complete within the last job's budget (the step was terminated after ~70 min
+  with no artifact). **Status: not qualified.**
+- **ARM64 iPhoneOS `.ipa` + `.dSYM`:** previously blocked by the harness unsetting the Packages token
+  after the Debug build (401 on `source-engine-iosarm64`); the token is now kept for all Gradle
+  builds. The device link did not complete in the same run. **Status: not qualified.**
+
 ### 2.3 Application changes needed (isolated branch; each one documented and Debug-inert)
 
 | Change | Reason | Behavioural impact |

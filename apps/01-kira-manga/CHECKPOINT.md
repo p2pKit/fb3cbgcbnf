@@ -44,6 +44,13 @@ Campaign store was SDK-only → `x86sim` could not set up `SimulatorHID`/`CoreSi
 Fixed centrally: the store now carries `XcodeSystemResources.pkg`, which the in-repo lane extracts with
 `x86sim ctl xip applesim`. Guest boot/install/launch all work now.
 
+## Release / device lanes
+
+Debug simulator build is qualified. Release simulator and arm64 device IPA are **not qualified**: the
+app-side Release gate needs the signed source-config inputs (now wired from repository variables), and
+the Release + device links did not finish inside the last job budget (step terminated, no artifact).
+Re-run with `refresh_dependencies=false` and only the Release/IPA lanes if those are required.
+
 ## Remediation for the remaining defect
 
 ```
