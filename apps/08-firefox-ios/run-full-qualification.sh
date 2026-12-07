@@ -208,10 +208,25 @@ else
   export X86SIM_CI_DIR="${X86SIM_CI_DIR:-$(dirname "$(dirname "$X86SIM")")}"
   export X86SIM_CI_FIDELITY=fast
   {
-    timeout 2400 bash "$GITHUB_WORKSPACE/.deps/x86sim/ci/x86sim-ci.sh" prepare 2>&1 | tail -6
-    timeout 1800 bash "$GITHUB_WORKSPACE/.deps/x86sim/ci/x86sim-ci.sh" boot 1 2>&1 | tail -6
+    timeout 1800 bash "$GITHUB_WORKSPACE/.deps/x86sim/ci/x86sim-ci.sh" prepare 2>&1 | tail -8
+    echo "prepare_exit=$?"
+    timeout 1800 bash "$GITHUB_WORKSPACE/.deps/x86sim/ci/x86sim-ci.sh" boot 1 2>&1 | tail -8
+    echo "boot_exit=$?"
   } > "$EVIDENCE_DIR/runtime/boot.log" 2>&1
   DEV=$(grep -oE 'ci-[0-9]+' "$EVIDENCE_DIR/runtime/boot.log" | tail -1)
+  if [ -z "$DEV" ]; then
+    # Fallback: create and boot a device directly (the pool base state may be absent
+    # when the runtime was fetched in the same job).
+    note "pool boot failed; creating a device directly"
+    {
+      "$X86SIM" device create --model "iPhone 17 Pro" qa-ff-1 2>&1 | tail -3
+      "$X86SIM" fidelity qa-ff-1 fast 2>&1 | tail -2
+      "$X86SIM" start qa-ff-1 --wait 180 2>&1 | tail -3
+      timeout 900 "$X86SIM" --phone qa-ff-1 wait home 600 2>&1 | tail -3
+      echo "direct_boot_exit=$?"
+    } >> "$EVIDENCE_DIR/runtime/boot.log" 2>&1
+    DEV=qa-ff-1
+  fi
   note "device=${DEV:-none}"
   if [ -n "$DEV" ]; then
     {
