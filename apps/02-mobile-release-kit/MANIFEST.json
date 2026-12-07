@@ -1,0 +1,120 @@
+{
+  "schema": "qualification-external-manifest/1",
+  "campaign": "independent-14-app-compatibility-qualification",
+  "agent": "02",
+  "slug": "02-mobile-release-kit",
+  "assignment": "macOS build and automated tests on Ubuntu 24.04 only. No iOS Simulator run, no macOS runner.",
+  "application": {
+    "name": "Mobile Release Kit",
+    "repository": "https://github.com/Apdelrahman1911/mobile-release-kit",
+    "default_branch": "main",
+    "pinned_revision": "d0e72a06e565d689967f8839e026d40764ea881b",
+    "pinned_revision_subject": "security: add cargo-audit CI, harden #52 signing custody, and fix MAC_CFG contract (#30, #52) (#123)",
+    "pinned_revision_committed": "2026-12-04T15:45:54+02:00",
+    "license": "MIT",
+    "access": "public",
+    "tracked_files": 4292,
+    "checkout_size_bytes_approx": 173015040,
+    "what_it_is": "Release orchestration toolkit: a Python CLI (mobile-release) that drives Gradle Android and Xcode iOS store releases, plus a Rust/Tauri 2 desktop application (React/TypeScript frontend, embedded CPython engine, Objective-C/Cocoa native helpers, signed .pkg/.dmg macOS distribution).",
+    "is_swift_or_ios_app": false,
+    "ios_product": "none. The toolkit *operates on* third-party Xcode/Gradle projects; it does not itself contain an iOS application target.",
+    "app_owned_macos_products": [
+      "Mobile Release Kit.app (Tauri 2 macOS bundle, aarch64 + x86_64)",
+      "MobileReleaseKit.dmg (Apple Silicon + Intel)",
+      "Install.pkg / Remove.pkg (flat signed installer packages)",
+      "installed CLI mrk",
+      "bundled CPython runtime built from source on macOS",
+      "Xcode UI-test target desktop/native/macos-normal-ui/MRKNormalAppUI.xcodeproj",
+      "native helper bundles (vault helper, android-register service, github seal)"
+    ]
+  },
+  "platform_baseline": {
+    "pinned": true,
+    "xtool": {
+      "repo": "ios-linux/xtool",
+      "revision": "4af76c8807293861beb9fe948b781477ec3d35bf",
+      "image": "ghcr.io/ios-linux/qualification-xtool-ci@sha256:e9eaeab04f49fa45c46b7910070188e0c0c53434b5cf6ceed425fdd1ceef4986",
+      "image_visibility": "private (requires read:packages on org ios-linux)"
+    },
+    "x86sim": {
+      "revision": "0b82626e615b3f3547b6d52e8d2c9a41e78e8391",
+      "image": "ghcr.io/ios-linux/qualification-x86sim-ci@sha256:2cd682e3532d7c21f5faffdb31a145eac6675aa6723c2478936f03e57c27cd0f",
+      "used": false,
+      "reason": "No iOS Simulator phase in this macOS-only assignment."
+    },
+    "xcode_store": {
+      "registry_ref_variable": "vars.QUALIFICATION_COMPONENT_REGISTRY_REF",
+      "value": "ghcr.io/ios-linux/qualification-xcode-27.2-27b52-arm64@sha256:af4642caeb1be13b762374ab3b22caf4a01fc36baa21480a323e694ac162b74c",
+      "xcode_version": "27.2 (27B52)",
+      "visibility": "private"
+    },
+    "secrets_required": [
+      "QUALIFICATION_COMPONENT_AGE_IDENTITY (age identity that decrypts the Xcode 27.2 OCI package)",
+      "IOS_LINUX_GHCR_TOKEN (read:packages on org ios-linux, for the private xtool/x86sim/xcode images)"
+    ],
+    "runner": "GitHub-hosted ubuntu-24.04 (4 vCPU, 16 GB RAM), free tier, only",
+    "prohibited": [
+      "any macOS runner",
+      "any local build or test",
+      "any iOS Simulator run",
+      "any modification of application source, build config, dependencies, xtool, x86sim, metal2vulkan, ui-test-actions, or Apple SDK/runtime"
+    ]
+  },
+  "build_surface": {
+    "primary_macos_build_system": "cargo (Rust 1.98.x) + Tauri 2 + Vite/TypeScript frontend + clang/Objective-C against the macOS SDK + Xcode project for the UI test target + custom .pkg/.dmg/.app signing and notarization pipeline",
+    "requires_xcodebuild": true,
+    "requires_xcodebuild_for": [
+      "desktop/native/macos-normal-ui/MRKNormalAppUI.xcodeproj (XCUITest target, normal_ui_build)",
+      "ios archive/export paths used by the CLI itself against third-party projects (out of scope: no third-party project supplied)"
+    ],
+    "requires_macos_sdk": true,
+    "macos_sdk_required_by": [
+      "33 Objective-C/C source files under desktop/native and desktop/helpers (Foundation, AppKit, ServiceManagement, Security, ApplicationServices, dispatch, CoreFoundation)",
+      "tauri/tao/wry macOS path (AppKit + WebKit + CoreFoundation link)",
+      "keyring apple-native (Security.framework)",
+      "CPython 3.13 static/shared build with macOS sysroot",
+      "Ruby 3.3.12 store runtime built with darwin64-*-cc and xcrun --sdk macosx"
+    ],
+    "rust_targets": ["aarch64-apple-darwin", "x86_64-apple-darwin"],
+    "python_version_policy": ">=3.11 (project tests 3.11/3.12/3.13/3.14)",
+    "node_engine": ">=22.12.0",
+    "macos_only_tooling_hardcoded_in_app": {
+      "/usr/bin/codesign": 60,
+      "/usr/bin/hdiutil": 50,
+      "/usr/bin/xcrun": 32,
+      "/usr/bin/security": 23,
+      "/usr/bin/xcodebuild": 6,
+      "/usr/bin/pkgbuild": 6,
+      "/usr/bin/productsign": 2
+    }
+  },
+  "automated_tests": {
+    "python_unit_test_files": 180,
+    "python_desktop_test_files": 280,
+    "python_test_methods": 7299,
+    "node_test_files": 156,
+    "rust_test_targets": ["lib unit tests", "session-gtk-qualification", "installed_shell_observation"],
+    "swift_xcuitest_files": ["desktop/native/macos-normal-ui/MRKNormalAppUIUITests/NormalAppUITests.swift"],
+    "github_workflows": 50,
+    "ubuntu_native_lane_exists": "ci.yml job test-linux (ubuntu-24.04) and desktop-ci.yml job native (ubuntu-24.04)"
+  },
+  "probes": [
+    {"id": "P01", "name": "host tool availability matrix", "target": "ubuntu-24.04", "needs_secrets": false},
+    {"id": "P02", "name": "clang Objective-C compile for arm64-apple-macosx without an SDK", "target": "ubuntu-24.04", "needs_secrets": false},
+    {"id": "P03", "name": "Mach-O link of a trivial object with ld64.lld without libSystem.tbd", "target": "ubuntu-24.04", "needs_secrets": false},
+    {"id": "P04", "name": "swiftc -target arm64-apple-macosx typecheck on stock Linux Swift 6.4.3", "target": "ubuntu-24.04", "needs_secrets": false},
+    {"id": "P05", "name": "cargo check --target aarch64-apple-darwin --lib on the app", "target": "ubuntu-24.04", "needs_secrets": false},
+    {"id": "P06", "name": "macOS packaging tool availability (pkgbuild/productsign/hdiutil/codesign/stapler) and app-owned Darwin guards", "target": "ubuntu-24.04", "needs_secrets": false},
+    {"id": "P07", "name": "python unit suite + node desktop suite on ubuntu-24.04", "target": "ubuntu-24.04", "needs_secrets": false},
+    {"id": "P08", "name": "encrypted Xcode 27.2 store inventory for MacOSX.platform / MacOSX*.sdk (names and sizes only)", "target": "ubuntu-24.04", "needs_secrets": true},
+    {"id": "P09", "name": "xtool provision + sdk install --slim + swift-sdk.json target triple inventory", "target": "ubuntu-24.04", "needs_secrets": true},
+    {"id": "P10", "name": "xtool dev build --triple arm64-apple-macosx26.0 on a minimal SwiftPM probe", "target": "ubuntu-24.04", "needs_secrets": true}
+  ],
+  "verdicts": {
+    "build": "PENDING",
+    "runtime": "N/A (macOS-only assignment; no iOS Simulator phase authorised)",
+    "automated_tests": "PENDING",
+    "overall": "PENDING",
+    "reported_at": null
+  }
+}

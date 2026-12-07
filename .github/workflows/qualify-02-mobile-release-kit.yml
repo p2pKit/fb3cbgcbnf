@@ -1,0 +1,673 @@
+name: Qualify 02 — Mobile Release Kit (macOS build & tests on Ubuntu only)
+
+# Agent 02 — SPECIAL ASSIGNMENT
+# Can the Linux toolchain (xtool + LLVM/Clang 20 + Swift 6.4.3 + encrypted Xcode 27.2 store)
+# build the *macOS* version of Mobile Release Kit on ubuntu-24.04?
+#
+# Hard rules encoded here:
+#   * ubuntu-24.04 GitHub-hosted runners only. No macOS runner anywhere.
+#   * No iOS Simulator phase (macOS-only assignment).
+#   * Read-only: the application is cloned at one pinned SHA into RUNNER_TEMP and never edited.
+#   * Proprietary SDK bytes are never printed, copied into the repo, or uploaded.
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches: ['agent-02-mobile-release-kit']
+    paths:
+      - 'apps/02-mobile-release-kit/**'
+      - '.github/workflows/qualify-02-mobile-release-kit.yml'
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: qualify-02-mobile-release-kit-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  APP_REPO: https://github.com/Apdelrahman1911/mobile-release-kit.git
+  APP_SHA: d0e72a06e565d689967f8839e026d40764ea881b
+  EVIDENCE: ${{ runner.temp }}/evidence
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Preflight: are the two platform secrets provisioned yet?
+  # ---------------------------------------------------------------------------
+  preflight:
+    name: Preflight / platform inputs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      platform_inputs: ${{ steps.probe.outputs.platform_inputs }}
+    steps:
+      - name: Detect platform secrets (values are never echoed)
+        id: probe
+        env:
+          AGE_ID: ${{ secrets.QUALIFICATION_COMPONENT_AGE_IDENTITY }}
+          GHCR: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+          REF: ${{ vars.QUALIFICATION_COMPONENT_REGISTRY_REF }}
+        run: |
+          set -euo pipefail
+          age=absent; ghcr=absent; ref=absent
+          [[ -n "${AGE_ID:-}" ]] && age=present
+          [[ -n "${GHCR:-}" ]] && ghcr=present
+          [[ -n "${REF:-}" ]] && ref=present:${REF}
+          {
+            echo '### Platform input probe'
+            echo ''
+            echo '| Input | State |'
+            echo '| --- | --- |'
+            echo "| secret \`QUALIFICATION_COMPONENT_AGE_IDENTITY\` | $age |"
+            echo "| secret \`IOS_LINUX_GHCR_TOKEN\` | $ghcr |"
+            echo "| var \`QUALIFICATION_COMPONENT_REGISTRY_REF\` | $ref |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$age" == present && "$ghcr" == present ]]; then
+            echo 'platform_inputs=true' >> "$GITHUB_OUTPUT"
+            echo 'Platform inputs are provisioned: SDK-store and xtool probes will run.'
+          else
+            echo 'platform_inputs=false' >> "$GITHUB_OUTPUT"
+            echo 'Platform inputs missing: SDK-store and xtool probes are skipped.'
+          fi
+      - name: Report public-repo capability of the current token
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # Informational only: prove whether the platform images are reachable at all.
+          code=$(curl -s -o /dev/null -w '%{http_code}' \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            "https://ghcr.io/v2/ios-linux/qualification-xtool-ci/manifests/e9eaeab04f49fa45c46b7910070188e0c0c53434b5cf6ceed425fdd1ceef4986") || true
+          echo "xtool_image_manifest_http_status=$code" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # ---------------------------------------------------------------------------
+  # Phase A evidence: static inventory of the pinned macOS build surface.
+  # ---------------------------------------------------------------------------
+  inventory:
+    name: Phase A / macOS build-surface inventory
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Clone the application at the pinned revision (read-only)
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/app"
+          git init -q "$RUNNER_TEMP/app"
+          git -C "$RUNNER_TEMP/app" remote add origin "$APP_REPO"
+          git -C "$RUNNER_TEMP/app" -c protocol.version=2 fetch -q --depth 1 origin "$APP_SHA"
+          git -C "$RUNNER_TEMP/app" checkout -q --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/app" rev-parse HEAD)" = "$APP_SHA"
+          git -C "$RUNNER_TEMP/app" status --porcelain | tee "$RUNNER_TEMP/clean.txt"
+          test ! -s "$RUNNER_TEMP/clean.txt"
+      - name: Inventory the macOS build surface
+        run: |
+          set -euo pipefail
+          mkdir -p "$EVIDENCE"
+          app="$RUNNER_TEMP/app"
+          python3 - "$app" "$EVIDENCE/inventory.json" <<'PY'
+          import json, pathlib, re, sys
+          app, out = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+          def count_files(pat, root=None):
+              root = root or app
+              return sum(1 for p in root.rglob(pat) if p.is_file())
+          py = (app / "pyproject.toml").read_text()
+          cargo = (app / "desktop/src-tauri/Cargo.toml").read_text()
+          pkg = json.loads((app / "desktop/package.json").read_text())
+          py_text = "\n".join(p.read_text(errors="ignore") for p in (app / "desktop").rglob("*.py"))
+          py_text += "\n".join(p.read_text(errors="ignore") for p in app.glob("src/**/*.py"))
+          mac_tools = {"/usr/bin/" + t: len(re.findall(r"/usr/bin/" + t + r"\b", py_text))
+                       for t in ("codesign", "hdiutil", "xcrun", "security", "xcodebuild",
+                                 "pkgbuild", "productsign", "productbuild", "stapler", "notarytool")}
+          test_text = "\n".join(p.read_text(errors="ignore")
+                                for p in list((app / "tests").rglob("test_*.py")))
+          objc = [str(p.relative_to(app)) for p in (app / "desktop").rglob("*")
+                  if p.is_file() and p.suffix in (".m", ".mm", ".c") ]
+          frameworks = sorted({m for p in (app / "desktop").rglob("*")
+                               if p.is_file() and p.suffix in (".m", ".mm", ".h")
+                               for m in re.findall(r"#import <([A-Za-z]+)/", p.read_text(errors="ignore"))})
+          swift = [str(p.relative_to(app)) for p in app.rglob("*.swift")]
+          xcodeproj = [str(p.relative_to(app)) for p in app.rglob("*.xcodeproj")]
+          data = {
+              "app_sha": sys.argv[1],
+              "tracked_files": int(len([p for p in app.rglob("*") if p.is_file() and ".git" not in p.parts])),
+              "license": "MIT",
+              "python_requires": re.search(r'requires-python\s*=\s*"([^"]+)"', py).group(1),
+              "python_src_files": count_files("*.py", root=app / "src"),
+              "python_test_files_unit": len(list((app / "tests/unit").glob("test_*.py"))),
+              "python_test_files_desktop": len(list((app / "tests/desktop").glob("test_*.py"))),
+              "python_test_methods": len(re.findall(r"^\s+def test_", test_text, re.M)),
+              "node_test_files": len(list((app / "desktop/tests").glob("*.test.mjs"))),
+              "node_engine": pkg.get("engines", {}).get("node"),
+              "rust_crates": sorted(str(p.parent.relative_to(app)) for p in app.rglob("Cargo.toml")),
+              "rust_macos_deps": sorted(re.findall(r"^([a-z0-9_-]+)\s*=\s*\{[^}]*apple-native", cargo, re.M)),
+              "rust_macos_target_deps": re.search(r"target\.'cfg\(target_os = \"macos\"\)'\.dependencies\](.*?)(?=\n\[)", cargo, re.S).group(1).strip(),
+              "objective_c_sources": objc,
+              "objective_c_source_count": len(objc),
+              "apple_frameworks_imported": frameworks,
+              "swift_sources": swift,
+              "xcodeproj": xcodeproj,
+              "has_package_swift": any(app.rglob("Package.swift")),
+              "has_xtool_yml": any(app.rglob("xtool.yml")),
+              "has_podfile": any(app.rglob("Podfile")),
+              "github_workflows": len(list((app / ".github/workflows").glob("*.yml"))),
+              "macos_only_tool_invocations": mac_tools,
+              "product": "Tauri 2 desktop app (Rust + React + embedded CPython + Objective-C helpers) packaged as .app/.dmg/.pkg",
+              "is_ios_or_swift_application": False,
+          }
+          out.write_text(json.dumps(data, indent=2) + "\n")
+          print(json.dumps(data, indent=2)[:4000])
+          PY
+      - name: Record xtool applicability
+        run: |
+          set -euo pipefail
+          {
+            echo '## xtool applicability (static)'
+            echo ''
+            echo 'The pinned application contains **no** `Package.swift`, `xtool.yml` or Podfile:'
+            echo '`xtool` builds SwiftPM/packaged Swift applications. It cannot build a'
+            echo '`cargo` + `tauri` + embedded-CPython + Objective-C product.'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qualify-02-inventory
+          path: ${{ env.EVIDENCE }}/inventory.json
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------------------
+  # Ubuntu-native automated tests (no Apple input needed) — the part of the
+  # suite that genuinely runs on Linux.
+  # ---------------------------------------------------------------------------
+  ubuntu-tests:
+    name: Ubuntu-native automated tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Clone the application at the pinned revision (read-only)
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/app"
+          git init -q "$RUNNER_TEMP/app"
+          git -C "$RUNNER_TEMP/app" remote add origin "$APP_REPO"
+          git -C "$RUNNER_TEMP/app" -c protocol.version=2 fetch -q --depth 1 origin "$APP_SHA"
+          git -C "$RUNNER_TEMP/app" checkout -q --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/app" rev-parse HEAD)" = "$APP_SHA"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install the Python test dependency set
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/app"
+          python -m pip install --disable-pip-version-check -q -e '.[test]'
+          python -c 'import mobile_release, jsonschema, attrs; print("imports-ok")'
+      - name: Run the Python unit suite (tests/unit) on ubuntu-24.04
+        id: pyunit
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          mkdir -p "$EVIDENCE"
+          cd "$RUNNER_TEMP/app"
+          start=$(date +%s)
+          set +e
+          PYTHONPATH="src:tests/unit" PYTHONDONTWRITEBYTECODE=1 \
+            python -B -m unittest discover -s tests/unit -t tests/unit -p 'test_*.py' \
+            > "$EVIDENCE/python-unit.log" 2>&1
+          rc=$?
+          set -e
+          end=$(date +%s)
+          tail -25 "$EVIDENCE/python-unit.log" || true
+          echo "python_unit_rc=$rc" >> "$GITHUB_OUTPUT"
+          echo "python_unit_seconds=$((end - start))" >> "$GITHUB_OUTPUT"
+          {
+            echo '### Python unit suite (tests/unit) — ubuntu-24.04'
+            echo ''
+            echo '```'
+            grep -E '^(Ran |OK|FAILED)' "$EVIDENCE/python-unit.log" | tail -5 || true
+            echo "exit=$rc seconds=$((end - start))"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Run the Node desktop suite on ubuntu-24.04
+        id: node
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          mkdir -p "$EVIDENCE"
+          cd "$RUNNER_TEMP/app/desktop"
+          start=$(date +%s)
+          npm ci --ignore-scripts --no-audit --no-fund > "$EVIDENCE/npm-ci.log" 2>&1 || true
+          set +e
+          npm test > "$EVIDENCE/node-desktop.log" 2>&1
+          rc=$?
+          set -e
+          end=$(date +%s)
+          tail -20 "$EVIDENCE/node-desktop.log" || true
+          echo "node_rc=$rc" >> "$GITHUB_OUTPUT"
+          echo "node_seconds=$((end - start))" >> "$GITHUB_OUTPUT"
+          {
+            echo '### Node desktop suite (desktop/tests) — ubuntu-24.04'
+            echo ''
+            echo '```'
+            grep -E '^# (tests|pass|fail|cancelled|skipped)' "$EVIDENCE/node-desktop.log" | tail -8 || true
+            echo "exit=$rc seconds=$((end - start))"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Record macOS-gated test discovery (informational)
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          mkdir -p "$EVIDENCE"
+          cd "$RUNNER_TEMP/app"
+          set +e
+          PYTHONPATH="src:tests/desktop:tests" PYTHONDONTWRITEBYTECODE=1 \
+            python -B -m unittest discover -s tests/desktop -t tests/desktop -p 'test_macos_*.py' \
+            > "$EVIDENCE/python-macos-gated.log" 2>&1
+          rc=$?
+          set -e
+          {
+            echo '### macOS-target suites attempted on ubuntu-24.04 (expected to fail)'
+            echo ''
+            echo '```'
+            grep -E '^(Ran |OK|FAILED)' "$EVIDENCE/python-macos-gated.log" | tail -5 || true
+            echo "exit=$rc"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qualify-02-ubuntu-tests
+          path: ${{ env.EVIDENCE }}
+          if-no-files-found: warn
+
+  # ---------------------------------------------------------------------------
+  # Core Ubuntu-vs-macOS boundary probes. No secrets required.
+  # ---------------------------------------------------------------------------
+  macos-boundary:
+    name: macOS build boundary probes on ubuntu-24.04
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Clone the application at the pinned revision (read-only)
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/app"
+          git init -q "$RUNNER_TEMP/app"
+          git -C "$RUNNER_TEMP/app" remote add origin "$APP_REPO"
+          git -C "$RUNNER_TEMP/app" -c protocol.version=2 fetch -q --depth 1 origin "$APP_SHA"
+          git -C "$RUNNER_TEMP/app" checkout -q --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/app" rev-parse HEAD)" = "$APP_SHA"
+      - name: Provision the pinned Linux Leopard toolchain (LLVM/Clang 20)
+        run: bash shared/setup/darwin-llvm.sh
+      - name: Provision the pinned Swift 6.4.3 Linux toolchain
+        run: bash shared/setup/swift-linux.sh
+      - name: Record runner identity and resources
+        run: |
+          set -euo pipefail
+          mkdir -p "$EVIDENCE"
+          {
+            echo "runner_os=$(uname -s) runner_arch=$(uname -m)"
+            echo "runner_vcpus=$(nproc)"
+            echo "runner_mem_kib=$(awk '/MemTotal/{print $2}' /proc/meminfo)"
+            echo "runner_disk=$(df -PB1 / | awk 'NR==2{print $2}')"
+            echo "clang=$(clang --version | head -1)"
+            echo "ld64_lld=$(ld64.lld --version | head -1)"
+            echo "swift=$(swift --version | head -1)"
+          } > "$EVIDENCE/runner.txt"
+          cat "$EVIDENCE/runner.txt"
+      - name: Probe the macOS host-tool matrix
+        run: |
+          set -euo pipefail
+          mkdir -p "$EVIDENCE"
+          {
+            echo '| tool | present on ubuntu-24.04 |'
+            echo '| --- | --- |'
+            for tool in xcrun xcodebuild actool ibtool swiftc clang ld64.lld llvm-libtool-darwin \
+                        dsymutil codesign pkgbuild productbuild productsign hdiutil security \
+                        notarytool stapler spctl installer; do
+              if command -v "$tool" >/dev/null 2>&1; then
+                echo "| \`$tool\` | yes ($(command -v "$tool")) |"
+              else
+                echo "| \`$tool\` | **no** |"
+              fi
+            done
+          } > "$EVIDENCE/tool-matrix.md"
+          cat "$EVIDENCE/tool-matrix.md"
+          cat "$EVIDENCE/tool-matrix.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Probe Objective-C compilation for arm64-apple-macosx (no SDK)
+        id: objc
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          mkdir -p "$EVIDENCE"
+          cd "$RUNNER_TEMP/app"
+          src=desktop/native/macos-installed-native/src/xcode_self.m
+          set +e
+          clang -target arm64-apple-macosx26.0 -c "$src" -o "$RUNNER_TEMP/x.o" \
+            > "$EVIDENCE/probe-objc.log" 2>&1
+          rc=$?
+          set -e
+          tail -8 "$EVIDENCE/probe-objc.log" || true
+          echo "objc_rc=$rc" >> "$GITHUB_OUTPUT"
+          {
+            echo '### P02 — clang `-target arm64-apple-macosx26.0` on a real app Objective-C source'
+            echo ''
+            echo '```'
+            head -8 "$EVIDENCE/probe-objc.log" || true
+            echo "exit=$rc"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Probe Mach-O linking with ld64.lld (no libSystem.tbd)
+        id: link
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          mkdir -p "$EVIDENCE"
+          work="$RUNNER_TEMP/linkprobe"; mkdir -p "$work"
+          printf 'int main(void){return 0;}\n' > "$work/t.c"
+          set +e
+          clang -target arm64-apple-macosx26.0 -c "$work/t.c" -o "$work/t.o" \
+            > "$EVIDENCE/probe-link.log" 2>&1
+          compile_rc=$?
+          ld64.lld -arch arm64 -platform_version macos 26.0 26.0 -o "$work/t" "$work/t.o" -lSystem \
+            >> "$EVIDENCE/probe-link.log" 2>&1
+          link_rc=$?
+          set -e
+          tail -8 "$EVIDENCE/probe-link.log" || true
+          echo "link_compile_rc=$compile_rc" >> "$GITHUB_OUTPUT"
+          echo "link_rc=$link_rc" >> "$GITHUB_OUTPUT"
+          {
+            echo '### P03 — Mach-O link probe (`ld64.lld -platform_version macos`)'
+            echo ''
+            echo '```'
+            tail -10 "$EVIDENCE/probe-link.log" || true
+            echo "compile_exit=$compile_rc link_exit=$link_rc"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Probe Swift 6.4.3 cross-compilation to macOS
+        id: swiftx
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          mkdir -p "$EVIDENCE"
+          work="$RUNNER_TEMP/swiftprobe"; mkdir -p "$work"
+          printf 'import Foundation\nprint("probe")\n' > "$work/main.swift"
+          set +e
+          swiftc -target arm64-apple-macosx26.0 -typecheck "$work/main.swift" \
+            > "$EVIDENCE/probe-swift.log" 2>&1
+          macos_rc=$?
+          swiftc -target arm64-apple-ios -typecheck "$work/main.swift" \
+            >> "$EVIDENCE/probe-swift.log" 2>&1
+          ios_rc=$?
+          set -e
+          tail -10 "$EVIDENCE/probe-swift.log" || true
+          echo "swift_macos_rc=$macos_rc" >> "$GITHUB_OUTPUT"
+          echo "swift_ios_rc=$ios_rc" >> "$GITHUB_OUTPUT"
+          {
+            echo '### P04 — stock Linux Swift 6.4.3 targeting Apple platforms'
+            echo ''
+            echo '```'
+            tail -12 "$EVIDENCE/probe-swift.log" || true
+            echo "macos_exit=$macos_rc ios_exit=$ios_rc"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Probe Rust macOS target check on the application
+        id: cargo
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          mkdir -p "$EVIDENCE"
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin > "$EVIDENCE/rustup.log" 2>&1 || true
+          cd "$RUNNER_TEMP/app/desktop/src-tauri"
+          start=$(date +%s)
+          set +e
+          RUSTFLAGS="" cargo check --locked --lib --no-default-features \
+            --target aarch64-apple-darwin > "$EVIDENCE/probe-cargo.log" 2>&1
+          rc=$?
+          set -e
+          end=$(date +%s)
+          tail -25 "$EVIDENCE/probe-cargo.log" || true
+          echo "cargo_rc=$rc" >> "$GITHUB_OUTPUT"
+          echo "cargo_seconds=$((end - start))" >> "$GITHUB_OUTPUT"
+          {
+            echo '### P05 — `cargo check --lib --target aarch64-apple-darwin`'
+            echo ''
+            echo '```'
+            grep -E '^(error|warning: unused|   Compiling mrk-macos|error:)' "$EVIDENCE/probe-cargo.log" | tail -12 || true
+            tail -6 "$EVIDENCE/probe-cargo.log" || true
+            echo "exit=$rc seconds=$((end - start))"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Probe macOS packaging and the app's own Darwin guards
+        id: packaging
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          mkdir -p "$EVIDENCE"
+          cd "$RUNNER_TEMP/app"
+          {
+            echo '### P06 — packaging and signing boundary'
+            echo ''
+            echo 'App-owned macOS invocations (count of `/usr/bin/<tool>` references):'
+            echo ''
+            echo '| tool | references |'
+            echo '| --- | --- |'
+            for tool in codesign hdiutil xcrun security xcodebuild pkgbuild productsign; do
+              n=$(grep -rho "/usr/bin/$tool" --include='*.py' desktop | wc -l)
+              echo "| \`$tool\` | $n |"
+            done
+            echo ''
+            echo 'App-owned Darwin build guard (`desktop/tools/build_macos_store_runtime.sh`):'
+            echo ''
+            echo '```'
+            grep -n 'uname -s) != Darwin' desktop/tools/build_macos_store_runtime.sh || true
+            echo '```'
+          } > "$EVIDENCE/packaging.md"
+          set +e
+          bash desktop/tools/build_macos_store_runtime.sh base a b c d "$RUNNER_TEMP/absent-runtime" arm64 \
+            > "$EVIDENCE/guard.log" 2>&1
+          guard_rc=$?
+          set -e
+          echo "guard_rc=$guard_rc" >> "$GITHUB_OUTPUT"
+          cat "$EVIDENCE/packaging.md" >> "$GITHUB_STEP_SUMMARY"
+          { echo ''; echo '```'; head -3 "$EVIDENCE/guard.log" || true; echo "exit=$guard_rc"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qualify-02-macos-boundary
+          path: ${{ env.EVIDENCE }}
+          if-no-files-found: warn
+
+  # ---------------------------------------------------------------------------
+  # Platform-input probes: encrypted Xcode 27.2 store + xtool macOS capability.
+  # SKIPPED unless both platform secrets are provisioned.
+  # ---------------------------------------------------------------------------
+  xcode-store-audit:
+    name: Encrypted Xcode 27.2 store + xtool macOS audit
+    needs: preflight
+    if: needs.preflight.outputs.platform_inputs == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      PACKAGE_REGISTRY_REF: ${{ vars.QUALIFICATION_COMPONENT_REGISTRY_REF }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install the pinned package fetch tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends squashfs-tools zstd unzip jq
+      - uses: oras-project/setup-oras@v2
+        with:
+          version: 1.4.0
+      - name: Receive and decrypt the pinned Xcode 27.2 store
+        env:
+          PACKAGE_AGE_IDENTITY: ${{ secrets.QUALIFICATION_COMPONENT_AGE_IDENTITY }}
+          GH_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+          GITHUB_ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/store"
+          start=$(date +%s)
+          bash shared/setup/receive-xcode-registry.sh "$RUNNER_TEMP/store" 2>&1 | tee "$RUNNER_TEMP/store-receive.log"
+          end=$(date +%s)
+          echo "store_receive_seconds=$((end - start))" >> "$GITHUB_ENV"
+      - name: Inventory platform and SDK names only (no proprietary content)
+        run: |
+          set -euo pipefail
+          mkdir -p "$EVIDENCE"
+          work="$RUNNER_TEMP/store"
+          cd "$work"
+          # Internal manifest and SDK archive checksum: metadata only.
+          unzip -o -q artifact.zip manifest.json sdk.sha256
+          jq -e . manifest.json > /dev/null
+          jq -r 'to_entries[] | "manifest.\(.key)=\(.value|tostring)"' manifest.json > "$EVIDENCE/store-manifest-keys.txt"
+          grep -Ei 'sdk_scope|xcode_version|xcode_build|platforms' "$EVIDENCE/store-manifest-keys.txt" || true
+          # Name-level inventory of the SDK tree: directory names and counts only.
+          tar --zstd -tf xcode-sdk-input.tar.zst > "$EVIDENCE/store-listing.txt" 2>/dev/null || \
+            tar -tf xcode-sdk-input.tar.zst > "$EVIDENCE/store-listing.txt"
+          {
+            echo '### P08 — encrypted Xcode 27.2 store: platform inventory'
+            echo ''
+            echo 'Distinct platform directories named in the sealed archive:'
+            echo ''
+            grep -oE 'Contents/Developer/Platforms/[A-Za-z]+\.platform' "$EVIDENCE/store-listing.txt" | sort -u || true
+            echo ''
+            echo "MacOSX.platform entries: $(grep -cE 'Platforms/MacOSX\.platform' "$EVIDENCE/store-listing.txt" || true)"
+            echo "MacOSX<version>.sdk entries: $(grep -cE 'MacOSX[0-9]+\.[0-9]+\.sdk' "$EVIDENCE/store-listing.txt" || true)"
+            echo "iPhoneOS.sdk entries: $(grep -cE 'iPhoneOS[0-9]+\.[0-9]+\.sdk' "$EVIDENCE/store-listing.txt" || true)"
+            echo "iPhoneSimulator.sdk entries: $(grep -cE 'iPhoneSimulator[0-9]+\.[0-9]+\.sdk' "$EVIDENCE/store-listing.txt" || true)"
+            echo "XCTRunner entries: $(grep -c 'XCTRunner.app' "$EVIDENCE/store-listing.txt" || true)"
+            echo "archive_entries_total: $(wc -l < "$EVIDENCE/store-listing.txt")"
+          } | tee "$EVIDENCE/store-platforms.md"
+          cat "$EVIDENCE/store-platforms.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Provision the pinned xtool and probe the SDK importer
+        if: hashFiles('shared/provision-baseline.sh') != ''
+        env:
+          GH_TOKEN: ${{ secrets.IOS_LINUX_GHCR_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$EVIDENCE"
+          bash shared/provision-baseline.sh --xtool-only 2>&1 | tee "$EVIDENCE/xtool-provision.log"
+          "$RUNNER_TEMP/baseline-tools/bin/xtool" --version 2>&1 | tee "$EVIDENCE/xtool-version.txt" || true
+      - name: Extract the store and probe xtool macOS capability
+        id: xtoolprobe
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          mkdir -p "$EVIDENCE"
+          work="$RUNNER_TEMP/store"
+          free_bytes=$(df -PB1 /mnt 2>/dev/null | awk 'NR==2{print $2}' || df -PB1 / | awk 'NR==2{print $2}')
+          echo "free_bytes_before_extract=$free_bytes" | tee -a "$EVIDENCE/xtool-macos.md"
+          if (( free_bytes < 24000000000 )); then
+            echo 'extraction_skipped=insufficient runner disk for the sealed store' | tee -a "$EVIDENCE/xtool-macos.md"
+            exit 0
+          fi
+          xcode="$RUNNER_TEMP/Xcode.app"; mkdir -p "$xcode"
+          /usr/bin/time -p tar --zstd -xf "$work/xcode-sdk-input.tar.zst" -C "$xcode" 2>&1 | tee -a "$EVIDENCE/xtool-macos.md"
+          platforms="$xcode/Contents/Developer/Platforms"
+          {
+            echo ''
+            echo 'Extracted platform directories:'
+            ls -1 "$platforms" 2>/dev/null || echo '(none)'
+            echo ''
+            echo "MacOSX.platform present: $([[ -e "$platforms/MacOSX.platform" ]] && echo yes || echo no)"
+            echo "MacOSX*.sdk present: $(find "$platforms" -maxdepth 5 -name 'MacOSX*.sdk' 2>/dev/null | wc -l)"
+          } | tee -a "$EVIDENCE/xtool-macos.md"
+          export PATH="$RUNNER_TEMP/baseline-tools/bin:$PATH"
+          export XDG_CONFIG_HOME="$RUNNER_TEMP/xtool-config"
+          set +e
+          xtool sdk install --slim "$xcode" > "$EVIDENCE/xtool-sdk-install.log" 2>&1
+          install_rc=$?
+          set -e
+          echo "xtool_sdk_install_exit=$install_rc" | tee -a "$EVIDENCE/xtool-macos.md"
+          tail -12 "$EVIDENCE/xtool-sdk-install.log" | tee -a "$EVIDENCE/xtool-macos.md" || true
+          bundle="$XDG_CONFIG_HOME/swiftpm/swift-sdks/darwin.artifactbundle"
+          if [[ -f "$bundle/swift-sdk.json" ]]; then
+            jq -r '.targetTriples | keys[]' "$bundle/swift-sdk.json" | tee "$EVIDENCE/xtool-target-triples.txt"
+          fi
+          # Minimal SwiftPM probe (created in RUNNER_TEMP, never in the app tree).
+          probe="$RUNNER_TEMP/xtool-probe"; mkdir -p "$probe/Sources/Probe"
+          cat > "$probe/Package.swift" <<'SWIFT'
+          // swift-tools-version: 6.0
+          import PackageDescription
+          let package = Package(
+              name: "Probe",
+              targets: [.executableTarget(name: "Probe")]
+          )
+          SWIFT
+          printf 'import Foundation\n@main struct Probe { static func main() { print("probe") } }\n' \
+            > "$probe/Sources/Probe/main.swift"
+          cd "$probe"
+          set +e
+          xtool dev build --triple arm64-apple-macosx26.0 > "$EVIDENCE/xtool-macos-build.log" 2>&1
+          build_rc=$?
+          set -e
+          echo "xtool_macos_build_exit=$build_rc" >> "$GITHUB_OUTPUT"
+          {
+            echo ''
+            echo "### P10 — \`xtool dev build --triple arm64-apple-macosx26.0\` (exit $build_rc)"
+            echo ''
+            echo '```'
+            tail -15 "$EVIDENCE/xtool-macos-build.log" || true
+            echo '```'
+          } | tee -a "$EVIDENCE/xtool-macos.md"
+          cat "$EVIDENCE/xtool-macos.md" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qualify-02-xcode-store-audit
+          path: ${{ env.EVIDENCE }}
+          if-no-files-found: warn
+      - name: Clean up decrypted SDK material
+        if: always()
+        run: |
+          rm -rf -- "$RUNNER_TEMP/store" "$RUNNER_TEMP/Xcode.app" "$RUNNER_TEMP/xtool-config" || true
+          df -h / || true
+
+  # ---------------------------------------------------------------------------
+  # Aggregate verdict for the run summary.
+  # ---------------------------------------------------------------------------
+  verdict:
+    name: Verdict summary
+    needs: [preflight, inventory, ubuntu-tests, macos-boundary]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Summarise the run
+        run: |
+          set -euo pipefail
+          platform='${{ needs.preflight.outputs.platform_inputs }}'
+          {
+            echo '## Qualify 02 — Mobile Release Kit'
+            echo ''
+            echo '| Job | Result |'
+            echo '| --- | --- |'
+            echo "| preflight | ${{ needs.preflight.result }} |"
+            echo "| inventory | ${{ needs.inventory.result }} |"
+            echo "| ubuntu-tests | ${{ needs.ubuntu-tests.result }} |"
+            echo "| macos-boundary | ${{ needs.macos-boundary.result }} |"
+            echo ''
+            echo "Platform secrets provisioned: **$platform**"
+            if [[ "$platform" != 'true' ]]; then
+              echo ''
+              echo '> The encrypted Xcode 27.2 store and the pinned xtool image could not be'
+              echo '> fetched because `QUALIFICATION_COMPONENT_AGE_IDENTITY` and'
+              echo '> `IOS_LINUX_GHCR_TOKEN` are not provisioned in `p2pKit/fb3cbgcbnf`.'
+              echo '> SDK-store and xtool probe jobs were skipped, not failed.'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
