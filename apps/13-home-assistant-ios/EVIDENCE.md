@@ -110,18 +110,25 @@ express 19 targets, per-target entitlements, extension embedding, a watchOS app,
 macOS Catalyst bridge, or 110 Swift package references. The external-manifest
 verdict is therefore **not expressible**; see `manifest/README.md`.
 
-## 5. Campaign secrets at audit time
+## 5. Campaign credentials
+
+At the start of Phase A, `p2pKit/fb3cbgcbnf` had no secrets; Phase B was therefore
+executed on the authorized central runner, which held them. At 01:38Z the two
+secrets were also provisioned in `p2pKit/fb3cbgcbnf`, together with a second
+store digest in its registry variable:
 
 ```console
 $ gh secret list -R p2pKit/fb3cbgcbnf
-# (no secrets)
+IOS_LINUX_GHCR_TOKEN                 2026-12-07T01:38:43Z
+QUALIFICATION_COMPONENT_AGE_IDENTITY 2026-12-07T01:38:05Z
 
 $ gh variable list -R p2pKit/fb3cbgcbnf
-QUALIFICATION_COMPONENT_REGISTRY_REF  ghcr.io/ios-linux/qualification-xcode-27.2-27b52-arm64@sha256:af4642...  2026-12-07T00:15:10Z
+QUALIFICATION_COMPONENT_REGISTRY_REF  ghcr.io/ios-linux/qualification-xcode-27.2-27b52-arm64@sha256:c60cb98b…  2026-12-07T01:39:37Z
 ```
 
-Missing: `QUALIFICATION_COMPONENT_AGE_IDENTITY`, `IOS_LINUX_GHCR_TOKEN`.
-Present: the Xcode registry variable.
+The authorized runner (`ios-linux/ios-linux-qualification`) still pins the
+campaign baseline `…@sha256:af4642ca…`, which is what all Phase B runs used. The
+second digest was not exercised; blocker 2 is independent of it.
 
 ## 6. Workflow validation performed locally
 

@@ -109,6 +109,12 @@ and a target dependency on `WatchApp` (`project.pbxproj:761`). Building
 and `x86_64-apple-ios-simulator`; the encrypted store is an iOS/macOS store. A
 watchOS platform is outside the pinned platform's contract. **Not a defect.**
 
+*Scope note:* at 01:38Z a second store digest (`…@sha256:c60cb98b…`) was added to
+the campaign repository's variable. The authorized central runner that executed
+these runs still pins the campaign baseline `…@sha256:af4642ca…`, and blocker 2
+below is independent of the store, so the build verdict does not depend on that
+digest. It has not been exercised here.
+
 ---
 
 ## 4. Blocker 2 — the watch-free scheme reaches SwiftGen, which requires a macOS host
