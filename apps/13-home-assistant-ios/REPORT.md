@@ -2,11 +2,10 @@
 
 **Agent:** 13 — Home Assistant for Apple Platforms (independent, strictly read-only)
 **Application:** Home Assistant for Apple Platforms · `https://github.com/home-assistant/iOS`
-**Pinned revision:** `84edcaad60d8507ff41fc28b2f40649eeccb5d72` · `main` · 2026-12-04 · Apache-2.0 · public
-**App version in tree:** `2026.12.1` (`CURRENT_PROJECT_VERSION 2026`)
-**Platform baseline:** `xtool 01c30fb46` / `x86sim ab4f73675` (current pinned campaign runner; earlier runs used `xtool 4af76c88` / `x86sim 0b82626e6`) · Xcode `27.2 / 27B52` store · iOS runtime `24B8117` · `ubuntu-24.04`
-**Execution:** authorized central runner `ios-linux/ios-linux-qualification/.github/workflows/campaign-14app-runner.yml` @ `f3e10bc`
-**Central branch:** `agent-13-home-assistant-ios` in `p2pKit/fb3cbgcbnf`
+**Pinned revision:** `84edcaad60d8507ff41fc28b2f40649eeccb5d72` · `main` · 2026-12-04 · Apache-2.0
+**Current platform:** `xtool f2b975aa7` (OpenAppleMacros v1.5.0-x86sim.1) / `x86sim be371ece5` (`#64` actool, watchOS pruning, macro wiring) · Xcode `27.2 / 27B52` store · `ubuntu-24.04`
+**Execution:** authorized central runner `ios-linux/ios-linux-qualification/.github/workflows/campaign-14app-runner.yml` @ `1b55527`
+**Branch:** `agent-13-home-assistant-ios` in `p2pKit/fb3cbgcbnf`
 
 ---
 
@@ -14,117 +13,86 @@
 
 | Dimension | Verdict | Measured basis |
 |---|---|---|
-| **Build — Debug simulator** | 🔴 **FAILS — new platform blocker in `actool` (issue #4)** | watchOS pruning works (verified), then asset-tag discovery runs the cached SweetPad `actool --print-asset-tag-combinations` under `env -i` and gets `error: --compile is required`. Build stops before app compilation. |
-| **Build — watchOS companion** | ✅ **RESOLVED by platform** | `x86sim ab4f73675` prunes `watchapp`/`watchkit-extension` targets and `Embed Watch Content` when no WatchOS SDK is installed (`xcodebuild: pruning watchOS companion target dependencies … (restored after build)`; zero `watchos` errors). No app-source edits. |
-| **Build — codegen (latent)** | 🟠 **Still expected to fail once `actool` is fixed** | The `Codegen` aggregate target's `Run SwiftGen` phase builds SwiftGen for the Linux host; `import AppKit` cannot resolve. Reached earlier via `Shared-iOS` (run 47730903292). |
-| **Build — Release sim / device `.ipa`+`.dSYM` / unit tests** | ⚪ **Not reached** | Downstream of `App-Debug`. |
-| **Runtime (install/launch/lifecycle), UITA, 1x/2x** | ⚪ **Not executed** | No `.app`; nothing fabricated. Runtime dispatch is pointless until a build exists. |
-| **Feature coverage** | ⚪ **Not testable** | Inventory complete; isolated-HA + UITA harness ready. |
-| **Overall** | 🔴 **NOT QUALIFIED — build blocked by a confirmed platform `actool` defect** | Issue [#4](https://github.com/p2pKit/fb3cbgcbnf/issues/4) is a genuine platform defect. The remaining codegen issue is app-side. |
-
-Progress since the previous report: the watchOS blocker is **gone** (platform fix
-verified); the build now advances to asset-tag discovery and stops there.
+| **Build — Debug simulator** | 🔴 **FAILS — sole remaining blocker is application-owned codegen** | After the platform fixes, `App-Debug` builds the full 61-target graph (watchOS targets now compile for `Debug-watchsimulator`), passes asset-tag discovery, then stops in `Codegen`'s `Run SwiftGen` phase: SwiftGen is built for the Linux host and `import AppKit` fails. |
+| **Platform fix `#64` (actool)** | ✅ **VERIFIED FIXED** | Two `actool --print-asset-tag-combinations` invocations (including `.icon` assets) complete; zero `--compile is required` errors (previously fatal). |
+| **Platform fix — watchOS pruning / watch SDK** | ✅ **VERIFIED** | The build graph includes `WatchApp` and compiles `Debug-watchsimulator` products; zero `Unable to find sdk 'watchos'` errors. |
+| **Release sim / device `.ipa`+`.dSYM` / unit tests** | ⚪ **Not reached** | All depend on the same `Codegen` phase. |
+| **Runtime (install/launch/lifecycle), UITA, 1x/2x** | ⚪ **Not executed** | No `.app`; nothing fabricated. |
+| **Feature coverage** | ⚪ **Not testable** | Inventory complete; isolated-HA + UITA harness committed and ready. |
+| **Overall** | 🔴 **NOT QUALIFIED — build blocked by app build tooling (SwiftGen requires macOS)** | The platform is no longer the blocker. `Run SwiftGen` builds a macOS-only tool on the Linux host; this needs an upstream change. |
 
 ---
 
-## 2. Runs (all on the authorized central runner)
+## 2. Runs
 
 | # | Run | Toolchain | Result |
 |---|---|---|---|
-| 1 | [47727414833](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47727414833) | `4af76c88` / `0b82626e6` | watchOS SDK missing |
-| 2 | [47727472462](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47727472462) | same | full-SDK attempt: store has no WatchOS |
-| 3 | [47729569509](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47729569509) | same | store platform listing confirmed |
-| 4 | [47730903292](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47730903292) | same | `Shared-iOS` → SwiftGen/AppKit; `Widgets` → watchOS |
-| 5 | [47887505955](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47887505955) | **`01c30fb46` / `ab4f73675`** | **watchOS pruned ✅; `actool` asset-tag failure ❌** |
+| 1 | [47727414833](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47727414833) | `4af76c88`/`0b82626e6` | watchOS SDK missing |
+| 2 | [47727472462](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47727472462) | same | full-SDK attempt; store had no WatchOS |
+| 3 | [47729569509](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47729569509) | same | store platform listing |
+| 4 | [47730903292](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47730903292) | same | watch-free scheme → SwiftGen/AppKit |
+| 5 | [47887505955](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47887505955) | `01c30fb46`/`ab4f73675` | pruning ✅; actool `--compile is required` |
+| 6 | **[47904423614](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47904423614)** | **`f2b975aa7`/`be371ece5`** | **actool ✅; watch targets compile ✅; SwiftGen/AppKit ❌** |
+| — | [47900861744](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47900861744) | `f2b975aa7`/`be371ece5` | driver skipped Swift Build (bare `xcodebuild` now on PATH); fixed in the driver, not a platform result |
 
-Run 5 leg ledger (`evidence/2026-12-07/SUMMARY-run47887505955.md`):
-
-| Leg | Status | Seconds |
-|---|---|---|
-| clone / pin / xcodebuild / list / resolve | passed | ~14 total |
-| build-debug-configured (as shipped) | failed (65) | 84 |
-| build-debug-override (compile-only) | **failed (65)** | 55 — actool |
-| build-release-sim | skipped | — |
-| build-device-release | failed (65) | 56 — actool |
-
-The watchOS pruning line appears once, early, and the build proceeds further than
-in every previous run.
+Run 6 leg ledger (`evidence/2026-12-07/SUMMARY-run47904423614.md`): configured 170 s, compile-only 76 s, device 79 s — all exit 65 at the same phase.
 
 ---
 
-## 3. Current blocker — `actool --print-asset-tag-combinations` (platform, issue #4)
+## 3. The only remaining blocker — app-owned `Run SwiftGen`
 
 ```
-ExecuteExternalTool …/SweetPad/Tools/3632f8cded8ad021/actool \
-  --print-asset-tag-combinations --output-format xml1 \
-  …/AppIcon.icon …/AppIcon.dev.icon …/Assets.xcassets …/Colors.xcassets …/SharedAssets.xcassets
-
-error: Failed to read asset tags: … env -i …/actool --print-asset-tag-combinations … exited with status 1
-/* com.apple.actool.errors */
-: error: --compile is required
+PhaseScriptExecution Run SwiftGen … (in target 'Codegen' from project 'HomeAssistant')
+…/BuildTools/.build/checkouts/SwiftGen/Sources/SwiftGenKit/Parsers/Colors/ColorsCLRFileParser.swift:7:8:
+error: no such module 'AppKit'
+** BUILD FAILED **
 ```
 
-Facts established from the log and the pinned source:
+- `Codegen` is an aggregate target; `Shared-iOS` (and therefore `App`) depends on it.
+- The phase runs `Tools/build_tool swiftgen`, which `swift run`s the `BuildTools`
+  package **on the Linux host**. `BuildTools/Package.swift:7` declares
+  `platforms: [.macOS(.v12)]`, and SwiftGen imports AppKit.
+- The phase's declared outputs (`swiftgen.yml.file-list.out`) point at
+  `Sources/Shared/Resources/SwiftGen/…` while the committed files live under
+  `…/Swiftgen/…`; on a case-sensitive filesystem the outputs are absent, so the
+  phase always runs. `Scenes.swift`/`Segues.swift` are not generated by the
+  current `swiftgen.yml` at all.
+- The repository already contains the generated sources under `Swiftgen/`, and
+  `Sources/Shared` is a synchronized group, so they are compiled when the phase
+  is skipped upstream.
 
-- The failing binary is the **cached SweetPad tool inside DerivedData**, invoked
-  with `env -i`, so environment overrides cannot reach it; only in-place
-  replacement of that file can.
-- `ab4f73675` implements `replace_sweetpad_cached_actool` and scans the build
-  request for `SweetPad/Tools/` paths, but this directory was still using the
-  original tool.
-- Inputs include Xcode 26 **`.icon` folder** assets (`AppIcon.icon`,
-  `AppIcon.dev.icon`); if the Linux `actool` demands `--compile` for those, that
-  is an independent tool gap.
-- Filed with repro, expected/actual, source references and impact:
-  https://github.com/p2pKit/fb3cbgcbnf/issues/4 (severity high for this app,
-  confidence high on the failure, medium on which of the two causes dominates).
-
----
-
-## 4. Resolved blocker — watchOS companion targets
-
-The project unconditionally embeds `WatchApp` (`project.pbxproj:579-587`,
-`:761`), and the pinned store has no `WatchOS.platform`. `x86sim ab4f73675`
-prunes those targets and the `Embed Watch Content` phase when the SDK is absent
-and restores the project afterwards. Run 5 confirms this: no `watchos` errors and
-the build proceeds to resource processing. **No app-source edit was made.**
-
-## 5. Latent blocker — `Run SwiftGen` needs a macOS host
-
-`Shared-iOS` (run 4) compiled the 61-target graph and Swift packages, then failed
-in `Codegen`'s `Run SwiftGen` phase: `swift run` builds SwiftGen for
-`x86_64-unknown-linux-gnu`, and `ColorsCLRFileParser.swift:7` imports AppKit.
-`BuildTools/Package.swift:7` declares `platforms: [.macOS(.v12)]`. The App scheme
-depends on `Codegen` through `Shared-iOS`, so this will block the build once
-`actool` is fixed, unless upstream makes codegen conditional or ships outputs
-under the case-exact path the phase declares (`Sources/Shared/Resources/SwiftGen/`
-vs the committed `Swiftgen/`). This is app-side, not a platform defect.
+**This is app-side.** No platform change can make AppKit exist on Linux. Fixing
+it requires the application to make codegen conditional/offline (or commit the
+outputs at the declared paths); that is outside the read-only policy.
 
 ---
 
-## 6. Runtime / features / performance
+## 4. Platform fixes verified in this round
 
-No `.app` exists, so Phases C–E remain **not executed**. The driver's runtime
-section, `uitests/qualify_home_assistant.py`, `scripts/ha-isolated-instance.sh`
-and `scripts/ha-assert.py` are committed and will run unchanged when a build
-exists. `fetch_ios_runtime=true` was deliberately not dispatched: it would spend
-~30–40 minutes preparing a runtime for an artifact that cannot be produced yet.
+| Fix | Evidence in run 6 |
+|---|---|
+| `#64` actool asset tags | `actool --print-asset-tag-combinations … AppIcon.icon … .xcassets` runs twice; no `--compile is required` |
+| watchOS companions / SDK | graph builds `WatchApp` and `Debug-watchsimulator` products; no `watchos` errors |
+| macro wiring (OpenAppleMacros 1.5.0) | no missing-macro errors while compiling packages that use `PreviewsMacros`/`SwiftDataMacros` |
 
----
+## 5. Runtime / features / performance
 
-## 7. Issues filed
+No `.app`, so Phases C–E remain **not executed**. `fetch_ios_runtime=true` was not
+dispatched: a runtime cannot be used without an installable product. The harness
+(`run-qualification.sh` runtime section, `uitests/qualify_home_assistant.py`,
+`scripts/ha-isolated-instance.sh`, `scripts/ha-assert.py`) runs unchanged when a
+build is produced.
 
-| Issue | Component | Status |
+## 6. Issues
+
+| Issue | State | Note |
 |---|---|---|
-| [#4](https://github.com/p2pKit/fb3cbgcbnf/issues/4) | `x86sim` actool / #55 cache override | **open — current build blocker** |
-| [#1](https://github.com/p2pKit/fb3cbgcbnf/issues/1) | `x86sim` `xcodebuild -target` ignored | open — secondary, workaround via schemes |
+| [#4](https://github.com/p2pKit/fb3cbgcbnf/issues/4) `actool --print-asset-tag-combinations` | **closed — verified fixed** | run 6 |
+| [#1](https://github.com/p2pKit/fb3cbgcbnf/issues/1) `xcodebuild -target` ignored | open | secondary; workaround via schemes |
 
-Not filed (not platform defects): the missing WatchOS platform in the store
-(now mitigated by pruning) and the SwiftGen/AppKit host requirement (app-side).
+No platform defect remains for this application. The build blocker is app-owned.
 
----
-
-## 8. Reproduce
+## 7. Reproduce
 
 ```bash
 gh workflow run campaign-14app-runner.yml -R ios-linux/ios-linux-qualification --ref main \
@@ -135,9 +103,10 @@ gh workflow run campaign-14app-runner.yml -R ios-linux/ios-linux-qualification -
   -f fetch_ios_runtime=false -f extract_macos_sdk=false
 ```
 
-## 9. Honesty statement
+## 8. Honesty statement
 
-No application source, build configuration, dependency, platform component or
-Apple SDK was modified. No local build, test or simulator was run. Every quoted
-failure comes from a linked run log; sanitized excerpts are in
-`evidence/2026-12-07/`.
+No application source, build configuration, dependency or platform component was
+modified. The only driver changes were environment/robustness fixes (always run
+`x86sim dev setup swiftbuild`, since the runner now exposes a bare `xcodebuild`).
+No local build, test or simulator was run. Every quoted failure is from a linked
+run log; sanitized excerpts are in `evidence/2026-12-07/`.

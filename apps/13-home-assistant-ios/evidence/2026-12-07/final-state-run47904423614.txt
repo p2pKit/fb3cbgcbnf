@@ -1,0 +1,9 @@
+# run 47904423614 — xtool f2b975aa / x86sim be371ece
+
+ExecuteExternalTool /home/runner/work/_temp/campaign-private/work/dd-debug/Build/Intermediates.noindex/SweetPad/Tools/3632f8cded8ad021/actool --print-asset-tag-combinations --output-format xml1 /home/runner/work/_temp/campaign-private/work/app/Sources/WatchApp/Assets.xcassets /home/runner/work/_temp/campaign-private/work/app/Sources/Shared/Assets/Colors.xcassets /home/runner/work/_temp/campaign-private/work/app/Sources/Shared/Assets/SharedAssets.xcassets
+ExecuteExternalTool /home/runner/work/_temp/campaign-private/work/dd-debug/Build/Intermediates.noindex/SweetPad/Tools/3632f8cded8ad021/actool --print-asset-tag-combinations --output-format xml1 /home/runner/work/_temp/campaign-private/work/app/Sources/App/Resources/AppIcon.icon /home/runner/work/_temp/campaign-private/work/app/Sources/App/Resources/AppIcon.dev.icon /home/runner/work/_temp/campaign-private/work/app/Sources/App/Resources/Assets.xcassets /home/runner/work/_temp/campaign-private/work/app/Sources/Shared/Assets/Colors.xcassets /home/runner/work/_temp/campaign-private/work/app/Sources/Shared/Assets/SharedAssets.xcassets
+PhaseScriptExecution Run\ SwiftGen /home/runner/work/_temp/campaign-private/work/dd-debug/Build/Intermediates.noindex/HomeAssistant.build/Debug-iphonesimulator/Codegen.build/Script-111711F725B29AFC003C149E.sh (in target 'Codegen' from project 'HomeAssistant')
+/home/runner/work/_temp/campaign-private/work/app/BuildTools/.build/checkouts/SwiftGen/Sources/SwiftGenKit/Parsers/Colors/ColorsCLRFileParser.swift:7:8: [1;31merror: [1;39mno such module 'AppKit'[0;0m
+   [0;36m|[0;0m        `- [1;31merror: [1;39mno such module 'AppKit'[0;0m
+** BUILD FAILED **
+	PhaseScriptExecution Run\ SwiftGen /home/runner/work/_temp/campaign-private/work/dd-debug/Build/Intermediates.noindex/HomeAssistant.build/Debug-iphonesimulator/Codegen.build/Script-111711F725B29AFC003C149E.sh (in target 'Codegen' from project 'HomeAssistant')

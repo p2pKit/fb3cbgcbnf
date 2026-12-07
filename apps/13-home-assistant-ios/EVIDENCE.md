@@ -158,7 +158,8 @@ credentials and unsets them before running `run-qualification.sh`.
 | `Shared-iOS` scheme (watch-free) | 🔴 failed (65) | 61-target graph + SPM compile OK, then `Run SwiftGen` → `no such module 'AppKit'` |
 | `Extensions-Widgets` scheme | 🔴 failed (65) | watchOS graph error (pre-pruning toolchain) |
 | watchOS pruning (`ab4f73675`) | ✅ verified | companion targets pruned, build advances past graph construction |
-| `actool` asset tags | 🔴 failed | `--print-asset-tag-combinations` → `--compile is required` (issue #4) |
+| `actool` asset tags | ✅ fixed | run 47904423614: two invocations, no `--compile is required`; issue #4 closed |
+| `Run SwiftGen` (Codegen) | 🔴 failed | `no such module 'AppKit'` while building SwiftGen for the Linux host |
 | Release simulator / device `.ipa`+`.dSYM` | ⚪ not reached | downstream of the same schemes |
 | `Tests-Unit` | ⚪ not reached | builds `App`; same blocker |
 | x86sim install/launch/lifecycle | ⚪ not run | no `.app` |
