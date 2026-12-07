@@ -723,6 +723,18 @@ elif [[ ! -x "${X86SIM_BIN:-}" ]]; then
 else
   X=("$X86SIM_BIN")
   mkdir -p "$EV/devices"
+  dismiss_system_ui() { # dismiss first-run onboarding or permission alerts if present
+    local step=$1
+    local labels=("Allow" "OK" "Continue" "Get Started" "Done" "Close" "Not Now" "Skip")
+    for label in "${labels[@]}"; do
+      if timeout 45 "${X[@]}" --phone "$DEV" tap "$label" >/dev/null 2>&1; then
+        echo "dismissed: $label" | tee -a "$EV/logs/$step.log"
+        sleep 2
+      fi
+    done
+  }
+
+
   # Media fixtures for the local-file test (generated here; the runner image has no ffmpeg).
   if ! command -v ffmpeg >/dev/null 2>&1; then
     sudo apt-get update -qq >/dev/null 2>&1 || true
@@ -777,6 +789,7 @@ else
     2>&1 | tee "$EV/logs/13d-launch.console.log"
   record launch_rc "$(rc_of 13d-launch)"
   sleep 10
+  dismiss_system_ui 13d-dismiss
   for i in 1 2 3; do
     "${X[@]}" --phone "$DEV" app-state "$BUNDLE" 2>&1 | head -4 | tee -a "$EV/logs/13e-state-ticks.log"
     sleep 6
@@ -811,7 +824,20 @@ else
   tap_ui "Video" 13g-tab-video
   tap_ui "id:mediaCell" 13h-open-media
   sleep 8
+  dismiss_system_ui 13i-dismiss
   timeout 60 "${X[@]}" --phone "$DEV" screenshot "$EV/devices/13i-playing.png" 2>&1 | tail -1 || true
+  # F-02/F-06 signal: are player controls (playPause / scrub bar) on screen?
+  timeout 90 "${X[@]}" --phone "$DEV" snapshot 2>&1 | head -60 | tee "$EV/logs/13i-playing-snapshot.log" || true
+  if grep -qE "playPause|videoPlayerScrubBar|Play|Pause" "$EV/logs/13i-playing-snapshot.log"; then
+    record playback_controls_visible true
+  else
+    record playback_controls_visible false
+  fi
+  # Performance/stability sampling while playing (RSS/CPU from app-state).
+  for i in $(seq 1 5); do
+    "${X[@]}" --phone "$DEV" app-state "$BUNDLE" 2>&1 | head -3 | tee -a "$EV/logs/13i-perf.log"
+    sleep 2
+  done
   {
     echo "== app-state while playing =="; "${X[@]}" --phone "$DEV" app-state "$BUNDLE" 2>&1 | head -15
     echo "== playback-related log lines =="
@@ -843,6 +869,15 @@ else
   else
     echo "runtime kind=probe: VLC app UI steps skipped (no VLC.app)" | tee "$EV/logs/13g-probe-note.log"
     tap_ui "xtool swift-only probe" 13g-probe-screen || true
+  fi
+
+  # 2x fidelity pass (QUAL_MODE=2x/both): higher-resolution rendering + one screenshot.
+  if [[ "${MODE}" == "2x" || "${MODE}" == "both" ]]; then
+    timeout 60 "${X[@]}" --phone "$DEV" fidelity high 2>&1 | tail -2 | tee "$EV/logs/13q-fidelity.log" || true
+    sleep 5
+    timeout 90 "${X[@]}" --phone "$DEV" screenshot "$EV/devices/13q-2x.png" 2>&1 | tail -1 \
+      | tee -a "$EV/logs/13q-fidelity.log" || true
+    "${X[@]}" --phone "$DEV" app-state "$BUNDLE" 2>&1 | head -3 | tee -a "$EV/logs/13q-fidelity.log" || true
   fi
 
   # Full os_log + crash record for the app under test (explains an abort), then stop the
@@ -891,7 +926,8 @@ lines += [
     f"* probe A + resource dir + module feature: rc={app('probe_rd_feature_rc')} app={app('probe_rd_feature_app')}",
     f"* x86sim Swift Build: setup rc={app('x86sim_swiftbuild_setup_rc')} pod rc={app('x86sim_pod_install_rc')} "
     f"xcodebuild -list rc={app('xcodebuild_list_rc')} build rc={app('xcodebuild_build_rc')} app={app('xcodebuild_app')}",
-    f"* runtime: install rc={app('install_rc')} launch rc={app('launch_rc')}",
+    f"* runtime: install rc={app('install_rc')} launch rc={app('launch_rc')} "
+    f"playback_controls_visible={app('playback_controls_visible')}",
     "", "## measured steps", "",
     "| step | rc | wall_s | cpu_s | peak_rss_mb |", "|---|---|---|---|---|",
 ]
