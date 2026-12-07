@@ -327,6 +327,17 @@ if command -v xcodebuild >/dev/null 2>&1; then
       COMPILER_INDEX_STORE_ENABLE=NO \
       build
 
+  section "native Debug simulator build (SampleBrowser — WebEngine reference browser)"
+  BUDGET_REMAINING=$(remaining)
+  record_attempt "01j-samplebrowser-debug" 1800 "$FF" \
+    xcodebuild -project SampleBrowser/SampleBrowser.xcodeproj -scheme SampleBrowser \
+      -configuration Debug -sdk iphonesimulator \
+      -destination "generic/platform=iOS Simulator" \
+      ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
+      CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY= \
+      ENABLE_DEBUG_DYLIB=NO COMPILER_INDEX_STORE_ENABLE=NO \
+      build
+
   APP_DEBUG=$(find "$FF" -maxdepth 8 -type d -name 'Client.app' -path '*Debug-iphonesimulator*' -print -quit 2>/dev/null)
   if [ -n "$APP_DEBUG" ]; then
     note "native build produced $APP_DEBUG"
@@ -885,7 +896,16 @@ cat "$EVIDENCE_DIR/summary.md"
 # --------------------------------------------------------------------------- #
 # 10. Phases C–E — only when a runnable .app exists and the phase allows it
 # --------------------------------------------------------------------------- #
-APP=$(find "$FF" -maxdepth 8 -type d -name '*.app' -path '*iphonesimulator*' -print -quit 2>/dev/null)
+APP=$(find "$FF" -maxdepth 9 -type d -name 'Client.app' -path '*iphonesimulator*' -print -quit 2>/dev/null)
+if [ -z "$APP" ]; then
+  APP=$(find "$FF" -maxdepth 9 -type d -name 'SampleBrowser.app' -path '*iphonesimulator*' -print -quit 2>/dev/null)
+fi
+if [ -n "$APP" ]; then
+  APP_BUNDLE_ID=$(python3 -c "import plistlib,sys;print(plistlib.load(open(sys.argv[1]+'/Info.plist','rb'))['CFBundleIdentifier'])" "$APP" 2>/dev/null || echo "$BUNDLE_ID")
+  note "runtime app: $APP (bundle $APP_BUNDLE_ID)"
+else
+  APP_BUNDLE_ID="$BUNDLE_ID"
+fi
 if [ "$QUAL_PHASE" = "build" ] || [ -z "$APP" ]; then
   section "runtime phases not executed"
   {
@@ -918,15 +938,15 @@ else
       {
         echo "device=$dev fidelity=$fidelity"
         "$X86SIM" --phone "$dev" install "$APP" 2>&1; echo "install_exit=$?"
-        "$X86SIM" --phone "$dev" launch "$BUNDLE_ID" 2>&1; echo "launch_exit=$?"
+        "$X86SIM" --phone "$dev" launch "$APP_BUNDLE_ID" 2>&1; echo "launch_exit=$?"
         sleep 10
-        "$X86SIM" --phone "$dev" app-state "$BUNDLE_ID" --json 2>&1
+        "$X86SIM" --phone "$dev" app-state "$APP_BUNDLE_ID" --json 2>&1
         "$X86SIM" --phone "$dev" screenshot "$EVIDENCE_DIR/runtime/launched.png" 2>&1 || true
-        "$X86SIM" --phone "$dev" terminate "$BUNDLE_ID" 2>&1
+        "$X86SIM" --phone "$dev" terminate "$APP_BUNDLE_ID" 2>&1
         sleep 3
-        "$X86SIM" --phone "$dev" launch "$BUNDLE_ID" 2>&1; echo "relaunch_exit=$?"
+        "$X86SIM" --phone "$dev" launch "$APP_BUNDLE_ID" 2>&1; echo "relaunch_exit=$?"
         sleep 8
-        "$X86SIM" --phone "$dev" app-state "$BUNDLE_ID" --json 2>&1
+        "$X86SIM" --phone "$dev" app-state "$APP_BUNDLE_ID" --json 2>&1
         "$X86SIM" --phone "$dev" screenshot "$EVIDENCE_DIR/runtime/relaunched.png" 2>&1 || true
       } > "$EVIDENCE_DIR/runtime/lifecycle.txt" 2>&1
       cat "$EVIDENCE_DIR/runtime/lifecycle.txt"
@@ -936,13 +956,13 @@ else
       FX=$!
       sleep 2
       export UI_TEST_TARGET=ios UI_TEST_IOS_BACKEND=x86sim UI_TEST_IOS_X86SIM="$X86SIM"
-      export UI_TEST_DEVICE="$dev" UI_TEST_APP_IDS="$BUNDLE_ID"
-      export UI_TEST_APP_INSTALLS="{\"$BUNDLE_ID\":\"$APP\"}"
+      export UI_TEST_DEVICE="$dev" UI_TEST_APP_IDS="$APP_BUNDLE_ID"
+      export UI_TEST_APP_INSTALLS="{\"$APP_BUNDLE_ID\":\"$APP\"}"
       export UI_TEST_DEEPLINK_SCHEMES="firefox,fennec" UI_TEST_BASH=/bin/bash
       export UI_TEST_DURATION=45 UI_TEST_MAX_DURATION=60 UI_TEST_STARTUP_TIMEOUT=240
       export UI_TEST_TRANSPORT=local
-      export UI_TEST_LAUNCH="x86sim --phone \"$dev\" launch $BUNDLE_ID"
-      export UI_TEST_READY="x86sim --phone \"$dev\" app-state $BUNDLE_ID --json"
+      export UI_TEST_LAUNCH="x86sim --phone \"$dev\" launch $APP_BUNDLE_ID"
+      export UI_TEST_READY="x86sim --phone \"$dev\" app-state $APP_BUNDLE_ID --json"
       tok=$(openssl rand -hex 32)
       printf '%s\n' "$tok" > "$EVIDENCE_DIR/runtime/token"
       export UI_TEST_TOKEN_SHA256="$(printf '%s' "$tok" | sha256sum | cut -d' ' -f1)"
@@ -951,8 +971,13 @@ else
       if [ -n "$conn" ]; then
         export UITA_CONNECTION_FILE="$conn" UITA_TOKEN_FILE="$EVIDENCE_DIR/runtime/token"
         export UITA_SDK_DIR="$UITA_DIR" FIXTURE_BASE_URL="http://127.0.0.1:8765"
-        python3 "$APP_DIR/tests/uita_suite.py" --out-dir "$EVIDENCE_DIR/runtime/uita" \
-          > "$EVIDENCE_DIR/runtime/uita.log" 2>&1 || true
+        if [ "$APP_BUNDLE_ID" = "org.mozilla.ios.Fennec" ]; then
+          python3 "$APP_DIR/tests/uita_suite.py" --out-dir "$EVIDENCE_DIR/runtime/uita" \
+            > "$EVIDENCE_DIR/runtime/uita.log" 2>&1 || true
+        else
+          python3 "$APP_DIR/tests/generic_webview_probe.py" --out-dir "$EVIDENCE_DIR/runtime/uita" \
+            > "$EVIDENCE_DIR/runtime/uita.log" 2>&1 || true
+        fi
         tail -40 "$EVIDENCE_DIR/runtime/uita.log"
       fi
       kill "$FX" 2>/dev/null || true
