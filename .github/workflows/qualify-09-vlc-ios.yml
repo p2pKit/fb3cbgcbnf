@@ -173,9 +173,16 @@ jobs:
   #    expected to be blocked record their outcome and continue, so one run yields the whole
   #    blocker picture instead of the first error.
   # ---------------------------------------------------------------------------------------
+  # Canonical Phase B-E execution moved to the centralized runner:
+  #   ios-linux/ios-linux-qualification :: campaign-14app-runner.yml
+  #     -f agent_branch=agent-09-vlc-ios -f app_slug=09-vlc-ios
+  #     -f script_relpath=apps/09-vlc-ios/run-qualification.sh
+  # This in-repo job is kept as an opt-in fallback only, so the two paths cannot drift into
+  # duplicate/conflicting build attempts. Enable with repository variable
+  # QUALIFICATION_LOCAL_BUILD_JOB=true.
   build:
     needs: preflight
-    if: needs.preflight.outputs.sdk_secrets == 'true'
+    if: vars.QUALIFICATION_LOCAL_BUILD_JOB == 'true' && needs.preflight.outputs.sdk_secrets == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     outputs:
@@ -343,7 +350,7 @@ jobs:
   # ---------------------------------------------------------------------------------------
   runtime:
     needs: [preflight, build]
-    if: needs.build.outputs.app_ready == 'true'
+    if: vars.QUALIFICATION_LOCAL_BUILD_JOB == 'true' && needs.build.outputs.app_ready == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
