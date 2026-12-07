@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Assemble the Swift modules that Kotlin 2.5 Swift Export generates as *sources*.
 #
-# `:ios-export:embedSwiftExportForXcode` is the Xcode integration: Xcode normally compiles
-# the generated `.swift` files into Swift modules and links them into the app. On Linux the
-# campaign runner replaces Xcode, so this script does that compile step with the Linux
-# Swift toolchain against the pinned Apple SDK.
+# Xcode normally compiles the generated Swift package. On Linux the campaign runner replaces
+# Xcode, so this script performs that step with the Linux Swift toolchain against the pinned
+# Apple SDK. It is package-aware: it consumes both the export source tree
+# (`ios-export/build/SwiftExport/<target>/…`) and the generated SwiftPM package
+# (`ios-export/build/SPMPackage/<target>/<Config>/…`), including its module maps and include
+# directories (`KotlinRuntimeSupportBridge`, `KotlinRuntime`, `OtherIncludes`).
 #
-# Everything it writes goes under $STAGE (inside the app checkout's harness directory).
-# Application sources are never modified.
+# Everything it writes goes under $STAGE. Application sources are never modified.
 #
 # Usage: assemble-swift-export.sh <app-root> <stage> <sdkroot> <triple> <evidence-dir> <swift-sdk-bundle>
 set -euo pipefail
@@ -19,80 +20,124 @@ sdkroot=${3:?sdkroot}
 triple=${4:?triple}
 evidence=${5:?evidence dir}
 bundle=${6:?swift sdk bundle}
-# Match xtool's own host-compile environment: the SDK's Swift resource directory carries
-# SwiftShims and the target overlays that a bare Linux swiftc cannot find.
+
 swift_resources="$bundle/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift"
 swift_platform_lib="$swift_resources/iphonesimulator"
 [[ -d $swift_resources ]] || { echo "missing Swift resources at $swift_resources" >&2; exit 5; }
 
-export_root="$app_root/ios-export/build/SwiftExport/iosSimulatorArm64"
-[[ -d $export_root ]] || { echo "no Swift Export source tree at $export_root" >&2; exit 2; }
-
 out="$stage/swift-modules"
-kotlin_runtime_map="$stage/modules/kotlin_runtime/module.modulemap"
-[[ -f $kotlin_runtime_map ]] || kotlin_runtime_map=""
 mkdir -p "$out"
-: > "$evidence/swift-assembly.txt"
+log="$evidence/swift-assembly.txt"
+: > "$log"
 
-# Sources: one generated file per exported module, plus the runtime support modules.
-mapfile -t sources < <(find "$export_root" -name '*.swift' -type f | sort)
-printf 'generated_swift_files=%s\n' "${#sources[@]}" >> "$evidence/swift-assembly.txt"
-for source in "${sources[@]}"; do
-  echo "source $(basename "$(dirname "$source")")/$(basename "$source")" >> "$evidence/swift-assembly.txt"
+export_root="$app_root/ios-export/build/SwiftExport/iosSimulatorArm64"
+pkg_root=$(find "$app_root/ios-export/build/SPMPackage" -maxdepth 3 -type d -name Debug 2>/dev/null | head -1 || true)
+[[ -n $pkg_root ]] || pkg_root=$(find "$app_root/ios-export/build/SPMPackage" -maxdepth 3 -type d 2>/dev/null | tail -1 || true)
+
+{
+  echo "export_root=$export_root present=$([[ -d $export_root ]] && echo yes || echo no)"
+  echo "spm_package_root=${pkg_root:-none}"
+  echo '--- package tree ---'
+  [[ -n $pkg_root ]] && find "$pkg_root" -maxdepth 4 | head -120 || true
+} >> "$log"
+
+# ---------------------------------------------------------------- module maps/includes
+mapfile -t module_maps < <( { find "$export_root" "$pkg_root" -name 'module.modulemap' -type f 2>/dev/null || true; } | sort -u)
+include_dirs=()
+map_flags=()
+for map in "${module_maps[@]}"; do
+  include_dirs+=("$(dirname "$map")")
+  map_flags+=("-Xcc" "-fmodule-map-file=$map")
 done
-[[ ${#sources[@]} -gt 0 ]] || exit 3
+# Kotlin/Native's own Swift Export runtime module map.
+kn_map="${XTOOL_WORK:-}/kn/konan/swift_export/kotlin_runtime/module.modulemap"
+if [[ -f $kn_map ]]; then
+  include_dirs+=("$(dirname "$kn_map")")
+  map_flags+=("-Xcc" "-fmodule-map-file=$kn_map")
+fi
+{
+  echo '--- module maps ---'
+  printf '  %s\n' "${module_maps[@]}" 2>/dev/null || true
+  echo "kn_map=${kn_map} present=$([[ -f $kn_map ]] && echo yes || echo no)"
+} >> "$log"
 
-module_of() { basename "$(dirname "$1")"; }
-
-# Dependency-ordered build: repeat passes while progress is made, because the generated
-# modules import each other (e.g. Common imports KotlinStdlib and Koin).
-declare -A built=()
-remaining=()
+# ------------------------------------------------------------------------ swift sources
+# One file per exported module. Prefer the SwiftPM package copy when both exist.
+declare -A source_for=()
+while IFS= read -r source; do
+  module=$(basename "$(dirname "$source")")
+  [[ -n ${source_for[$module]:-} ]] || source_for[$module]=$source
+done < <( { find "$export_root" -name '*.swift' -type f 2>/dev/null || true; } | sort -u)
+if [[ -n $pkg_root ]]; then
+  while IFS= read -r source; do
+    module=$(basename "$(dirname "$source")")
+    source_for[$module]=$source
+  done < <( { find "$pkg_root" -path '*/Sources/*' -name '*.swift' -type f 2>/dev/null || true; } | sort -u)
+fi
+{
+  echo '--- modules to compile ---'
+  for module in "${!source_for[@]}"; do echo "  $module <- ${source_for[$module]}"; done
+} >> "$log"
+(( ${#source_for[@]} > 0 )) || { echo "no generated Swift sources found" >&2; exit 3; }
 
 compile_one() {
-  local source=$1 module
-  module=$(module_of "$source")
+  local module=$1 source=$2
+  local include_flags=()
+  local dir
+  for dir in "${include_dirs[@]}"; do include_flags+=(-I "$dir" -Xcc "-I$dir"); done
   swiftc -target "$triple" -sdk "$sdkroot" -parse-as-library \
     -swift-version 5 -resource-dir "$swift_resources" \
     -Xfrontend -enable-cross-import-overlays \
-    ${swift_platform_lib:+-L "$swift_platform_lib"} \
+    -L "$swift_platform_lib" \
     -module-name "$module" \
     -emit-module -emit-module-path "$out/$module.swiftmodule" \
     -emit-object -o "$out/$module.o" \
-    -I "$out" -I "$stage/modules" -I "$stage/modules/kotlin_runtime" \
-    ${kotlin_runtime_map:+-Xcc -fmodule-map-file=$kotlin_runtime_map} \
-    "$source" >> "$evidence/swift-assembly.txt" 2>&1
+    -I "$out" "${include_flags[@]}" "${map_flags[@]}" \
+    "$source" >> "$log" 2>&1
 }
 
-for source in "${sources[@]}"; do
-  module=$(module_of "$source")
-  if compile_one "$source"; then
-    built[$module]=1
-  else
-    remaining+=("$source")
-  fi
-done
-
-for _pass in 1 2 3; do
-  (( ${#remaining[@]} == 0 )) && break
+# Retry passes: generated modules import each other, so compile order is discovered.
+declare -A built=()
+pending=("${!source_for[@]}")
+for _pass in 1 2 3 4; do
+  (( ${#pending[@]} == 0 )) && break
   next=()
-  for source in "${remaining[@]}"; do
-    module=$(module_of "$source")
-    if compile_one "$source"; then
+  for module in "${pending[@]}"; do
+    if compile_one "$module" "${source_for[$module]}"; then
       built[$module]=1
     else
-      next+=("$source")
+      next+=("$module")
     fi
   done
-  remaining=("${next[@]}")
+  pending=("${next[@]}")
 done
 
 {
   echo "modules_built=${#built[@]}"
   printf 'built:%s\n' "${!built[@]}"
-  echo "unbuilt=${#remaining[@]}"
-  printf 'unbuilt_source:%s\n' "${remaining[@]}"
-} >> "$evidence/swift-assembly.txt"
+  echo "unbuilt=${#pending[@]}"
+  printf 'unbuilt:%s\n' "${pending[@]}"
+  ls -1 "$out"
+} >> "$log"
 
-(( ${#remaining[@]} == 0 )) || exit 4
-ls -1 "$out" >> "$evidence/swift-assembly.txt"
+(( ${#pending[@]} == 0 )) || exit 4
+
+# Flags the host compile needs to see the same modules and Objective-C module maps.
+{
+  echo "-I"
+  echo "$out"
+  for dir in "${include_dirs[@]}"; do
+    echo "-I"
+    echo "$dir"
+    echo "-Xcc"
+    echo "-I$dir"
+  done
+  for map in "${module_maps[@]}"; do
+    echo "-Xcc"
+    echo "-fmodule-map-file=$map"
+  done
+  if [[ -f ${kn_map:-} ]]; then
+    echo "-Xcc"
+    echo "-fmodule-map-file=$kn_map"
+  fi
+} > "$out/include-flags.txt"

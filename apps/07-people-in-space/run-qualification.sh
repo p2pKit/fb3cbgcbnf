@@ -183,10 +183,13 @@ stage_export() { # <debug|release> <ios-simulator|ios-device> <sdkroot> <konan-t
   local gradle_target=$([[ $target == ios_arm64 ]] && echo IosArm64 || echo IosSimulatorArm64)
   # Link the exported static library directly: `embedSwiftExportForXcode` additionally runs
   # the Xcode-only SPM copy step, which cannot work without xcodebuild.
+  local spm_target=$([[ $target == ios_arm64 ]] && echo iosArm64 || echo iosSimulatorArm64)
+  local spm_task=":ios-export:${spm_target}GenerateSPMPackage"
   local link_task=":ios-export:linkSwiftExportBinary${config_title}Static${gradle_target}"
+  local export_tasks="$spm_task $link_task"
   local attempt
   for attempt in 1 2 3; do
-    if export_once "$link_task" "$configuration" "$destination" "$sdk" "$target" "$log"; then
+    if export_once "$export_tasks" "$configuration" "$destination" "$sdk" "$target" "$log"; then
       return 0
     fi
     if grep -qiE 'Received status code (429|503)|could not resolve plugin artifact|Plugin .* was not found' "$log"; then
@@ -198,7 +201,7 @@ stage_export() { # <debug|release> <ios-simulator|ios-device> <sdkroot> <konan-t
   done
   # Fall back to the Xcode integration task in case the link task is named differently in
   # this Kotlin release; the script stages whatever artifacts exist either way.
-  log "link task $link_task failed; retrying with :ios-export:embedSwiftExportForXcode"
+  log "export tasks ($export_tasks) failed; retrying with :ios-export:embedSwiftExportForXcode"
   export_once ":ios-export:embedSwiftExportForXcode" "$configuration" "$destination" \
     "$sdk" "$target" "${log%.log}-embed.log"
 }
@@ -247,6 +250,9 @@ flags = ["-I", str(modules_dir if modules_dir.is_dir() and any(modules_dir.glob(
 runtime_map = stage / "modules" / "kotlin_runtime" / "module.modulemap"
 if runtime_map.is_file():
     flags += ["-Xcc", f"-fmodule-map-file={runtime_map}"]
+flag_file = modules_dir / "include-flags.txt"
+if flag_file.is_file():
+    flags += [line for line in flag_file.read_text().splitlines() if line.strip()]
 host["extraSwiftFlags"] = flags
 archive = stage / "libPeopleInSpaceShared.a"
 link = sorted(str(p) for p in modules_dir.glob("*.o")) if modules_dir.is_dir() else []
