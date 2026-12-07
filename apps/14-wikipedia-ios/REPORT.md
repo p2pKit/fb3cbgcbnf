@@ -286,6 +286,13 @@ error is gone and the same XIB advances to a single standard attribute,
 `<button enabled>` (see <https://github.com/ios-linux/xtool/issues/42#issuecomment-7475342145>).
 The 5-package matrix remains green (78/69/69/70/73 s).
 
+**x86sim `506cdeb8a2` (PR #68)** fixes the nested-`<stackView>` crash:
+`WMFFindAndReplaceView.xib` — the file behind this entire sequence — **now compiles
+cleanly**, and the lenient retry correctly downgrades cosmetic subelements to
+warnings. The build advances to `WMFEditorToolbarExpandingView.xib`, which fails on a
+structural gap: `<scrollView>` is not an implemented object type
+(<https://github.com/ios-linux/xtool/issues/42#issuecomment-7484071374>).
+
 **x86sim `1fd47bcf52` (PR #66)** accepts `<real>`/`<double>`/`<float>` under
 `type="number"` UDRAs; the same XIB then fails with an internal tool error,
 `ibtool: 'list' object has no attribute 'idx'`, i.e. a Python `AttributeError`
