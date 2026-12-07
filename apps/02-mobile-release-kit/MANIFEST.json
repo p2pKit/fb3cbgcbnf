@@ -170,11 +170,11 @@
     }
   ],
   "verdicts": {
-    "build": "PARTIAL (compile PASS Debug+Release, link PASS with darwin-tools LLD 21, package/sign FAIL)",
+    "build": "PARTIAL (compile PASS Debug+Release, link PASS with darwin-tools LLD 21, package/sign FAIL: #39 + Darwin-only packaging tools)",
     "runtime": "N/A (macOS-only assignment; binary not executable on Linux; no macOS runner, no simulator phase)",
     "automated_tests": "PARTIAL (Node suite PASS on Ubuntu; Rust macOS test binary builds but cannot run; macOS-native suites unavailable)",
     "overall": "PARTIAL",
-    "reported_at": "2026-12-07T03:55:00Z"
+    "reported_at": "2026-12-07T05:05:00Z"
   },
   "execution": {
     "central_runner": {
@@ -233,6 +233,16 @@
         "round": "in-repo",
         "run_id": 47745397200,
         "purpose": "independent store re-check against the re-sealed registry digest"
+      },
+      {
+        "round": 8,
+        "run_id": 47748952225,
+        "purpose": "verification of deployed #32 wrapper + #33 derq fix"
+      },
+      {
+        "round": 9,
+        "run_id": 47750746626,
+        "purpose": "macOS product path inventory + -fuse-ld=lld behaviour"
       }
     ]
   },
@@ -299,6 +309,11 @@
         "DARWIN_LLD_BIN": "correct and usable",
         "rust_note": "plain /usr/lib/llvm-20/bin/clang as CARGO_TARGET_*_LINKER rejects '-arch arm64'; a --target-qualified clang shim is required",
         "reported": "https://github.com/ios-linux/xtool/issues/32#issuecomment-7471183332"
+      },
+      "runner_fix_29689d7": {
+        "ld64_lld_on_path": "LLD 21.1.6, 140-byte wrapper, links a valid Mach-O (verified)",
+        "caveat": "clang -fuse-ld=lld resolves against its own installation (LLD 20), not PATH; an explicit --ld-path or -B is still required for Cargo/CMake",
+        "reported": "https://github.com/ios-linux/xtool/issues/32#issuecomment-7472262607"
       }
     },
     "swift_cross_compile": {
@@ -337,7 +352,7 @@
       "app_owned_guard": "desktop/tools/build_macos_store_runtime.sh exits 69 off Darwin",
       "verdict": "No .app/.dmg/.pkg can be produced or signed by the application's own pipeline on Ubuntu.",
       "app_pkg_dmg": "not producible on Ubuntu",
-      "xtool_macos_app": "xtool dev build --triple arm64-apple-macosx26.0 aborts at /usr/bin/derq -> xtool issue #33"
+      "xtool_macos_app": "derq fixed (xtool 8687ca425); .app assembly now blocked by the Debug-iphoneos product path (issue #39)"
     },
     "tests": {
       "node_desktop_suite_ubuntu": "PASS: 2,633 pass / 0 fail / 1 skip (node 24.20.0)",
@@ -350,12 +365,20 @@
     {
       "repo": "ios-linux/xtool",
       "number": 32,
-      "title": "Host ld64.lld 20 cannot parse Xcode 27.2 SDK stubs (arm64e.x1-macos/ios); bundled darwin-tools LLD 21 can"
+      "title": "Host ld64.lld 20 cannot parse Xcode 27.2 SDK stubs (arm64e.x1-macos/ios); bundled darwin-tools LLD 21 can",
+      "status": "verified fixed by runner wrapper; clang -fuse-ld=lld still selects its own LLD 20 unless --ld-path is given"
     },
     {
       "repo": "ios-linux/xtool",
       "number": 33,
-      "title": "macOS triple: xtool dev build aborts at /usr/bin/derq (ProcessProductPackagingDER) on Linux"
+      "title": "macOS triple: xtool dev build aborts at /usr/bin/derq (ProcessProductPackagingDER) on Linux",
+      "status": "verified fixed in xtool 8687ca425"
+    },
+    {
+      "repo": "ios-linux/xtool",
+      "number": 39,
+      "title": "macOS triple: Swift Build product path uses Debug-iphoneos but macOS emits Debug, so .app assembly fails after the derq fix",
+      "status": "open"
     }
   ]
 }
