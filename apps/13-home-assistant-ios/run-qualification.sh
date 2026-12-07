@@ -192,8 +192,11 @@ ensure_full_sdk() {
   # no application or platform modification.
   if sdk_has_watchos; then return 0; fi
   [ -n "${XCODE_APP_DIR:-}" ] && [ -d "${XCODE_APP_DIR:-}" ] || return 1
+  # What the pinned store itself contains decides whether a full install can help.
+  ls "$XCODE_APP_DIR/Contents/Developer/Platforms" > "$EVIDENCE_DIR/xcode-store-platforms.txt" 2>&1 || true
   say "full Darwin SDK requested: installing $XCODE_APP_DIR (WatchOS platform absent from slim bundle)"
   xtool sdk install "$XCODE_APP_DIR" >"$LOGS/sdk-install-full.log" 2>&1 || true
+  ls "$SDK_PLATFORMS" > "$EVIDENCE_DIR/sdk-platforms-after.txt" 2>&1 || true
   sdk_has_watchos
 }
 
@@ -235,7 +238,19 @@ build_debug() {
           -derivedDataPath "$WORK_DIR/dd-debug-full" \
           CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build || true
       else
-        record sdk-install-full failed 0 "full SDK unavailable; runner strips MacOSX.platform (extract_macos_sdk=false)"
+        record sdk-install-full failed 0 "the pinned store has no WatchOS platform"
+        # Partial coverage: these schemes do not depend on the watchOS app, so
+        # they show whether the toolchain builds this project's own code at all.
+        leg build-shared-ios "$(( $(remaining) - 900 ))" xcodebuild \
+          -project HomeAssistant.xcodeproj -scheme Shared-iOS -configuration Debug \
+          -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+          -derivedDataPath "$WORK_DIR/dd-shared" \
+          CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build || true
+        leg build-widgets "$(( $(remaining) - 900 ))" xcodebuild \
+          -project HomeAssistant.xcodeproj -scheme Extensions-Widgets -configuration Debug \
+          -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+          -derivedDataPath "$WORK_DIR/dd-widgets" \
+          CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build || true
       fi
     fi
   fi
