@@ -14,7 +14,7 @@
 
 | Dimension | Verdict | Measured basis |
 |---|---|---|
-| **Build (Debug simulator)** | 🔴 **FAILS — NOT BUILDABLE ON THE PINNED BASELINE** | The `App-Debug` scheme aborts while constructing the target graph: `error: Unable to find sdk 'watchos'` (9×). The project unconditionally embeds a watchOS app; the pinned Xcode 27.2 store contains only `iPhoneOS`, `iPhoneSimulator` and `MacOSX` platforms. Both the as-configured build and the compile-only build fail at the same point. |
+| **Build (Debug simulator)** | 🔴 **FAILS — NOT BUILDABLE ON THE PINNED BASELINE** | The `App-Debug` scheme aborts while constructing the target graph: `error: Unable to find sdk 'watchos'` (3× in the compile-only log; the configured and device logs show the same error). The project unconditionally embeds a watchOS app; the pinned Xcode 27.2 store contains only `iPhoneOS`, `iPhoneSimulator` and `MacOSX` platforms. Both the as-configured build and the compile-only build fail at the same point. |
 | **Build (partial, watch-free)** | 🟠 **FAILS LATER, DIFFERENT CAUSE** | `Shared-iOS` (61-target graph, all Swift packages) compiles SPM code for `arm64-apple-ios15.0-simulator`, then fails in the `Run SwiftGen` build phase: SwiftGen is built for the Linux host and `import AppKit` has no module. `Extensions-Widgets` fails on the same missing `watchos` SDK (its scheme includes the watch widget extension). |
 | **Build (Release sim, arm64 device, unit tests)** | ⚪ **NOT REACHED** | Every dependent leg is downstream of a scheme that cannot construct its graph; no `.app`, `.ipa`, `.dSYM` or test bundle exists. |
 | **Runtime (install / launch / lifecycle)** | ⚪ **NOT EXECUTED** | No `.app` was produced; nothing was fabricated to stand in for one. |
