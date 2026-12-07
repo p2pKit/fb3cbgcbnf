@@ -134,6 +134,19 @@ def build_manifest(source: Path, source_arg: str, configuration: str) -> dict:
     add("  debugSwiftDefines:")
     add("    - \"DEBUG\"")
     add("    - \"SHARE_PREVIEWS\"")
+    # Xcode's USE_HEADERMAP makes project headers visible by basename.  The
+    # external host has no header map, so express the equivalent Clang search
+    # paths for the four bridging-header imports (no source change).
+    add("  extraSwiftFlags:")
+    for directory in (
+        "iOSClient",
+        "iOSClient/Networking/E2EE",
+        "iOSClient/PushNotification",
+        "iOSClient/Extensions",
+        "iOSClient/Utility/NYMnemonic",
+    ):
+        add("    - \"-Xcc\"")
+        add(f"    - \"-I{relative(directory, source_arg)}\"")
     add("  sources:")
     for path in sources:
         add(f"    - {yaml_string(relative(path, source_arg))}")

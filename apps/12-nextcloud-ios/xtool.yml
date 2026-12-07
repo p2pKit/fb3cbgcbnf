@@ -22,6 +22,17 @@ host:
   debugSwiftDefines:
     - "DEBUG"
     - "SHARE_PREVIEWS"
+  extraSwiftFlags:
+    - "-Xcc"
+    - "-Iapp-source/iOSClient"
+    - "-Xcc"
+    - "-Iapp-source/iOSClient/Networking/E2EE"
+    - "-Xcc"
+    - "-Iapp-source/iOSClient/PushNotification"
+    - "-Xcc"
+    - "-Iapp-source/iOSClient/Extensions"
+    - "-Xcc"
+    - "-Iapp-source/iOSClient/Utility/NYMnemonic"
   sources:
     - "app-source/BackgroundUploadExtension/NCBackgroundUploadExtensionManager.swift"
     - "app-source/Brand/Database.swift"
