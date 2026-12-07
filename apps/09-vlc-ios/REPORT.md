@@ -5,7 +5,7 @@
 **Pinned revision:** `7d44018ecc91962a4a46e0cdc0703bfe518b7ce5` (`master`, fetched 2026-12-07)
 **License:** GPLv2-or-later / MPLv2 (`COPYING`), public, no private dependency or credential needed to read the source
 **Platform baseline:** `xtool 4af76c8807293861beb9fe948b781477ec3d35bf`, `x86sim 0b82626e615b3f3547b6d52e8d2c9a41e78e8391`, `metal2vulkan e6a538c6b`, `ui-test-actions eb4aa1116513de6228b23a599782a7a2c2e16f41`, Xcode `27.2 / 27B52`, iOS Simulator `24B8117`, Swift `6.4.3`, LLVM/Clang `20`, free `ubuntu-24.04` GitHub-hosted runner
-**CI run:** [qualify-09-vlc-ios #47725774628](https://github.com/p2pKit/fb3cbgcbnf/actions/runs/47725774628) (Phase A: success; `preflight` reported the missing secrets; `build`/`runtime` skipped by design)
+**CI runs:** [qualify-09-vlc-ios #47725774628](https://github.com/p2pKit/fb3cbgcbnf/actions/runs/47725774628) (first Phase A push) and [#47726213496](https://github.com/p2pKit/fb3cbgcbnf/actions/runs/47726213496) (final report commit) — both `preflight` + `phase-a` green; `build`/`runtime` skipped by design because the SDK secrets are absent.
 
 ---
 
@@ -28,8 +28,8 @@ Everything below executed on GitHub-hosted `ubuntu-24.04` in the pinned environm
 
 | Job | Result | Evidence |
 |---|---|---|
-| `preflight` | success, 5 s | secret/variable presence table; missing: `QUALIFICATION_COMPONENT_AGE_IDENTITY`, `IOS_LINUX_GHCR_TOKEN` |
-| `phase-a` | success, 36 s | pinned checkout verified (`7d44018e…`), static audit, VLCKit artifact probe, 10 ffmpeg fixtures with verified checksums, driver self-check |
+| `preflight` | success, 3–5 s | secret/variable presence table; missing: `QUALIFICATION_COMPONENT_AGE_IDENTITY`, `IOS_LINUX_GHCR_TOKEN` |
+| `phase-a` | success, 30–36 s (two runs) | pinned checkout verified (`7d44018e…`), static audit, VLCKit artifact probe, 10 ffmpeg fixtures with verified checksums, driver self-check |
 | `build` | **skipped** (`needs.preflight.outputs.sdk_secrets == 'true'` was false) | — |
 | `runtime` | **skipped** (`needs.build.outputs.app_ready == 'true'` was false) | — |
 
