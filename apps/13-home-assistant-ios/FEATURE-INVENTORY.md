@@ -221,7 +221,7 @@ lock-screen views. `NSSupportsLiveActivities` and
 
 ### 2.10 Application extensions
 
-Eight `.appex` targets plus the watch widget extension. Each has its own
+Eight `.appex` targets (seven iOS, one watchOS). Each has its own
 entitlements file (`Extension-ios`/`Extension-catalyst`), its own `Info.plist`,
 and shares the app group/keychain. `README.md` notes that even simulator builds
 use entitlements that normally require code signing.

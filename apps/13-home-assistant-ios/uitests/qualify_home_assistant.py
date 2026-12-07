@@ -125,7 +125,7 @@ class Journey:
 
     def click(self, selectors, step, timeout_ms=60000):
         element = self.find(selectors, timeout_ms)
-        self.ui.click(id=element.get("ref") or element.get("id"))
+        self.ui.click(ref=element.get("ref"))
         self.record(step, "passed")
 
     def click_if_present(self, selectors, step, timeout_ms=8000):
@@ -134,13 +134,13 @@ class Journey:
         except JourneyFailure:
             self.record(step, "skipped")
             return False
-        self.ui.click(id=element.get("ref") or element.get("id"))
+        self.ui.click(ref=element.get("ref"))
         self.record(step, "passed")
         return True
 
     def type_into(self, field_selectors, text, step, timeout_ms=60000, secure=False):
         element = self.find(field_selectors, timeout_ms)
-        self.ui.action("element.focus", {"id": element.get("ref") or element.get("id")})
+        self.ui.action("element.focus", {"ref": element.get("ref")})
         # text.replace types through the keyboard (Unicode on the x86sim driver) and
         # verifies the field's value unless the field is a password field.
         params = {"text": text, "verify_focus": True, "verify_text": not secure}
