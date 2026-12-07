@@ -13,7 +13,7 @@ blanket "impossible".
 | Dimension | Verdict | One-line basis |
 | --- | --- | --- |
 | **Build — compile** | **PASS** | `cargo check --lib --target aarch64-apple-darwin` finishes with 0 errors; all 24 Objective-C/C sources compile to ARM64 Mach-O objects against `MacOSX.sdk`; `swiftc` type-checks a macOS target through the xtool bundle |
-| **Build — link** | **PASS (conditional)** | `cargo build --bin mobile-release-kit-desktop --target aarch64-apple-darwin` succeeds in 368 s and yields a 239 MB `MH_MAGIC_64/ARM64/EXECUTE` binary (`platform macos sdk 27.2 minos 26.0`) — **only** when the linker is `$SWIFT_SDK_BUNDLE/toolset/bin/ld64.lld` (LLD 21.1.6); the host `ld64.lld` 20.1.2 cannot parse Xcode 27.2 stubs (xtool issue #32) |
+| **Build — link** | **PASS (Debug + Release)** | Debug: 239,082,656 B in 368 s. Release: 75,619,440 B in 12m48s (`mobile-release-kit-desktop`) and 17,237,312 B in 8m25s (`mrk`). All `MH_MAGIC_64/ARM64/EXECUTE`, `platform macos sdk 27.2 minos 26.0`. Requires the darwin-tools **LLD 21.1.6** linker — the host `ld64.lld` 20.1.2 cannot parse Xcode 27.2 stubs (xtool #32) |
 | **Build — package / sign** | **FAIL** | No `.app`/`.dmg`/`.pkg`: `hdiutil`, `pkgbuild`, `productbuild`, `productsign`, `codesign`, `notarytool`, `stapler`, `xcodebuild`, `xcrun` are all absent, the app's own store-runtime build refuses non-Darwin (`exit 69`), tauri's bundler needs macOS, and xtool's macOS packaging path aborts at `/usr/bin/derq` (xtool issue #33) |
 | **Runtime** | **N/A** | macOS-only assignment: the produced binary cannot execute on Linux (`cannot execute binary file: Exec format error`), no macOS runner was used, and no iOS Simulator phase is authorised |
 | **Automated tests** | **PARTIAL** | Node desktop suite: **2,633 pass / 0 fail / 1 skip** on `ubuntu-24.04`; the Rust macOS unit-test harness **builds** but cannot run; the Python suite executes but is not adjudicable outside the project's own harness; XCUITest / installed-app / `.pkg` journeys are macOS-only |
@@ -68,7 +68,7 @@ product; the macOS build is a `cargo` + `tauri` + `cc`/ObjC + CPython + Apple-pa
 
 ## 3. Phase B results — measured, not inferred
 
-Five authorized runs on `ubuntu-24.04`, each decrypting the pinned Xcode 27.2 store with
+Seven authorized runs on `ubuntu-24.04`, each decrypting the pinned Xcode 27.2 store with
 `extract_macos_sdk=true` and wiping it afterwards:
 
 | Round | Run | Purpose |
@@ -78,6 +78,8 @@ Five authorized runs on `ubuntu-24.04`, each decrypting the pinned Xcode 27.2 st
 | 3 | [47734784656](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47734784656) | ObjC compile, macOS-vs-iOS stub control |
 | 4 | [47736319601](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47736319601) | host LLD 20 vs bundle LLD 21 |
 | 5 | [47737687393](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47737687393) | **application links** |
+| 6 | [47740246998](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47740246998) | **Release** build of the app and the `mrk` CLI |
+| 7 | [47743671009](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47743671009) | verification of the runner's LLD-21 `PATH` fix |
 
 ### 3.1 The encrypted Xcode 27.2 store **does** contain macOS
 
@@ -131,6 +133,36 @@ With the correct linker, the real application:
 - linked frameworks include `AppKit`, `WebKit`, `Security`, `ServiceManagement`, `CoreFoundation`, `Carbon`, `CoreGraphics`, `CoreVideo`, `libSystem`, `libobjc`
 - `dsymutil` produces a 3-file `.dSYM`
 - `cargo test --lib --no-run --target aarch64-apple-darwin` → **exit 0, 314 s** (macOS test-harness binary produced; not executable on Linux)
+
+### 3.3a Release profile — PASS
+
+| Product | Command | Result |
+| --- | --- | --- |
+| Desktop app | `cargo build --release --bin mobile-release-kit-desktop --no-default-features --features desktop-shell,custom-protocol --target aarch64-apple-darwin` | **exit 0, 12m48s**, 75,619,440 B `Mach-O 64-bit arm64 executable` |
+| Installed CLI | `cargo build --release --bin mrk --no-default-features --features installed-cli --target aarch64-apple-darwin` | **exit 0, 8m25s**, 17,237,312 B `Mach-O 64-bit arm64 executable` |
+
+Both artifacts report `platform macos`, `sdk 27.2`, `minos 26.0`, `NOUNDEFS|DYLDLINK|TWOLEVEL|PIE`.
+Release therefore behaves like Debug: it compiles and links, and stops short of packaging.
+
+### 3.3b Verification of the coordinator's LLD-21 `PATH` fix (`campaign-14app-runner@7599c33`)
+
+Round 7 re-ran the link path after the runner began exposing darwin-tools LLD 21 on `PATH`.
+Two gaps were found and reported on [xtool#32](https://github.com/ios-linux/xtool/issues/32#issuecomment-7471183332):
+
+1. **The `PATH` shim is dangling.** `toolset/bin/ld64.lld` is a wrapper that `exec`s
+   `orig/ld64.lld` relative to its own directory; symlinked into
+   `$RUNNER_TEMP/baseline-tools/bin/`, it looks for `…/bin/orig/ld64.lld` and dies:
+   `exec: …/bin/orig/ld64.lld: not found`. `DARWIN_LLD_BIN` (the real path) works; the
+   `PATH` entry does not. Prepending `$SWIFT_SDK_BUNDLE/toolset/bin` directly, or symlinking
+   `orig/` too, would fix it.
+2. **Rust/Cargo still needs a target-qualified clang.** With
+   `CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER=/usr/lib/llvm-20/bin/clang`, rustc's `-arch arm64`
+   is rejected by a Linux-default clang: `unsupported option '-arch' for target
+   'x86_64-pc-linux-gnu'`. The minimal working driver is
+   `clang --target=arm64-apple-macosx26.0 -isysroot <MacOSX.sdk>` (plus LLD 21).
+
+So the LLD-21 selection is the right fix, but as of `7599c33` it is not yet sufficient without
+that clang shim; my rounds 3–6 used exactly that shim.
 
 ### 3.4 Packaging and signing — FAIL
 
@@ -255,7 +287,7 @@ Sanitized artifacts (no SDK bytes; names, sizes, versions and command outcomes o
 
 | Artifact | Contents |
 | --- | --- |
-| `campaign-02-mobile-release-kit-evidence` (rounds 1–5) | `SUMMARY.md`, `probes.tsv`, `probes.json`, per-probe logs: `P08_PLATFORMS`, `P08_METADATA`, `P09_TRIPLES`, `P10_MACOS*`, `P11_OBJC_*`, `P11_LINK_*`, `P24_LINK_IOS_CONTROL`, `P25_TBD_ARCH_TOKENS`, `P12_SWIFT_*`, `P26_LINKERS`, `P27/P28` minimal links, `P35_APP_LINK`, `P36_BINARY_FACTS`, `P37_EXEC_ON_LINUX`, `P38_TEST_LINK`, `P17_*`, `P19_PY_UNIT` |
+| `campaign-02-mobile-release-kit-evidence` (rounds 1–7) | `SUMMARY.md`, `probes.tsv`, `probes.json`, per-probe logs: `P08_PLATFORMS`, `P08_METADATA`, `P09_TRIPLES`, `P10_MACOS*`, `P11_OBJC_*`, `P11_LINK_*`, `P24_LINK_IOS_CONTROL`, `P25_TBD_ARCH_TOKENS`, `P12_SWIFT_*`, `P26_LINKERS`, `P27/P28` minimal links, `P35_APP_LINK`, `P36_BINARY_FACTS`, `P37_EXEC_ON_LINUX`, `P38_TEST_LINK`, `P17_*`, `P19_PY_UNIT`, `P39_RELEASE_APP`, `P40_RELEASE_CLI`, `P41_RELEASE_FACTS`, `P42_RUNNER_LINKER`, `P43_BARE_LD64`, `P44_APP_LINK_DEFAULT` |
 | `qualify-02-ubuntu-tests` (p2pKit run 47727454909) | `node-desktop.log` (2,633 pass / 0 fail / 1 skip), `python-unit.log`, `python-macos-gated.log` |
 | `qualify-02-macos-boundary` (p2pKit run 47727454909) | no-store negative controls: tool matrix, ObjC-without-SDK, `-lSystem` failure, Swift stdlib failure, packaging matrix |
 
@@ -271,7 +303,8 @@ Key run links: [1](https://github.com/ios-linux/ios-linux-qualification/actions/
 1. **Package/sign** (`#33`): a Linux-hosted entitlements-DER path instead of `/usr/bin/derq`,
    plus a macOS `.app` assembler (the app's own bundler is macOS-only, so this is genuinely
    a macOS requirement for *this* application unless tauri gains a Linux-hosted macOS bundler).
-2. **Link without a caveat** (`#32`): ship/register LLD ≥ 21 (or the bundle's `ld64.lld`) as
-   the Apple linker in the Linux toolchain so consumers need no manual `--ld-path`.
+2. **Link without a caveat** (`#32`): the runner now selects darwin-tools LLD 21, but the
+   `PATH` shim is dangling and non-SwiftPM consumers still need a target-qualified clang
+   driver (see §3.3b). Both need fixing before Cargo/Rust links work with no manual flags.
 3. **Runtime**: impossible on Ubuntu by construction — a macOS product needs macOS to run;
    this assignment explicitly forbids a macOS runner and an iOS Simulator run.

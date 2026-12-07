@@ -170,11 +170,11 @@
     }
   ],
   "verdicts": {
-    "build": "PARTIAL (compile PASS, link PASS with bundle LLD 21, package/sign FAIL)",
+    "build": "PARTIAL (compile PASS Debug+Release, link PASS with darwin-tools LLD 21, package/sign FAIL)",
     "runtime": "N/A (macOS-only assignment; binary not executable on Linux; no macOS runner, no simulator phase)",
     "automated_tests": "PARTIAL (Node suite PASS on Ubuntu; Rust macOS test binary builds but cannot run; macOS-native suites unavailable)",
     "overall": "PARTIAL",
-    "reported_at": "2026-12-07T03:10:00Z"
+    "reported_at": "2026-12-07T03:55:00Z"
   },
   "execution": {
     "central_runner": {
@@ -218,6 +218,16 @@
         "round": 5,
         "run_id": 47737687393,
         "purpose": "application links for aarch64-apple-darwin"
+      },
+      {
+        "round": 6,
+        "run_id": 47740246998,
+        "purpose": "Release build of the desktop app and the mrk CLI"
+      },
+      {
+        "round": 7,
+        "run_id": 47743671009,
+        "purpose": "verification of campaign-14app-runner@7599c33 LLD 21 PATH fix"
       }
     ]
   },
@@ -267,6 +277,13 @@
       "app_test_binary": {
         "linked": true,
         "run_on_linux": false
+      },
+      "runner_fix_7599c33": {
+        "status": "partially effective",
+        "path_shim": "dangling: toolset/bin/ld64.lld wrapper looks for orig/ld64.lld next to the symlink and fails",
+        "DARWIN_LLD_BIN": "correct and usable",
+        "rust_note": "plain /usr/lib/llvm-20/bin/clang as CARGO_TARGET_*_LINKER rejects '-arch arm64'; a --target-qualified clang shim is required",
+        "reported": "https://github.com/ios-linux/xtool/issues/32#issuecomment-7471183332"
       }
     },
     "swift_cross_compile": {
@@ -275,8 +292,18 @@
     },
     "rust": {
       "cargo_check_macos_lib": "PASS: cargo check --lib --target aarch64-apple-darwin finished in 3m00s with 0 errors when SDKROOT points at MacOSX.sdk",
-      "cargo_build_app_bin": "blocked at tauri::generate_context! because desktop/dist was absent (frontend built in a separate CI job); re-attempted in round 2",
-      "cargo_test_no_run": "blocked by linker selection, not by the SDK"
+      "cargo_build_app_bin": "PASS (Debug 368 s / Release 12m48s) with a target-qualified clang driver plus darwin-tools LLD 21",
+      "cargo_test_no_run": "blocked by linker selection, not by the SDK",
+      "release_artifacts": {
+        "mobile-release-kit-desktop": {
+          "bytes": 75619440,
+          "seconds": 769
+        },
+        "mrk": {
+          "bytes": 17237312,
+          "seconds": 506
+        }
+      }
     },
     "packaging": {
       "tools_absent": [
