@@ -45,6 +45,18 @@ apple_toolchain="$WORK_DIR/apple-toolchain"
 log() { printf '%s %s\n' "$(date -u +%H:%M:%SZ)" "$*" | tee -a "$ev/run.log"; }
 die() { log "HARNESS ERROR: $*"; exit 1; }
 
+fallback_report() {
+  [[ -s "$ev/qualification-verdict.json" ]] && return 0
+  {
+    echo "# PeopleInSpace qualification run (early exit)"
+    echo
+    echo "- phase: \`$QUAL_PHASE\` mode \`$QUAL_MODE\`"
+    echo "- the script exited before the verdict stage; inspect run.log and build/ for the last stage"
+  } > "$ev/SUMMARY.md"
+  echo '{"status":"early-exit","detail":"see run.log"}' > "$ev/qualification-verdict.json"
+}
+trap fallback_report EXIT
+
 log "phase=$QUAL_PHASE mode=$QUAL_MODE evidence=$ev"
 [[ -d $KOTLIN_LINUX_APPLE ]] || die "KOTLIN_LINUX_APPLE is missing"
 [[ -d $UITA_DIR ]] || die "UITA_DIR is missing"
@@ -410,6 +422,7 @@ if [[ -n ${sim_app:-} ]]; then
     runner_tools=$(dirname "$(dirname "$(command -v x86sim)")")
     export X86SIM_CI_DIR="$runner_tools/simulator"
     export X86SIM_NO_AUTO_AOT=1
+    export X86SIM_A64_LOG_EXCEPTIONS=1
     export X86SIM_CI_RUNTIME=24B8117
     [[ -x "$X86SIM_CI_DIR/bin/x86sim" ]] || {
       mkdir -p "$X86SIM_CI_DIR/bin"
@@ -422,6 +435,12 @@ if [[ -n ${sim_app:-} ]]; then
     device_1x=$(boot_device 1x fast ci-base ci) || device_1x=""
     if [[ -n $device_1x ]]; then
       echo "device_1x=$device_1x" > "$rt/devices.txt"
+      sim_data=${X86SIM_DATA:-$HOME/.local/share/x86sim}
+      for conf in "$sim_data"/var/*"$device_1x"*/translator.conf; do
+        [[ -f $conf ]] || continue
+        printf 'X86SIM_A64_LOG_EXCEPTIONS=1\n' >> "$conf"
+        echo "translator_conf=$conf" >> "$rt/devices.txt"
+      done
       log "device $device_1x booted; functional journeys"
       if run_journeys functional "$device_1x" \
           "install_launch,iss_tap_crash,people_list,person_detail,iss_position,tab_switching,background_foreground,terminate_relaunch,persistence,crash_repro,offline_error" \
@@ -440,14 +459,29 @@ if [[ -n ${sim_app:-} ]]; then
       x86sim logs "$APP_BUNDLE_ID" > "$rt/app-logs.txt" 2>/dev/null || true
       # Priority evidence for the arm64jit NSException capture: keep every line that names
       # the Objective-C exception, the hook, or the reason.
+      sim_data=${X86SIM_DATA:-$HOME/.local/share/x86sim}
+      mkdir -p "$rt/a64-logs"
+      find "$sim_data" -maxdepth 7 \
+        \( -name 'a64-*PeopleInSpace*.log' -o -name 'abrt-*.txt' -o -name 'translator.log' \) \
+        -type f 2>/dev/null | while IFS= read -r f; do
+          cp -a "$f" "$rt/a64-logs/$(printf '%s' "$f" | tr '/' '_')" 2>/dev/null || true
+        done
       {
         echo "--- x86sim logs (exception lines) ---"
         grep -aE "objc_exception|NSException|reason:|exception_throw|SIGABRT|__cxa_rethrow|terminating" \
-          "$rt/app-logs.txt" | head -80 || true
+          "$rt/app-logs.txt" 2>/dev/null | head -80 || true
         echo "--- capture app.log (exception lines) ---"
         grep -aE "objc_exception|NSException|reason:|exception_throw|SIGABRT|__cxa_rethrow|terminating" \
           "$rt/capture-1x/devices/app.log" 2>/dev/null | head -80 || true
-      } > "$rt/crash-objc-exception.txt"
+        echo "--- arm64jit per-process logs ---"
+        for f in "$rt"/a64-logs/*; do
+          [[ -f $f ]] || continue
+          echo "== $f"
+          grep -aE "objc_exception|NSException|reason:|exception|SIGABRT|terminate" "$f" | head -60 || true
+          echo "-- head --"
+          head -60 "$f" || true
+        done
+      } > "$rt/crash-objc-exception.txt" 2>&1
       grep -aE "NSException|reason:|objc_exception" "$rt/crash-objc-exception.txt" | head -20 \
         | while IFS= read -r line; do log "crash: $line"; done
       X86SIM_CI_FIDELITY=fast X86SIM_CI_BASE=ci-base X86SIM_CI_POOL=ci \
