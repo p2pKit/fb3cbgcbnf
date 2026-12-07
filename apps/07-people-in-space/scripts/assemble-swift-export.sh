@@ -97,6 +97,7 @@ compile_one() {
   for dir in "${include_dirs[@]}"; do include_flags+=(-I "$dir"); done
   swiftc -target "$triple" -sdk "$sdkroot" -parse-as-library \
     -swift-version 5 -resource-dir "$swift_resources" \
+    -package-name PeopleInSpaceSwiftExport \
     -Xfrontend -enable-cross-import-overlays \
     -L "$swift_platform_lib" \
     -module-name "$module" \
@@ -109,7 +110,7 @@ compile_one() {
 # Retry passes: generated modules import each other, so compile order is discovered.
 declare -A built=()
 pending=("${!source_for[@]}")
-for _pass in 1 2 3 4; do
+for _pass in 1 2 3 4 5 6 7 8; do
   (( ${#pending[@]} == 0 )) && break
   next=()
   for module in "${pending[@]}"; do
