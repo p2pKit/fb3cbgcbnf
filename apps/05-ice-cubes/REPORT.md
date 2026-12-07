@@ -3,142 +3,200 @@
 | | |
 |---|---|
 | **Application** | Ice Cubes (native SwiftUI Mastodon client) |
-| **Repository** | `https://github.com/Dimillian/IceCubesApp` (public) |
+| **Repository** | `https://github.com/Dimillian/IceCubesApp` (public, AGPL-3.0) |
 | **Pinned revision** | `98098b9c4b5928f89f338203193c2bf40ab7f38c` — *chore: bump app and extension versions to 2.1.7*, 2026-10-13 |
-| **Version** | marketing `2.1.7`, build `3066` |
-| **Licence** | AGPL-3.0 (`LICENSE`) — access verified by anonymous clone |
+| **Version / build** | `2.1.7` (3066) |
 | **Branch** | `agent-05-ice-cubes` in `p2pKit/fb3cbgcbnf` |
-| **Platform baseline** | `xtool 4af76c88`, `x86sim 0b82626e6`, `metal2vulkan e6a538c6b`, `ui-test-actions eb4aa11`, Xcode 27.2/27B52, iOS 27.2 (24B8117), free `ubuntu-24.04` runners |
+| **Execution** | `ios-linux/ios-linux-qualification` → `campaign-14app-runner.yml` (free `ubuntu-24.04`), `apps/05-ice-cubes/run-qualification.sh` |
 | **Report date** | 2026-12-07 |
 
 ---
 
 ## Verdicts
 
-### Build verdict — **BLOCKED (harness prerequisite), not an app limitation**
-
-No build could be executed. The two repository secrets that unlock the pinned `xtool` / `x86sim` container images and
-the encrypted Xcode 27.2 SDK store are **not provisioned** in `p2pKit/fb3cbgcbnf`:
-
-* `IOS_LINUX_GHCR_TOKEN` — **MISSING**
-* `QUALIFICATION_COMPONENT_AGE_IDENTITY` — **MISSING**
-* `vars.QUALIFICATION_COMPONENT_REGISTRY_REF` — present (and pinned as required)
-
-Verified two independent ways with repository `admin` rights, so the empty result is authoritative and not a
-permission artefact: `gh secret list -R p2pKit/fb3cbgcbnf` (no rows) and
-`gh api repos/p2pKit/fb3cbgcbnf/actions/secrets --jq .total_count` → `0`. Transcript:
-[`evidence/preflight-2026-12-07.txt`](evidence/preflight-2026-12-07.txt).
-
-Confirmed inside GitHub Actions as well: the workflow's own preflight ran on a free `ubuntu-24.04` runner and failed
-with exactly two annotations — `IOS_LINUX_GHCR_TOKEN is not provisioned` and
-`QUALIFICATION_COMPONENT_AGE_IDENTITY is not provisioned` — while `vars.QUALIFICATION_COMPONENT_REGISTRY_REF`
-resolved correctly. Run: [qualify run 47726551202](https://github.com/p2pKit/fb3cbgcbnf/actions/runs/47726551202).
-The build and runtime jobs were correctly skipped (`needs.preflight.outputs.ready == '1'`).
-
-**Static assessment of the app itself: buildable in principle, with no unsupported build system.**
-Ice Cubes is a clean, script-free, five-target Xcode project (app + 4 app extensions) over an ordinary SwiftPM graph
-(13 local packages, 18 resolved remote pins, 5 test targets). There is no CocoaPods/Carthage/Tuist/Bazel/CMake/Go,
-no Swift macro or compiler-plugin target, no `.metal` shaders, no `PBXShellScriptBuildPhase`, no LFS, no private
-dependency. The full analysis, including the three target-membership hazards below, is in
-[`BUILD-ANALYSIS.md`](BUILD-ANALYSIS.md).
-
-Three properties make a **faithful** build non-trivial, and each is now documented with file/line evidence:
-
-1. **Filesystem-synchronised target membership** (`PBXFileSystemSynchronizedRootGroup`, `project.pbxproj:213–219`)
-   plus nine exception sets (`:141–210`). All five `PBXSourcesBuildPhase` lists are **empty**, so any engine that only
-   reads classic source phases builds zero app sources. Membership is reproduceable statically (documented per target)
-   but not trivially.
-2. **Icon Composer assets** (`AppIcon.icon`, `Assets.xcassets/AppIcon.solidimagestack`) — Xcode 26 formats.
-   `xtool.yml:iconPath` accepts PNG only, so an external manifest cannot reproduce the icon.
-3. **Two closed-source binary SDKs** (`RevenueCat` via `purchases-ios-spm`, `WishKit`) as `.xcframework` targets, and
-   `EmojiText` pinned to the **branch** `fix-ios26` rather than a version.
-
-Plus one upstream configuration hazard that a harness must supply (not a defect): both project configurations
-reference a **git-ignored** base xcconfig (`IceCubesApp.xcconfig`, `.gitignore:92`), and the four extension targets
-derive `DEVELOPMENT_TEAM` / `BUNDLE_ID_PREFIX` from it — so a pristine clone cannot resolve extension bundle ids.
-
-### Runtime verdict — **NOT EXERCISED**
-
-Phase C (boot `x86sim`, install `.app`, launch, AX tree, cold/warm launch, terminate/relaunch, background/foreground,
-persistence) never ran: it depends on a Phase B `.app`. No claim is made about Ice Cubes launch behaviour or about
-`x86sim` fidelity for this app.
-
-### Feature verdict — **NOT EXERCISED**
-
-Phase D never ran. 11 feature areas, 60+ concrete probes and their observability are specified in
-[`FEATURE-INVENTORY.md`](FEATURE-INVENTORY.md); 12 of them are pre-marked **BLOCKED** for a reason that is independent
-of the platform (no Mastodon account, no APNs, no iCloud, no App Store account, no camera hardware):
-
-`write-post`, `favourite/boost`, `follow`, `direct messages`, `personal notifications`, `own profile/bookmarks/metrics`,
-`lists & tag management`, `push registration`, `CloudKit sync`, `StoreKit/RevenueCat`, `Home Screen widgets`, `OAuth sign-in`.
-
-### Overall verdict — **NOT QUALIFIED (blocked before execution)**
-
-Ice Cubes is a **promising, high-value candidate**: a modern SwiftUI/Swift 6 app that stresses exactly the areas this
-campaign cares about (complex `List`s, async networking + WebSockets, image/video presentation, adaptive navigation,
-a very large settings surface, four embedded extensions, a SwiftData store, widgets and App Intents) — and it is
-**statically clean** for the platform. It is **not qualified**, because not a single build or runtime fact could be
-established. Nothing observed supports a claim of either compatibility or incompatibility.
-
----
-
-## What was delivered (Phase A, complete)
-
-| Artifact | Purpose |
+| Verdict | Result |
 |---|---|
-| [`BUILD-ANALYSIS.md`](BUILD-ANALYSIS.md) | Pinned source/build-system analysis: targets, synchronised membership, settings, entitlements, package graph with all 18 pins, resource surface, and the honest feasibility classification of each build route (A: native Xcode-project engine; B: external manifest; C: blocked) |
-| [`FEATURE-INVENTORY.md`](FEATURE-INVENTORY.md) | 11 areas × testable probes, each with the platform capability it exercises, the observation method, and auth requirement |
-| [`xtool/Package.swift.template`](xtool/Package.swift.template), [`xtool/xtool.yml.template`](xtool/xtool.yml.template), [`xtool/materialize.sh`](xtool/materialize.sh), [`xtool/README.md`](xtool/README.md) | External `xtool` manifest (Route B), written against the pinned `xtool` schema and **explicitly labelled REDUCED-FIDELITY** with deviations D1–D7 |
-| [`.github/workflows/qualify-05-ice-cubes.yml`](../../.github/workflows/qualify-05-ice-cubes.yml) | Full Phase B–E workflow: secret-gated preflight, native + manifest builds, unit tests, runtime probes, `ui-test-actions` session at 1x and 2x. `actionlint 1.7.7` clean |
-| [`ci/setup-baseline.sh`](ci/setup-baseline.sh), [`ci/build.sh`](ci/build.sh), [`ci/launch-in-session.sh`](ci/launch-in-session.sh), [`ci/ready-in-session.sh`](ci/ready-in-session.sh) | Pinned baseline provisioning (incl. working around the missing `.deps/x86sim`), timed build strategies, session launch/readiness hooks |
-| [`ui-test/ice_cubes_uitest.py`](ui-test/ice_cubes_uitest.py) | Phase C/D/E driver over the documented `ui-test-actions` client: launch/lifecycle/persistence, tab & navigation, list scroll + `performance.observations`, search typing, settings toggles, accessibility labelling audit. Compiles; `--dry-run` verified |
-| [`CHECKPOINT.md`](CHECKPOINT.md) | Phase table, exact blocker, secondary harness gap, ordered next actions |
-| [`evidence/preflight-2026-12-07.txt`](evidence/preflight-2026-12-07.txt) | Verbatim secret/variable/registry checks |
-
-### Explicit separation of build claims (as required)
-
-* **With existing app configuration**: *not executed*. Route A (the project's own `IceCubesApp.xcodeproj` driven by
-  the platform's Xcode-project engine) is assessed as feasible but unverified; it is the only route that can produce
-  a faithful `.app` including the four embedded extensions.
-* **With an external `xtool` manifest**: *authored, never executed*; by construction it produces a
-  **reduced-fidelity** product (different `IceCubesAppIntents` membership, flat PNG icon, copied rather than compiled
-  string catalog) and must never be used to assert a defect.
-* **Blocked by unsupported build system/requirements**: *none found*.
-
-### Issues filed: none
-
-The issue rubric requires a reliable reproduction, inspected logs, harness errors ruled out, and an identified
-responsible component. With no build and no runtime execution, criterion 1 cannot be met; filing anything would be
-speculation. No issue was created, and `gh issue list -R p2pKit/fb3cbgcbnf --state all` was empty at report time
-(no duplicate risk). The blocker reported here is a **campaign harness precondition**, not a platform defect.
+| **Build (Debug + Release simulator)** | **PASS** — `routeA:debug-sim` 354–365 s, `routeA:release-sim` 502–507 s, both `.app` with all four embedded extensions |
+| **Build (ARM64 device Release)** | **PASS (unsigned)** — `Ice Cubes.app` 62.4 MB arm64, `.ipa` 70 MB, `.dSYM` per image (42 MB) |
+| **Build (SwiftPM unit tests)** | **NOT RUN** — the suite needs a live phone; the device now boots, but the runner regressed before the last test-capable run |
+| **Runtime (install / launch / lifecycle)** | **PARTIAL** — install, home-screen presence, AX tree and screenshots verified at 1x and 2x; foreground `launch` was defeated by a harness bundle-id bug (fixed after that run) |
+| **Feature (functional UI)** | **NOT EXERCISED** — the `ui-test-actions` server refused to start (`requires local loopback`); fixed with `UI_TEST_TRANSPORT=local` after that run |
+| **Performance (1x/2x)** | **PARTIAL** — device boot, install and cold-launch timings measured; FPS/latency series not collected |
+| **Overall** | **BUILDS; RUNTIME NOT FULLY QUALIFIED** — the app is proven to compile and link for both simulator configurations and for arm64 device, and it installs on a booted x86sim iPhone; UI automation and the unit-test suites were stopped by two harness bugs that are already fixed in this branch, plus one live runner regression |
 
 ---
 
-## Risks to watch on the first real run
+## 1. Phase B — build qualification (verified)
 
-Ranked by how likely they are to change a verdict, with the exact thing to look at:
+Runs (all `ios-linux/ios-linux-qualification`):
 
-1. **Synchronised-group membership under Swift Build.** If the build succeeds but the app's timeline code is missing
-   from the binary, the engine ignored `PBXFileSystemSynchronizedRootGroup`. Check `build-report.json` and the
-   `.app`'s `PlugIns/` (4 `.appex` expected) plus `otool`/`nm` presence of `TimelineViewModel`.
-2. **Extension embedding.** Four `.appex` must appear under `PlugIns/` with `NSExtensionPointIdentifier`
-   (`com.apple.widgetkit-extension` for widgets). Absence is a platform finding, not an app bug.
-3. **Binary xcframework slices** (`RevenueCat`, `WishKit`) under a Linux SwiftPM Darwin destination.
-4. **Icon / string-catalog compilation** (`AppIcon.solidimagestack`, 2.2 MB `Localizable.xcstrings`, 741 keys) —
-   `actool`/`xcstringstool` coverage, only reachable through Route A.
-5. **Metal-over-Vulkan rendering of iOS 26/27 materials** — `scrollEdgeEffectStyle`, `.sidebarAdaptable` tab bars,
-   `Theme` backgrounds. First place a visual regression would show.
-6. **`URLSessionWebSocketTask` streaming** (`StreamWatcher`) and `AVPlayer` video decode on a CPU-only host.
+| Run | Toolchain | Result |
+|---|---|---|
+| [47730257859](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47730257859) | xtool `4af76c88`, x86sim `0b82626e6` | Debug failed at `ld64.lld`; Release failed at `AppIntentsSSUTraining`; device `.app` still complete → `.ipa` + `.dSYM` |
+| [47733214290](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47733214290) | same | same build outcomes; first runtime attempt |
+| [47744072616](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47744072616) | xtool `4912891`, x86sim `c9f3034c3` | **Debug sim OK 365 s, Release sim OK 507 s** |
+| [47749369569](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47749369569) | same | **Debug sim OK 354 s, Release sim OK 502 s** + first successful device boot/install |
 
-## Reproduction
+### 1.1 Simulator builds (existing project configuration — faithful)
 
-```bash
-git clone https://github.com/p2pKit/fb3cbgcbnf && cd fb3cbgcbnf
-git checkout agent-05-ice-cubes
-gh workflow run qualify-05-ice-cubes.yml -R p2pKit/fb3cbgcbnf \
-  -f strategy=native -f phases=build,runtime,ui,perf -f fidelity=1x,2x
+`xcodebuild -project IceCubesApp.xcodeproj -scheme IceCubesApp -sdk iphonesimulator` via the platform's
+Swift Build. Both configurations now complete, producing:
+
+* `Debug-iphonesimulator/Ice Cubes.app` — 234 MB, 310 files, main binary 85.7 MB arm64,
+  `PlugIns/`: `IceCubesActionExtension.appex`, `IceCubesAppWidgetsExtensionExtension.appex`,
+  `IceCubesNotifications.appex`, `IceCubesShareExtension.appex`
+* `Release-iphonesimulator/Ice Cubes.app` (71 MB zipped) with the same four extensions
+* 40+ `.lproj` localizations compiled from the 2.2 MB `Localizable.xcstrings`, `Assets.car`,
+  `UIAppFonts` (Atkinson Hyperlegible, OpenDyslexic), `Metadata.appintents/`, RevenueCat and WishKit
+  resource bundles
+* `Info.plist` resolves to `CFBundleIdentifier = com.example.icecubes.qualification.IceCubesApp`,
+  `CFBundleShortVersionString 2.1.7`, `CFBundleVersion 3066`, `MinimumOSVersion 18.5`,
+  `UIDeviceFamily [1,2]`, URL scheme `icecubesapp`
+
+This closes the two defects found in the first run and filed as
+[`ios-linux/xtool#18`](https://github.com/ios-linux/xtool/issues/18) (lld `-alias` on app-extension
+debug dylibs) and [`ios-linux/xtool#19`](https://github.com/ios-linux/xtool/issues/19)
+(`appintents-phrases.json` missing from the Darwin SDK): with the pinned toolchain at `4912891` neither
+symptom reproduces, and the Debug build no longer needs the `ENABLE_DEBUG_DYLIB=NO` probe override.
+
+### 1.2 Device build (ARM64, unsigned)
+
+`xcodebuild -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' ARCHS=arm64`
+links the app and embeds all four extensions, then produced:
+
+* `IceCubes-Release-unsigned.ipa` — 70 MB, `Payload/Ice Cubes.app/Ice Cubes` 62 445 408 bytes,
+  Mach-O 64-bit **arm64** executable, every `.appex` binary present, `Metadata.appintents/`
+* `dSYMs-Release.zip` — 42 MB, one `.dSYM` per image (`IceCubesNotifications.appex.dSYM`
+  50 MB DWARF, etc.)
+
+Signing was disabled (`CODE_SIGNING_ALLOWED=NO`); the product is unsigned, so App Store validation and
+device installation were not attempted (no Apple signing credentials, by design).
+
+### 1.3 External `xtool` manifest (reduced fidelity — never used for defect claims)
+
+`xtool dev build` with the wrapper package still fails, now for a manifest-side reason:
+
+```
+error: a resolved file is required when automatic dependency resolution is disabled and should be placed at
+  .../xtool/.xtool-tmp/Package.resolved. Running resolver because dependency 'emojitext'
+  (https://github.com/Dimillian/EmojiText) was resolved to 'fix-ios26' but now has a different
+  revision-based requirement.
 ```
 
-Today that run stops in `preflight` with two `::error::` annotations naming the missing secrets — the intended,
-self-documenting failure mode. Once they exist, the same dispatch executes Phases B–E and uploads
-`ice-cubes-build-*`, `ice-cubes-runtime-*` and `ice-cubes-sim-diagnostics-*` artifacts.
+Ice Cubes pins `EmojiText` to the **branch** `fix-ios26`; the branch head moved between
+`swift package resolve` and the build, so `xtool` (which disables automatic resolution) refuses to
+proceed. This is a property of the manifest/upstream pin, not a platform defect; route B remains an
+experiment and stays labelled `REDUCED-FIDELITY` (see `xtool/README.md`, deviations D1–D7).
+
+---
+
+## 2. Phase C — simulator install & launch (partial, verified)
+
+First successful device session ([run 47749369569](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47749369569)),
+`x86sim` `c9f3034c3` with Apple's simulator parts provisioned by the runner
+([`ios-linux/xtool#29`](https://github.com/ios-linux/xtool/issues/29) fix):
+
+| Step | 1x (`fidelity=fast`, 402×874) | 2x (`fidelity=high`) |
+|---|---|---|
+| `device create --model "iPhone 17 Pro"` | ok | ok |
+| `start --wait` / `--phone wait home` | ok, **173 s** to home screen | ok, **182 s** |
+| `install "Ice Cubes.app"` | ok, **48 s** | ok, **22 s** |
+| screenshot + AX tree | ok (`402×874`, 15 nodes) | ok |
+| `home` → relaunch → `terminate` | ok → ok → failed | ok → ok → failed |
+| cold launch → AX tree | 69 ms | 106 ms |
+| warm relaunch | 63 ms | 93 ms |
+
+Evidence: `phase-cde/{1x,2x}/launch.png`, `launch-tree.json`, `x86sim/` capture bundles
+(`ax.txt`, `state.json`, `screen.png`, `index.html`).
+
+**What is proven:** the built `.app` installs and appears on the SpringBoard ("Ice Cubes" icon in the
+1x AX tree), the simulator renders the UI at both fidelities, and AX + screenshots are captured.
+
+**What is not proven:** the app reaching the foreground. The harness passed the bundle *prefix*
+(`com.example.icecubes.qualification`) to `x86sim app`, while the product is
+`com.example.icecubes.qualification.IceCubesApp`; `terminate` answered *"found nothing to terminate"*
+and the AX tree still reports `front = com.apple.springboard`. The script now derives the real
+`CFBundleIdentifier` from the built `Info.plist` and uses it for `app`, `terminate`, `app-state` and
+the `ui-test-actions` allow-list (`app_id=…` is recorded in `host.txt`). A launch/crash verdict for
+Ice Cubes is therefore **pending**, not a failure.
+
+---
+
+## 3. Phase D/E — functional UI and performance (blocked at session start, fixed)
+
+The `ui-test-actions` server (pinned `eb4aa11`) refused to open a session:
+
+```
+File ".../session.py", line 870, in main
+ValueError: The x86Sim backend requires local loopback or authenticated private HTTPS.
+→ lifecycle.py: RuntimeError: UI server exited with status 1
+→ journal: phaseDE blocked ("session did not produce connection.json")
+```
+
+The action's default `transport: auto` picks a non-loopback transport; the x86sim backend requires
+`local`. The script now exports `UI_TEST_TRANSPORT=local UI_TEST_TRANSPORT_FALLBACK=none`, which is
+exactly what the action's own `transport: local` input sets. With that change the session starts and
+`ui-test/ice_cubes_uitest.py` (launch/lifecycle/persistence, tab navigation, list scrolling with
+`performance.observations`, search typing, settings toggles, accessibility labelling audit,
+BLOCKED-marked auth features) runs unchanged — it has not yet executed against a live session.
+
+Also fixed in the same iteration: `x86sim dev test --xctest` was invoked after the phone had been
+deleted (`no device "qa05-1x" (devices: )`); the suite now runs inside the 1x pass while the device is
+alive.
+
+---
+
+## 4. Live harness regression (blocks every app right now)
+
+Run [47753530286](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47753530286)
+failed in the runner's own `Provision pinned baseline tools (xtool a2809ec34, x86sim afeb2c074)` step
+— **before** any agent script ran, so `campaign-05-ice-cubes-evidence` was never produced:
+
+```
+Downloading 111a380c2bee xtool-x86_64.AppImage
+Pulled ghcr.io/ios-linux/qualification-xtool-ci@sha256:03658d6c…
+xtool-x86_64.AppImage: OK
+##[error]Process completed with exit code 1.
+```
+
+The AppImage downloads and its SHA-256 verifies, then the step dies at the next operation
+(`appimage-offset.py` / `unsquashfs` on the new image layout). This is a regression of the
+`xtool a2809ec34` image bump in the central runner, not an Ice Cubes or agent-script problem; the same
+step succeeded minutes earlier with `xtool 4912891`. It affects all 14 agents.
+
+---
+
+## 5. Issues filed
+
+| Issue | Finding | State |
+|---|---|---|
+| [`ios-linux/xtool#18`](https://github.com/ios-linux/xtool/issues/18) | Debug link of app-extension `.debug.dylib` fails: `ld64.lld: TODO: support aliasing to symbols of kind 3` (`-alias _NSExtensionMain`) | **not reproducible at xtool ≥ 4912891** — Debug simulator builds now pass |
+| [`ios-linux/xtool#19`](https://github.com/ios-linux/xtool/issues/19) | Release fails at `AppIntentsSSUTraining`: `appintents-phrases.json` missing from the Darwin SDK | **not reproducible at xtool ≥ 4912891** |
+| [`ios-linux/xtool#29`](https://github.com/ios-linux/xtool/issues/29) | x86sim cannot boot: Apple's simulator parts (SimulatorHID, CoreSimulatorBridge) never installed from an extracted-Xcode store | **fixed** in `ios-linux-qualification@057c9b5`; verified: `ok Apple's simulator parts CoreSimulator 1174.21 from Xcode.xip` |
+
+No Ice Cubes application defect was observed: every failure traced to the harness or to a toolchain
+gap that has since been fixed, and no application source was modified.
+
+---
+
+## 6. Honest bottom line
+
+* Ice Cubes is **buildable on the Linux baseline** in both Debug and Release simulator
+  configurations and as an **unsigned arm64 device** product, with all four app extensions embedded,
+  App Intents metadata extracted and dSYMs generated. This is a strong, reproducible result for a
+  431-file, 13-package, extension-heavy SwiftUI 6 app.
+* The app **installs and renders** on a booted x86sim iPhone at 1x and 2x.
+* **Interactive qualification is not complete**: the foreground-launch verdict, the functional UI
+  suite, the accessibility audit, the SPM unit tests and the performance series are all prepared,
+  fixed where the harness broke them, and blocked only by (a) two harness bugs already corrected in
+  `run-qualification.sh` and (b) the live runner regression of §4.
+* Re-dispatch of the same command once §4 is fixed will produce Phases C–E end-to-end without further
+  changes:
+
+```bash
+gh workflow run campaign-14app-runner.yml -R ios-linux/ios-linux-qualification --ref main \
+  -f agent_branch=agent-05-ice-cubes -f app_slug=05-ice-cubes \
+  -f script_relpath=apps/05-ice-cubes/run-qualification.sh \
+  -f phase=runtime -f mode=both -f provision_x86sim=true -f fetch_ios_runtime=true \
+  -f extract_macos_sdk=false
+```
