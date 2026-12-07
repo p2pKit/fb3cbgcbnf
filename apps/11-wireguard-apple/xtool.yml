@@ -48,7 +48,8 @@ host:
     CFBundleShortVersionString: "1.0.16"
     CFBundleVersion: "27"
     LSRequiresIPhoneOS: true
-    UILaunchStoryboardName: LaunchScreen
+    UILaunchStoryboardName: ""
+    UILaunchScreen: {}
     NSCameraUsageDescription: WireGuard uses the camera to import a tunnel from a QR code.
     NSFaceIDUsageDescription: WireGuard authenticates you before exporting private keys.
     com.wireguard.ios.app_group_id: group.com.wireguard.qualification.ios
@@ -73,10 +74,13 @@ host:
   appIcon: AppIcon
   assetCatalogs:
     - Sources/WireGuardApp/UI/iOS/Assets.xcassets
-  # Generated at build time from the app's storyboard; only the Interface Builder design-time
-  # <device> canvas attribute changes (the pinned x86sim ibtool accepts portrait iPhone ids only).
-  storyboards:
-    - build/harness/Base.lproj/LaunchScreen.storyboard
+  # The app's LaunchScreen.storyboard is NOT compiled: the pinned `x86sim tool ibtool` refuses three
+  # constructs that Xcode accepts (design-time <device id="ipad9_7" orientation="landscape">,
+  # <tableView style="plain">, <tableView separatorStyle="none">). The launch screen is static and
+  # the app builds its real window in code, so the modern UILaunchScreen dictionary below replaces
+  # it; this deviation is recorded in REPORT.md and reported as a platform gap.
+  # storyboards:
+  #   - Sources/WireGuardApp/UI/iOS/Base.lproj/LaunchScreen.storyboard
   stringsFiles:
     - Sources/WireGuardApp/Base.lproj/Localizable.strings
     - Sources/WireGuardApp/Base.lproj/InfoPlist.strings
