@@ -10,12 +10,12 @@
     "ios_runtime": "24B8117"
   },
   "status": {
-    "build": "BLOCKED_IBTOOL",
+    "build": "PASS",
     "metal_shaders": "PASS",
-    "runtime": "NOT_RUN",
+    "runtime": "FAIL_STARTUP_GENERATED_ASSET_SYMBOL_NIL",
     "feature": "NOT_EXERCISED",
     "overall": "NOT_QUALIFIED",
-    "latest_attempt": "BLOCKED_ACTOOL_ASSET_SYMBOLS"
+    "latest_attempt": "STARTUP_CRASH_GENERATED_ASSET_SYMBOLS"
   },
   "runs": {
     "final_build_only": "https://github.com/ios-linux/ios-linux-qualification/actions/runs/48009431415",
@@ -25,7 +25,8 @@
     "latest_pr117": "https://github.com/ios-linux/ios-linux-qualification/actions/runs/48039038106",
     "latest_pr118": "https://github.com/ios-linux/ios-linux-qualification/actions/runs/48053356224",
     "pr120_attempt_blocked_by_actool_build": "https://github.com/ios-linux/ios-linux-qualification/actions/runs/48067725074",
-    "build_only_pr121": "https://github.com/ios-linux/ios-linux-qualification/actions/runs/48083083562"
+    "build_only_pr121": "https://github.com/ios-linux/ios-linux-qualification/actions/runs/48083083562",
+    "build_success": "https://github.com/ios-linux/ios-linux-qualification/actions/runs/48119879560"
   },
   "evidence": {
     "metal_probe": "evidence/phase-b-empirical/metal-probe-build.txt",
@@ -34,7 +35,8 @@
     "build_graph": "evidence/build-graph.json",
     "ibtool_datepicker": "evidence/phase-b-empirical/run-48024627256/ibtool-datepicker-excerpt.txt",
     "ibtool_constraint": "evidence/phase-b-empirical/run-48039038106/ibtool-constraint-excerpt.txt",
-    "actool_svg": "evidence/phase-b-empirical/run-48053356224/actool-svg-excerpt.txt"
+    "actool_svg": "evidence/phase-b-empirical/run-48053356224/actool-svg-excerpt.txt",
+    "build_success_crash": "evidence/phase-b-empirical/run-48119879560/build-success-launch-crash.txt"
   },
   "issues": {
     "metal": "https://github.com/ios-linux/xtool/issues/15",

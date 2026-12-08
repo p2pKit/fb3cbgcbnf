@@ -14,10 +14,10 @@
 
 | Dimension | Verdict | Basis |
 |---|---|---|
-| **Build** | **BLOCKED at the resource compiler (Metal now PASSES)** | `xcodebuild -workspace` compiled all 43 projects, 13 shader `.air` files and linked `shaders_metal.metallib`; the build now fails only in `ibtool` on `DirectionView.xib` (`unsupported color ... genericGamma22GrayColorSpace`). |
-| **Runtime** | **NOT TESTED** | No Organic Maps `.app`/`.ipa` was produced; no install, launch or lifecycle was executed. |
-| **Feature** | **NOT EXERCISED** | Feature inventory and a-priori testability recorded; gestures/search/routing/offline maps/simulated location remain unverified. |
-| **Overall** | **NOT QUALIFIED — build blocked** | A build is a precondition for every runtime and feature claim; without it no compatibility statement can be made. |
+| **Build** | **PASS (empirically)** | Full Debug simulator `.app` built (`** BUILD SUCCEEDED **`), with `Info.plist`, 596 KB `shaders_metal.metallib`, widget extension; installed on x86sim. |
+| **Runtime** | **FAIL — startup crash** | App installs and launches, then exits `SIGTRAP` in `GeneratedAssetSymbols.swift:2451` (nil unwrap); no map frame. |
+| **Feature** | **NOT EXERCISED** | App crashes before the map UI; gestures/search/routing/offline maps/simulated location unverified. |
+| **Overall** | **NOT QUALIFIED — startup crash** | Build and install succeed; the app terminates at launch in generated asset symbols. |
 
 No `p2pKit/fb3cbgcbnf` platform defect was filed: the blockers are toolchain capability gaps, not
 reproducible platform bugs that pass the 6-criterion rubric. Two platform-fork capability requests track
@@ -232,6 +232,22 @@ This is a deterministic `actool` **Swift asset-symbol generation** gap (nested `
 imagesets), not the 16 GB OOM signature: the build-only job completed and uploaded evidence.
 The `-jobs 1`/index-store/disk changes are committed for the next run, but they cannot fix missing
 symbols.
+
+### 4.9 Build success and startup crash (run 48119879560)
+
+Run **<https://github.com/ios-linux/ios-linux-qualification/actions/runs/48119879560>**
+(`main@372b9c5`, x86sim PR #124, `phase=all`, `-jobs 1`, `/mnt/c`):
+
+- **`** BUILD SUCCEEDED **`** — complete `Organic Maps (Debug).app` (≈210 MB) with `Info.plist`,
+  `shaders_metal.metallib` (596 KB) and the widget extension.
+- `x86sim install` → **ok**; `x86sim launch` → pid returned.
+- The app then exits `SIGTRAP`:
+  `application:didFinishLaunchingWithOptions` →
+  `GeneratedAssetSymbols.swift:2451: Fatal error: Unexpectedly found nil while unwrapping an Optional value`.
+- No map frame; screenshots show the home screen.
+
+This is an **actool symbol/catalog mismatch**: a generated asset symbol resolves to an image that is
+absent from `Assets.car`. Metal, compilation, linking and installation are all verified.
 
 ### 4.4 Artifacts that were therefore not produced
 

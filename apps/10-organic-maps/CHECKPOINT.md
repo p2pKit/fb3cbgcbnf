@@ -8,7 +8,8 @@ Pinned app revision: `organicmaps/organicmaps@389c466cf6c90d229cf2256b011a822fe6
 | Phase | Status | Evidence |
 |---|---|---|
 | A — source, feature, graphics audit | **COMPLETE** | `FEATURES.md`, `GRAPHICS-AUDIT.md`, `BUILD-ANALYSIS.md`, `evidence/facts.json`, `evidence/build-graph.json`, `evidence/summary.md` |
-| B — build qualification | **BLOCKED at ibtool (Metal PASSES)** | `evidence/phase-b-empirical/run-48009431415/`; runs `48009431415`, `47964655915` |
+| B — build qualification | **PASS (empirically)** | `** BUILD SUCCEEDED **`, full `.app`; run `48119879560` |
+| B2 — launch | **FAIL (startup crash)** | `GeneratedAssetSymbols.swift:2451` nil unwrap (`SIGTRAP`) |
 | C — runtime install/launch/lifecycle | **NOT RUN** | Build stops before a complete `.app`; x86sim device boot was verified (`om10`) |
 | D — UITA journey | **NOT RUN** | Script ready; needs a bootable device |
 | E — 1x/2x performance & stability | **NOT RUN** | `uitest/measure_modes.py` refuses to invent metrics |
@@ -20,7 +21,8 @@ runner `ios-linux/ios-linux-qualification` (`campaign-14app-runner.yml`, `main`)
 pinned xtool/x86sim/actool/UITA and decrypted Xcode 27.2 store, unsets secrets, runs
 `apps/10-organic-maps/run-qualification.sh`, and uploads `$EVIDENCE_DIR`.
 
-- Final build-only run: **<https://github.com/ios-linux/ios-linux-qualification/actions/runs/48009431415>**
+- Build-success run: **<https://github.com/ios-linux/ios-linux-qualification/actions/runs/48119879560>**
+- Earlier build-only run: **<https://github.com/ios-linux/ios-linux-qualification/actions/runs/48009431415>**
 - Metal/PR #104 run: **<https://github.com/ios-linux/ios-linux-qualification/actions/runs/47964655915>**
 - Earlier OOM drops: `47990635296`, `47999543411` (bounded concurrency applied afterwards)
 - Latest attempt `48023936996` aborted in runner provisioning (pin/guard mismatch; fixed upstream).
