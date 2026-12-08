@@ -10,9 +10,9 @@ using standard free `ubuntu-24.04` GitHub-hosted runners.
   `qualify/ios-linux-campaign` (per the campaign's in-repo execution policy)
 - **Status:** **PARTIAL** — Phase A complete; Debug simulator build, install,
   launch, lifecycle and 10/10 stability cycles pass on the golden x86sim stack.
-  Functional UITA coverage is partial (4/16 before harness-selector issues; a
-  hardened rerun is in progress), and Release/device builds remain incomplete on
-  the private runner. See `REPORT.md`.
+  Functional UITA coverage is partial (3–4/16; remaining failures are harness
+  interaction/session issues on the slow 2-core runner, not app crashes), and
+  Release/device builds remain incomplete on the private runner. See `REPORT.md`.
 
 | Document | Contents |
 |---|---|

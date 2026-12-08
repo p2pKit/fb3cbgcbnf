@@ -15,7 +15,7 @@ The private app is **not** run in the public centralized campaign runner; all so
 |---|---|---|
 | **Build qualification** | **PARTIAL — Debug simulator PASS; Release simulator and device IPA not completed** | The Debug ARM64 simulator `.app` was built and structurally verified. Release simulator and arm64 iPhoneOS Release reached a successful Gradle compile, but the private 2 vCPU / 8 GB runner shut down during the xtool link even with a 16 GiB swapfile. |
 | **Runtime / install / launch** | **PASS on the golden stack** | With `x86sim 620e978025` + Mesa lavapipe, the app installs, launches to its first screen, survives terminate/relaunch and background/foreground, and reaches 10/10 stability cycles. |
-| **Functional UI** | **PARTIAL** | The 16-case suite ran; 4/16 passed on 1x (3/16 on 2x) before the first harness-selector failure. The remaining failures are test-driver selector/navigation issues, not observed app crashes; a hardened rerun is in progress. |
+| **Functional UI** | **PARTIAL (3–4/16)** | Across hardened 1x/2x runs, home, tabs, empty state and background/foreground pass. The add-person form reaches the later pickers, but the suite then loses the dialog under the software keyboard/bottom bar on this slow 2-core simulator; later cases cascade into session timeouts. No app crash is observed. |
 | **Performance / stability** | **PASS (metrics captured)** | 10/10 launch/terminate cycles; cold launch 11.9–29.5 s (1x) and 8.0–10.9 s (2x); warm launch 0.6–1.1 s; tap latency ~1–2 s. FPS sampling is unavailable in this x86sim invocation. |
 | **Overall** | **PARTIAL** | Debug app builds, installs and runs; Release/device builds remain incomplete on the private runner and full functional coverage needs the hardened suite result. |
 
@@ -110,11 +110,14 @@ occurs. On both 1x and 2x:
 - app remains foreground and responsive; Kotlin/Native tests **11/11 pass**;
 - 10/10 stability launch/terminate cycles pass.
 
-The 16-case UITA suite ran on the golden stack. 4/16 cases passed on 1x before
-the first selector failure (home, tabs, empty state, background/foreground); the
-remaining failures are test-driver targeting issues (field actionability, tab
-recovery, merged settings-row labels, and a lifecycle parameter rejection) rather
-than app aborts. The suite was hardened and re-run as `47956143246` (earlier attempt `47950643666` hit the UITA 180-minute session cap).
+The 16-case UITA suite ran on the golden stack on both 1x and 2x. 3–4/16 cases
+pass consistently (home, tabs, empty state, background/foreground). The add-person
+form accepts the name/phone/age and the first option pickers; the run then loses
+the picker dialog under the software keyboard/bottom bar on the slow 2-core
+simulator, and the remaining cases cascade into navigation/session timeouts
+(UITA 180-minute cap). Hardened reruns (`47956143246`, `47963353107`,
+`47970606251`) improved field entry but did not complete all 16 cases. No app
+crash, blank screen or first-screen failure was observed on the golden stack.
 
 ### Historical note — prior pinned stack
 

@@ -43,25 +43,21 @@ Results:
 | arm64 iPhoneOS Release `.ipa`/`.dSYM` | **NOT COMPLETED** — runner shutdown during link |
 | Host tests | **PASS** — 32 suites / 290 tests, 0 failures |
 
-## Phases C, D, E — runtime launch failure
+## Phases C, D, E — golden-stack results
 
-Disk cleanup freed the filesystem to 36 GB and the runtime downloaded, decrypted
-and unpacked successfully. The Apple simulator parts were extracted and the
-device booted. Results on both 1x and 2x:
+Golden stack (`x86sim 620e978025` + Mesa lavapipe):
 
-- install: **ok** (68.5 s / 102.4 s);
-- Kotlin/Native tests: **11/11 pass** (1x);
-- app launch: process starts, then **SIGABRT after 57–61 s** without presenting
-  the first screen; accessibility tree remains SpringBoard. This was on the
-  prior pinned stack; golden-stack run `47940523171` was still booting at handoff.
-- cold/warm ready: timed out; 0/10 stability cycles.
+- install: **ok** (57–129 s);
+- cold launch to first screen: **8–36 s**; warm launch **0.4–1.2 s**;
+- terminate/relaunch: **1.8–3.4 s**;
+- Kotlin/Native tests: **11/11 pass**;
+- 10/10 stability cycles pass on 1x and 2x;
+- functional UITA: **3–4/16** (home, tabs, empty state, background/foreground);
+  the rest are harness interaction/session issues on the 2-core runner (picker
+  under the software keyboard, navigation recovery, 180-minute session cap), not
+  app crashes.
 
-Crash evidence: SwiftUI/UIKit layout while inserting the hosted Compose view
-controller, `libc++abi std::terminate` / `__cxa_throw`; immediately preceded by a
-failed `com.apple.metal.simulator` bootstrap lookup (`xpc_error=3`). No Kotlin
-exception is logged. This is a reproducible runtime failure, not a disk issue;
-root cause is not attributed to a specific platform component without a macOS
-reference, so no issue was filed.
+The prior `0b82626e` stack crash is not reproduced on the golden stack.
 
 ## Issue filing
 
