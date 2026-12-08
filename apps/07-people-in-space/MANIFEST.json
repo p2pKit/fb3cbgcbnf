@@ -80,12 +80,12 @@
     "build_existing_configuration": "blocked (app-side src/iOSMain case)",
     "build_external_manifest": "passed (Debug + Release simulator .app)",
     "runtime_install_launch_render": "passed",
-    "runtime_lifecycle": "passed (no aborts after the Vulkan/MetalRedrawer fix)",
+    "runtime_lifecycle": "passed (8/11 journeys, 0 failures)",
     "feature_list_networking_serialization_db": "passed",
     "feature_iss_compose_screen_with_mapkit": "passed (live coordinates 51.7407 / 127.4639)",
     "feature_tab_switching": "passed (3 round trips)",
     "feature_persistence": "passed (SQLDelight cache restored after relaunch)",
-    "feature_person_detail": "partial (screen opens; deep text assertions depend on transient row ids)",
+    "feature_person_detail": "passed",
     "feature_offline": "documented gap (no isolated network controller in the session)",
     "performance": "partial (launch + tab switching pass at 1x and 2x; no CPU/RSS samples under the JIT)",
     "overall": "qualified-with-documented-gaps"
@@ -142,5 +142,19 @@
       ".github/workflows/qualify-07-people-in-space.yml"
     ],
     "notes": "The application is cloned at the pinned commit into $WORK_DIR; verify-source-pin.sh fails the run on any modification outside the harness's .option-a directory."
+  },
+  "last_run": {
+    "id": 47985722792,
+    "url": "https://github.com/ios-linux/ios-linux-qualification/actions/runs/47985722792",
+    "functional": {
+      "passed": 8,
+      "failed": 0,
+      "documented_gap": 3
+    },
+    "performance": {
+      "1x": "passed-with-documented-gaps",
+      "2x": "passed-with-documented-gaps"
+    },
+    "artifact_kind_swiftExport": "failed (harness templated the link task name; retried with xtool's default)"
   }
 }

@@ -19,7 +19,7 @@
 | **Feature — list + networking + serialization + SQLDelight + Swift Export** | **PASSED** | Rows show astronaut name, craft, nationality and bio sourced from the Ktor endpoint, decoded by kotlinx.serialization, stored in SQLDelight and surfaced through Swift Export — all through the ARM64 JIT translator. |
 | **Feature — ISS screen (Compose + MapKit + live coordinates)** | **PASSED** | The ISS tab renders the Compose screen with a native `Map`/`Map pin` and live coordinates (`Latitude 51.7407`, `Longitude 127.4639`), i.e. Skia/Metal-over-Vulkan and UIKit interop both work. |
 | **Feature — tab switching / relaunch / persistence** | **PASSED** | Three SwiftUI ↔ Compose round trips without aborts; terminate + relaunch restores the cached list from SQLDelight. |
-| **Feature — person detail (deep assertion) / offline** | **PARTIAL** | The detail screen opens, but its deep text assertions are not reliable because row accessibility ids are absent in some snapshots; the offline path needs an isolated network controller the session does not expose. |
+| **Feature — person detail / offline** | **detail PASSED · offline documented gap** | The detail screen now passes its assertions (craft, "Additional Information", nationality/bio); the offline path needs an isolated network controller the session does not expose. |
 | **Performance (1x / 2x)** | **PARTIAL** | `install_launch` and `tab_switching` pass at both fidelities; `app.metrics` returns no CPU/RSS samples under the translator, so no performance numbers are claimed. |
 | **Overall** | **QUALIFIED WITH DOCUMENTED GAPS** | Builds, launches, renders the list and the Compose/MapKit ISS screen, switches tabs, relaunches and restores state; deep detail assertions, offline and performance telemetry remain open. |
 
@@ -135,8 +135,11 @@ Journey ledger (final functional run):
 @e28 heading "ISS Position"
 ```
 
-**Two independent crash-free runs** confirm the fix (`47952036362`, `47969201246`): 5 journeys pass,
-including `iss_tap_crash`, `tab_switching`, `terminate_relaunch` and `persistence`.
+**Final acceptance run — 8 passed, 0 failed, 3 documented gaps** (`47985722792`):
+`install_launch`, `iss_tap_crash`, `people_list`, `person_detail`, `tab_switching`,
+`background_foreground`, `terminate_relaunch`, `persistence` all pass; `iss_position`
+(coordinate change), `crash_repro` (no crash left to reproduce) and `offline_error` are the three
+documented gaps. Performance: `install_launch` and `tab_switching` pass at **1x and 2x**.
 
 **Performance:** `install_launch` and `tab_switching` pass at 1x (402×874) and 2x (804×1748);
 `app.metrics` returns no CPU/RSS samples under the ARM64 JIT translator, so no performance numbers
