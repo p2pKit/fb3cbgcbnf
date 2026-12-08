@@ -473,9 +473,10 @@ elif [ -n "${APP_PATH:-}" ] && [ -n "${X86SIM_BIN:-}" ]; then
     "${X86SIM_BIN}" --phone "$DEV" screenshot "$EVIDENCE_DIR/1x-map.png" > /dev/null 2>&1 || true
     "${X86SIM_BIN}" --phone "$DEV" app-state app.organicmaps.debug > "$EVIDENCE_DIR/1x-app-state.txt" 2>&1 || true
     "${X86SIM_BIN}" --phone "$DEV" logs app.organicmaps.debug > "$EVIDENCE_DIR/1x-app.log" 2>&1 || true
-    if ! grep -q 'running' "$EVIDENCE_DIR/1x-app-state.txt" 2>/dev/null; then
+    if ! grep -q 'installed, running' "$EVIDENCE_DIR/1x-app-state.txt" 2>/dev/null; then
       CAPTURE_TIMEOUT=90 run_capture "launch --console (diagnosis)" "$EVIDENCE_DIR/console-1x.log" \
         "${X86SIM_BIN}" --phone "$DEV" launch --console app.organicmaps.debug
+      "${X86SIM_BIN}" --phone "$DEV" logs app.organicmaps.debug > "$EVIDENCE_DIR/1x-app-after.log" 2>&1 || true
       CAPTURE_TIMEOUT=120 run_capture "logs --relaunch (diagnosis)" "$EVIDENCE_DIR/oslog-1x.log" \
         "${X86SIM_BIN}" --phone "$DEV" logs app.organicmaps.debug --relaunch
     fi
