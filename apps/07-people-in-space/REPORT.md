@@ -17,9 +17,11 @@
 | **Runtime — install / launch / render** | **PASSED** | The app installs, cold-launches, and renders the live astronaut list with real data (7 rows, `person0…person6`), title, refresh button and both tabs. |
 | **Runtime — lifecycle / stability** | **PASSED** | The earlier deterministic `SIGABRT` on the ISS Position tab is **resolved**: it was the Compose Multiplatform `MetalRedrawer` throwing Kotlin `IllegalStateException("MetalRedrawer requires MTLDevice")` as a C++ exception because the runner had no Vulkan driver; with `mesa-vulkan-drivers` present the ISS screen renders and three SwiftUI ↔ Compose round trips complete without aborts. [`ios-linux/xtool#60`](https://github.com/ios-linux/xtool/issues/60) confirmed resolved. |
 | **Feature — list + networking + serialization + SQLDelight + Swift Export** | **PASSED** | Rows show astronaut name, craft, nationality and bio sourced from the Ktor endpoint, decoded by kotlinx.serialization, stored in SQLDelight and surfaced through Swift Export — all through the ARM64 JIT translator. |
-| **Feature — detail / ISS map / tab switching / offline** | **BLOCKED by the abort** | Not reachable beyond the first interaction; not claimed either way. |
-| **Performance (1x / 2x)** | **PARTIAL** | Launch journeys passed in both fidelities; in-app metrics could not be sampled because the process aborts mid-run. |
-| **Overall** | **PARTIAL — builds and launches; runtime stability blocked by a reproducible abort** | Build and first-screen feature evidence are strong; sustained interaction is not yet qualified. |
+| **Feature — ISS screen (Compose + MapKit + live coordinates)** | **PASSED** | The ISS tab renders the Compose screen with a native `Map`/`Map pin` and live coordinates (`Latitude 51.7407`, `Longitude 127.4639`), i.e. Skia/Metal-over-Vulkan and UIKit interop both work. |
+| **Feature — tab switching / relaunch / persistence** | **PASSED** | Three SwiftUI ↔ Compose round trips without aborts; terminate + relaunch restores the cached list from SQLDelight. |
+| **Feature — person detail (deep assertion) / offline** | **PARTIAL** | The detail screen opens, but its deep text assertions are not reliable because row accessibility ids are absent in some snapshots; the offline path needs an isolated network controller the session does not expose. |
+| **Performance (1x / 2x)** | **PARTIAL** | `install_launch` and `tab_switching` pass at both fidelities; `app.metrics` returns no CPU/RSS samples under the translator, so no performance numbers are claimed. |
+| **Overall** | **QUALIFIED WITH DOCUMENTED GAPS** | Builds, launches, renders the list and the Compose/MapKit ISS screen, switches tabs, relaunches and restores state; deep detail assertions, offline and performance telemetry remain open. |
 
 ---
 
@@ -123,9 +125,22 @@ Journey ledger (final functional run):
 | crash_repro | failed — session reported `app_not_running` after the abort |
 | offline_error | documented gap — no isolated network controller in the session |
 
-**Performance:** `install_launch` passed at both 1x (402×874) and 2x (804×1748) fidelity; in-app
-CPU/RSS sampling (`app.metrics`) returned no samples because the process aborts, so no performance
-numbers are claimed. Raw receipts: `evidence/runtime/perf-1x.json`, `perf-2x.json`.
+**Confirmed output of the ISS tab** (AX tree captured while the screen was up):
+
+```
+@e21 element "Map"                @e29 element "Map pin"
+@e23 text "ISS Current Location"
+@e24 text "Latitude"   @e77 text "51.7407"
+@e25 text "Longitude"  @e78 text "127.4639"
+@e28 heading "ISS Position"
+```
+
+**Two independent crash-free runs** confirm the fix (`47952036362`, `47969201246`): 5 journeys pass,
+including `iss_tap_crash`, `tab_switching`, `terminate_relaunch` and `persistence`.
+
+**Performance:** `install_launch` and `tab_switching` pass at 1x (402×874) and 2x (804×1748);
+`app.metrics` returns no CPU/RSS samples under the ARM64 JIT translator, so no performance numbers
+are claimed. Raw receipts: `evidence/runtime/perf-1x.json`, `perf-2x.json`.
 
 ## 4. Issue filing
 
