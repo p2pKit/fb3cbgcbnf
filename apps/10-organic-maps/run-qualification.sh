@@ -424,6 +424,8 @@ if [ -n "${BUILT_APP:-}" ] && [ -d "$BUILT_APP" ]; then
   cp -a "$BUILT_APP" "$WORK_DIR/artifacts/OrganicMaps.app"
   BUILT_APP="$WORK_DIR/artifacts/OrganicMaps.app"
   printf '%s\n' "$BUILT_APP" > "$EVIDENCE_DIR/xcodebuild-debug-apps.txt"
+  # Keep a compressed copy for post-run diagnosis.
+  (cd "$(dirname "$BUILT_APP")" && zip -qry "$EVIDENCE_DIR/OrganicMaps.app.zip" "$(basename "$BUILT_APP")") || true
   # Free disk/RAM before booting the simulator.
   rm -rf "$WORK_DIR/dd-debug" "$WORK_DIR/dd-release"
   say "Copied app to $BUILT_APP and removed DerivedData"
@@ -471,6 +473,12 @@ elif [ -n "${APP_PATH:-}" ] && [ -n "${X86SIM_BIN:-}" ]; then
     "${X86SIM_BIN}" --phone "$DEV" screenshot "$EVIDENCE_DIR/1x-map.png" > /dev/null 2>&1 || true
     "${X86SIM_BIN}" --phone "$DEV" app-state app.organicmaps.debug > "$EVIDENCE_DIR/1x-app-state.txt" 2>&1 || true
     "${X86SIM_BIN}" --phone "$DEV" logs app.organicmaps.debug > "$EVIDENCE_DIR/1x-app.log" 2>&1 || true
+    if ! grep -q 'running' "$EVIDENCE_DIR/1x-app-state.txt" 2>/dev/null; then
+      CAPTURE_TIMEOUT=90 run_capture "launch --console (diagnosis)" "$EVIDENCE_DIR/console-1x.log" \
+        "${X86SIM_BIN}" --phone "$DEV" launch --console app.organicmaps.debug
+      CAPTURE_TIMEOUT=120 run_capture "logs --relaunch (diagnosis)" "$EVIDENCE_DIR/oslog-1x.log" \
+        "${X86SIM_BIN}" --phone "$DEV" logs app.organicmaps.debug --relaunch
+    fi
     {
       "${X86SIM_BIN}" --phone "$DEV" tap 200 400 2>&1 || true
       "${X86SIM_BIN}" --phone "$DEV" swipe 200 600 200 300 2>&1 || true
