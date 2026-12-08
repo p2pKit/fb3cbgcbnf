@@ -79,6 +79,9 @@ probe_sh P102_TOOLCHAIN "rustc 1.98.1 + Darwin target + frontend build" 1200 '
 
 probe_sh P103_CARGO_BUILD "cross-compile mobile-release-kit-desktop (aarch64-apple-darwin, debug)" 2400 '
     set -eu
+    macos_sdk=$(find "'"$XCODE_APP_DIR"'/Contents/Developer/Platforms" -maxdepth 5 -type d -name "MacOSX*.sdk" | sort | head -1)
+    echo "macos_sdk=$macos_sdk"
+    [ -n "$macos_sdk" ] || { echo "no MacOSX*.sdk in the store"; exit 1; }
     cat > "$WORK_DIR/clang-darwin" <<EOF
 #!/usr/bin/env bash
 exec $LLVM_HOME/bin/clang --target=arm64-apple-macosx26.0 -isysroot "$macos_sdk" \\
