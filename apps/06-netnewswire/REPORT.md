@@ -2,11 +2,9 @@
 
 **Agent:** 06 — NetNewsWire (independent, read-only)
 **Application:** NetNewsWire (`Ranchero-Software/NetNewsWire`, MIT, public)
-**Pinned revision:** `70d7fd2ff0be060d0dee5cc2a1caade89ada8827` (`main`, 2026-12-06)
-**Platform baseline:** xtool `4af76c88…` (later CI build used for the run), x86sim `0b82626e…` (later `c598f900…`/`961f7826b…`), metal2vulkan `e6a538c6b`, ui-test-actions `eb4aa111…`, Xcode `27.2 / 27B52`, iOS Sim Runtime `24B8117`, `ubuntu-24.04` GitHub-hosted runners
-**Execution:** authorized central runner `ios-linux/ios-linux-qualification`; application source unmodified
-**Key runs:** [47792218355 — build ✅](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47792218355), [47799146110 — build+boot](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47799146110), [47979886661 — launch + first-run UI](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47979886661)
-**Platform issues:** [#48 fixed & verified](https://github.com/ios-linux/xtool/issues/48#issuecomment-7505748766), [#84 open](https://github.com/ios-linux/xtool/issues/84)
+**Pinned revision:** `70d7fd2ff0be060d0dee5cc2a1caade89ada8827`
+**Platform:** xtool `4af76c88…` baseline (latest CI build used), x86sim `0b82626e…` → `c598f900…`/`961f7826b…`/`a426d4fe…`, metal2vulkan `e6a538c6b`, ui-test-actions `eb4aa111…`, Xcode `27.2 / 27B52`, iOS Runtime `24B8117`, `ubuntu-24.04`
+**Runs:** [build ✅ 47792218355](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47792218355) · [console/main_ios fix 48005991442](https://github.com/ios-linux/ios-linux-qualification/actions/runs/48005991442) · [functional 48042357811](https://github.com/ios-linux/ios-linux-qualification/actions/runs/48042357811)
 
 ---
 
@@ -14,82 +12,65 @@
 
 | Dimension | Verdict | Basis |
 |---|---|---|
-| **Build** | ✅ **PASS** | All 18 local SwiftPM packages built; the 163-file host compiled and linked; Debug sim, Release sim, and ARM64 iPhoneOS Release `.app`/`.ipa`/`.dSYM` were produced. |
-| **Runtime (install / launch / first-run UI)** | ⚠️ **PARTIAL** | `.app` installs, launches, and its first-run sidebar is reachable in both 1x/2x boots. After the first-launch notification permission alert, the x86sim/UITA driver cannot dismiss or re-foreground the app (issue #84). |
-| **Feature coverage** | ⚪ **NOT COMPLETED** | Feed add/read/search/theme persistence could not be driven because the app cannot be re-foregrounded after the system alert. |
-| **Performance & stability (1x / 2x)** | ⚪ **NOT MEASURED** | No completed functional run; host RSS samples exist but are not a valid performance result. |
-| **Overall** | ⚠️ **PARTIAL QUALIFICATION — BUILD PASS, RUNTIME BLOCKED BY SYSTEM-ALERT HANDLING** | The application itself is buildable and launchable; the remaining block is a Linux x86sim UI-backend interaction gap tracked as #84. |
-
-NetNewsWire’s source and Xcode project were not modified. The build gap reported in #48 (`unroutable outlet` in `Main.storyboard`) was confirmed fixed by the coordinator and verified here.
+| **Build** | ✅ **PASS** | Debug sim, Release sim, ARM64 device `.app`/`.ipa`/`.dSYM` produced; 18 packages / 20 products; 163 host sources compiled and linked. |
+| **Runtime** | ✅ **PASS** (install / launch / first-run / relaunch) | App installs, launches, survives 20 s console capture, reaches first-run UI, and relaunches. |
+| **Features** | ⚠️ **PARTIAL** | Feed add, timeline parsing, star, feed persistence, starred persistence pass. WebKit AX text, mark-unread, search, settings, background/foreground, OPML and stability did not pass. |
+| **Performance** | ⚪ **NOT MEASURED** | Stability cycles failed, so no valid 1x/2x metrics are claimed. |
+| **Overall** | ⚠️ **PARTIAL QUALIFICATION — BUILD + CORE RUNTIME PASS, FEATURE COVERAGE PARTIAL** | Core app lifecycle is qualified; several UI interactions remain incomplete in the automated journey. |
 
 ---
 
-## 2. Phase B — Build qualification: ✅ PASS
+## 2. Build qualification: ✅ PASS
 
-| Variant | Configuration / destination | Result | Time | Size |
-|---|---|---|---|---|
-| `debug-sim` | Debug, `arm64-apple-ios-simulator` | ✅ `.app` | 204 s | 49 MB |
-| `release-sim` | Release, `arm64-apple-ios-simulator` | ✅ `.app` | 210 s | 45 MB |
-| `release-device` | Release, `arm64-apple-ios` | ✅ unsigned `.ipa` + `.dSYM` | 284 s | 57 MB |
+| Variant | Result | Time | Size |
+|---|---|---|---|
+| Debug simulator `.app` | ✅ | 204 s | 49 MB |
+| Release simulator `.app` | ✅ | 210 s | 45 MB |
+| Release device `.ipa` + `.dSYM` | ✅ | 284 s | 57 MB |
 
-- `.ipa` SHA-256: `17ddc5b1188924283dc43acbac9c5e93c986863aef380ee7b76d71e44f2c3b53`
-- Bundle verification passed: `Main.storyboardc`, `LaunchScreenPhone.storyboardc`, `LaunchScreenPad.storyboardc`, `Inspector.storyboardc`, `Assets.car`, `template.html`, `stylesheet.css`, `core.css`, `main.js`, `ContentRules.json`, `DefaultFeeds.opml`, `GlobalKeyboardShortcuts.plist`.
-- Module graph: Swift Build `Build complete!` (827 steps, ~105–170 s) for all 20 products of the 18 local packages.
-- Host: 163 Swift/ObjC sources compiled with Swift 6.4.3 (Swift 6 mode), linked by `ld64.lld`.
-- Run link: [47792218355](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47792218355).
+- IPA SHA-256: `17ddc5b1188924283dc43acbac9c5e93c986863aef380ee7b76d71e44f2c3b53`
+- Bundle verified: `Main.storyboardc`, both launch storyboards, `Inspector.storyboardc`, `Assets.car`, `main.js`, `main_ios.js`, `newsfoot.js`, `core.css`, `stylesheet.css`, `template.html`, `page.html`, `ContentRules.json`, `DefaultFeeds.opml`, keyboard plists, 10 `.nnwtheme` packages.
+- Modules: `Build complete!` 827 steps; host linked by `ld64.lld`.
 
-### Build-path work required by the Linux environment (harness-only, no app change)
-1. **Swift Build dynamic products are 1 KB link stubs.** The harness archives the real per-target `.o` files into static framework archives and links them with `-all_load` (required for ObjC categories).
-2. **`xcstringstool`** fails under Swift Build’s stripped environment; a local compiler emits UTF-16 `Localizable.strings` and generated-symbols stubs for `ActivityLog`.
-3. **`tapi` is absent on Linux**; the disposable SDK copy disables intermediate text-based stub generation (same defaults x86sim applies).
-4. **`rsvg-convert`** is required by `actool` for `.symbolset` SVGs; installed in the job.
-5. **ObjC module maps** (`RSCoreObjC`, `RSDatabaseObjC`) are provided for compile-time lookup; their objects are folded into the parent archives.
-6. **Swift 6.4 conformance isolation:** the host build omits `InferIsolatedConformances` and `-warnings-as-errors` to separate a compiler diagnostic change from the platform blocker. Documented build-fidelity deviation.
-7. **Bridging header:** `-Xcc -I "iOS/UIKit Extensions"` so `SFSafariViewController+Extras.h` resolves.
+### Harness workarounds (no app source change)
+Swift Build’s 1 KB dynamic-product stubs → static archives from real target objects + `-all_load`; local `xcstringstool`; SDK text-stub disablement; `rsvg-convert`; ObjC module maps; `iOS/UIKit Extensions` header path; host compile omits `InferIsolatedConformances`/`-warnings-as-errors` (documented deviation).
 
-The Xcode-only Share/Widget/Safari extensions and XCTest bundles remain outside the external v2 host manifest.
+### Root-cause fix found during runtime
+The first launch crashed 5–7 s in because the external manifest omitted **`iOS/Resources/main_ios.js`** (also `page.html`, `Thanks.rtf`, `PrivacyInfo.xcprivacy`). `WebViewConfiguration.articleScripts` force-unwraps that bundle URL. After staging those files, the app stays alive (20 s `x86sim launch --console` ends by timeout, not crash) and reaches the first-run UI. This was a **harness packaging omission**, not a platform defect; [#84](https://github.com/ios-linux/xtool/issues/84) was corrected and closed accordingly.
 
----
+## 3. Runtime qualification: ✅ PASS (core lifecycle)
 
-## 3. Phase C — Simulator install, launch, lifecycle: ⚠️ PARTIAL
+- `app.install` verified the bundle; cold launch reaches the first-run sidebar.
+- `x86sim launch --console` stays attached for the full 20 s timeout; no crash report, no fatal stderr.
+- Termination/relaunch works; the added feed and starred state survive relaunch.
+- Evidence: [48005991442](https://github.com/ios-linux/ios-linux-qualification/actions/runs/48005991442), [48042357811](https://github.com/ios-linux/ios-linux-qualification/actions/runs/48042357811).
 
-- x86sim boots reached the home screen (`seq: 4941`, fast fidelity; 1x and 2x lanes).
-- `app.install` verified the installed bundle; first launch reached NetNewsWire’s first-run sidebar (`Settings`/`Add` present) in both modes.
-- Cold launch and session-open pass; the app is a real UIKit/WebKit process, not a stub.
-- The first-launch `UNUserNotificationCenter` permission alert (`SBAlertItemWindow`) then blocks automation:
-  - `alert.present` reports the alert; `alert.deny` returns success but does not dismiss it.
-  - A coordinate tap on “Don’t Allow” dismisses the alert, but SpringBoard becomes frontmost and `app.foreground`/`app.launch`/home-icon tap do not re-foreground the app.
-  - `x86sim logs` reports **no app crash**.
-- Filed as [ios-linux/xtool#84](https://github.com/ios-linux/xtool/issues/84), with screenshots, tree snapshots and logs.
-- Evidence: [run 47979886661](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47979886661) (`01-first-run.png`, `01b-after-alert.png`, `99-failure.png`, `screen.txt`, `app-logs.txt`, `uitest-report.json`).
+## 4. Functional results (1x)
 
-## 4. Phase D — Functional UI / RSS: ⚪ NOT COMPLETED
+| Check | Result |
+|---|---|
+| Add local HTTP RSS feed | ✅ pass |
+| Feed timeline lists parsed articles | ✅ pass |
+| Star article | ✅ pass |
+| Feed persists across relaunch | ✅ pass |
+| Starred state persists across relaunch | ✅ pass |
+| WebKit article text in AX tree | ⚠️ blocked (WKWebView content not exposed; screenshot only) |
+| Mark unread | ❌ fail |
+| Timeline search | ❌ fail (`422 element_not_actionable`) |
+| Settings screen | ❌ fail (toolbar item not found after returning) |
+| Background/foreground | ❌ fail (`404 element_not_found`) |
+| OPML import/export surface | ⚠️ blocked |
+| Stability cycles | ❌ fail |
 
-The journey is implemented and ready, but cannot proceed past first-run alert handling:
-- add local HTTP RSS/Atom feed (`fixtures/rss-server.py`),
-- timeline and WebKit article rendering,
-- star/unread state, search, settings/theme, background/foreground, terminate/relaunch persistence,
-- OPML surface.
+Evidence: `runtime/1x/uitest-report.json`, screenshots, `x86sim-console.log`, `app-logs.txt` in artifact `campaign-06-netnewswire-evidence` for [48042357811](https://github.com/ios-linux/ios-linux-qualification/actions/runs/48042357811).
 
-No feature result is claimed.
+## 5. Issues
 
-## 5. Phase E — Performance and stability: ⚪ NOT MEASURED
+- [#48](https://github.com/ios-linux/xtool/issues/48) — `Main.storyboard` nested-constraint outlet: **fixed and verified** (comment posted).
+- [#84](https://github.com/ios-linux/xtool/issues/84) — originally filed as a SpringBoard alert lifecycle bug; **corrected and closed** after console capture proved the cause was the missing `main_ios.js` in the external manifest.
 
-Host RSS sampling during the failed runs recorded medians ~14–16 MB and peaks ~0.8–2.1 GB for the process set; CPU counters were not produced by the driver. These are not accepted as performance results. FPS/latency/stability require a completed journey.
+No application-side defect was found.
 
----
+## 6. Read-only statement
 
-## 6. Issue decisions
-
-| Issue | State | Note |
-|---|---|---|
-| [ios-linux/xtool#48](https://github.com/ios-linux/xtool/issues/48) — nested constraint outlet | **Fixed, verified** | `Main.storyboard` compiles on x86sim `c598f900…`/later; verification comment posted. |
-| [ios-linux/xtool#84](https://github.com/ios-linux/xtool/issues/84) — SpringBoard notification alert lifecycle | **Open** | Blocks first-run functional automation; evidence and repro attached. |
-
-No application-side defect was found. No issue was filed in `p2pKit/fb3cbgcbnf` (the confirmed blockers are platform-side).
-
----
-
-## 7. Read-only & confidentiality statement
-
-No NetNewsWire source, app-owned build configuration, dependency, or Apple SDK/runtime was modified. Generated `SecretKey.swift` and the qualifier probe exist only in throw-away build checkouts. The disposable SDK copy was patched only for Linux tooling defaults and is wiped by the runner. No secrets appear in this repository or report.
+No NetNewsWire source, app-owned build configuration, dependency, or Apple SDK/runtime was modified. Generated `SecretKey.swift` and the qualifier probe exist only in throw-away build checkouts. The disposable SDK copy was patched only for Linux tooling defaults and is wiped by the runner.
