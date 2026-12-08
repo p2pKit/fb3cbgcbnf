@@ -1165,6 +1165,22 @@ if [[ -x "${X86SIM_BIN:-}" ]]; then
       grep -iE "error:|fatal error|BUILD FAILED|The following build commands failed" "$EV/logs/12d-xcodebuild-build.log" | tail -25
     fi
   } 2>&1 | tee "$EV/logs/12-xcodebuild-summary.log"
+
+  # Preserve the built bundle, then free the build tree before the simulator boots: three
+  # hosted-runner jobs died at ~64 min when the 27 GB runtime was fetched and booted while
+  # DerivedData (several GB) stayed resident.
+  if [[ -n "${XCB_APP_PATH:-}" && -d "${XCB_APP_PATH:-/nonexistent}" ]]; then
+    mkdir -p "$WK/app-copy"
+    cp -a "$XCB_APP_PATH" "$WK/app-copy/VLC.app" 2>/dev/null || true
+    if [[ -d "$WK/app-copy/VLC.app" ]]; then
+      XCB_APP_PATH="$WK/app-copy/VLC.app"
+      record xcodebuild_app_copy "$XCB_APP_PATH"
+      du -sh "$XCB_APP_PATH" 2>&1 | tee -a "$EV/logs/12z-app-copy.log"
+    fi
+    rm -rf "$WK/vlc-build/DerivedData" 2>/dev/null || true
+    sync || true
+    df -h / 2>&1 | tee -a "$EV/logs/12z-app-copy.log"
+  fi
 else
   echo "x86sim unavailable; workspace build not attempted" | tee "$EV/logs/12-x86sim-missing.log"
 fi
