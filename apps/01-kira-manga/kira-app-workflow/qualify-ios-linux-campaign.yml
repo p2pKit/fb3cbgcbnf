@@ -364,6 +364,26 @@ jobs:
         with:
           version: 1.4.0
 
+      # AppRun picks Darling's userns mode from an `unshare -r -m` probe. Ubuntu 24.04 hosted
+      # runners reset kernel.apparmor_restrict_unprivileged_userns to 1 per job, so it must be
+      # cleared BEFORE any x86sim/AppRun call (including `x86sim-ci.sh install`), or AppRun caches
+      # mode=system and the check reports "FAIL Darling: not installed yet".
+      - name: Enable unprivileged user namespaces for Darling (before any x86sim call)
+        run: |
+          set -euo pipefail
+          restriction=/proc/sys/kernel/apparmor_restrict_unprivileged_userns
+          echo "apparmor_restrict_unprivileged_userns=$(cat "$restriction" 2>/dev/null || echo n/a)"
+          if [[ -r "$restriction" ]] && [[ "$(cat "$restriction")" != 0 ]]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+          unshare -r -m -p -f --mount-proc true
+          echo "userns probe: ok"
+          echo "apparmor_restrict_unprivileged_userns=$(cat "$restriction" 2>/dev/null || echo n/a)"
+          {
+            echo "X86SIM_DARLING_MODE=userns"
+            echo "X86SIM_RESTORE_USERNS=1"
+          } >> "$GITHUB_ENV"
+
       - name: Linux runtime prerequisites
         run: |
           set -euo pipefail
