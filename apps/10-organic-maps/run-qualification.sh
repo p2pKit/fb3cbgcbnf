@@ -394,6 +394,16 @@ if [ -d "$OM_DIR/xcode/omim.xcworkspace" ]; then
       xcodebuild build -workspace xcode/omim.xcworkspace -scheme OMaps -configuration Debug \
         -sdk iphonesimulator -arch arm64 -derivedDataPath "$DERIVED_DEBUG" -jobs 2 \
         CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= ONLY_ACTIVE_ARCH=YES
+    if ! grep -q '\[exit=0\]' "$EVIDENCE_DIR/xcodebuild-debug.log" \
+         && grep -q 'no source file matched' "$EVIDENCE_DIR/xcodebuild-debug.log"; then
+      say "Retrying without app-icon compilation (x86sim actool placeholder-icon bug)"
+      CAPTURE_TIMEOUT=3000 run_capture "xcodebuild Debug (no icon fallback)" \
+        "$EVIDENCE_DIR/xcodebuild-debug-noicon.log" \
+        xcodebuild build -workspace xcode/omim.xcworkspace -scheme OMaps -configuration Debug \
+          -sdk iphonesimulator -arch arm64 -derivedDataPath "$DERIVED_DEBUG" -jobs 2 \
+          CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= ONLY_ACTIVE_ARCH=YES \
+          ASSETCATALOG_COMPILER_APPICON_NAME=
+    fi
     find "$DERIVED_DEBUG" -name '*.app' -type d -maxdepth 8 2>/dev/null | head -5 \
       > "$EVIDENCE_DIR/xcodebuild-debug-apps.txt"
   )
