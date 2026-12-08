@@ -416,6 +416,16 @@ if [ -d "$OM_DIR/xcode/omim.xcworkspace" ]; then
       > "$EVIDENCE_DIR/xcodebuild-release-apps.txt"
   fi
 fi
+if [ -n "${BUILT_APP:-}" ] && [ -d "$BUILT_APP" ]; then
+  mkdir -p "$WORK_DIR/artifacts"
+  rm -rf "$WORK_DIR/artifacts/OrganicMaps.app"
+  cp -a "$BUILT_APP" "$WORK_DIR/artifacts/OrganicMaps.app"
+  BUILT_APP="$WORK_DIR/artifacts/OrganicMaps.app"
+  printf '%s\n' "$BUILT_APP" > "$EVIDENCE_DIR/xcodebuild-debug-apps.txt"
+  # Free disk/RAM before booting the simulator.
+  rm -rf "$WORK_DIR/dd-debug" "$WORK_DIR/dd-release"
+  say "Copied app to $BUILT_APP and removed DerivedData"
+fi
 say "xcodebuild Debug app: ${BUILT_APP:-none}"
 grep -nE "CompileMetalFile|unable to spawn process 'metal'|BUILD (SUCCEEDED|FAILED)" \
   "$EVIDENCE_DIR/xcodebuild-debug.log" "$EVIDENCE_DIR/xcodebuild-release.log" \
