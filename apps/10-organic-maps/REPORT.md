@@ -200,6 +200,21 @@ Run **<https://github.com/ios-linux/ios-linux-qualification/actions/runs/4805335
 
 Next gap: **SVG intrinsic size from `dp` units / `viewportWidth`+`viewportHeight` without `viewBox`**.
 
+### 4.7 Runner-side actool build failure on PR #120 (run 48067725074)
+
+Attempt **<https://github.com/ios-linux/ios-linux-qualification/actions/runs/48067725074>**
+(`main@c6d23ae`, x86sim PR #120) failed *before* the app script, while the runner builds its actool
+helper from the pinned x86sim checkout:
+
+```
+CatalogMerge.swift:196:31: error: binary operator '==' cannot be applied to two 'CatalogMerge.ImageContainer' operands
+CatalogMerge.swift:213:31: error: same
+error: Build failed
+```
+
+The pinned `fe27cf05` actool package does not compile with the runner's Swift toolchain; no Organic
+Maps build occurred. This is a CI/toolchain-pin regression, not an app or Metal issue.
+
 ### 4.4 Artifacts that were therefore not produced
 
 Organic Maps Debug/Release simulator `.app`, ARM64 device `.ipa`/`.dSYM`, C++ unit test binaries and

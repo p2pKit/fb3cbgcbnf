@@ -26,8 +26,9 @@ pinned xtool/x86sim/actool/UITA and decrypted Xcode 27.2 store, unsets secrets, 
 - Latest attempt `48023936996` aborted in runner provisioning (pin/guard mismatch; fixed upstream).
 - Run `48024627256` (PR #116): color fixed; stopped at `<datePicker>`/`<locale>`.
 - Run `48039038106` (PR #117): `<datePicker>` fixed; stopped at constraint `customClass`.
-- Run `48053356224` (main@ff65d8f, PR #118): constraint fixed; **Metal PASS**;
-  build stops in `actool` on `ic_placepage_bus.svg` (`24dp` + `viewportWidth`/`Height`, no `viewBox`).
+- Run `48053356224` (PR #118): constraint fixed; SVG `dp`/viewport gap.
+- Run `48067725074` (main@c6d23ae, PR #120): runner's actool build fails to compile
+  (`ImageContainer == ImageContainer`); app script never ran.
 - Artifact: `campaign-10-organic-maps-evidence` (7-day retention)
 
 ## Empirical results
