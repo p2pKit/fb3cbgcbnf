@@ -354,6 +354,52 @@ PYORD
   echo "--- T1 first errors ---"; grep -E ": error:" "$D5/T1_inline_union.log" | head -4
   echo "--- T3b first errors ---"; grep -E ": error:" "$D5/T3b_manual_property.log" | head -4
 
+
+  # ---------------- Round 6: source-level simulation of AppEntityMacro changes -------
+  say "DIAG round 6: R6a-R6f (both macros live)"
+  D6="$D/round6"; mkdir -p "$D6"
+  python3 "$APP/scripts/diag-round6-gen.py" "$D4/Repro4.swift" "$D6"
+
+  run6() {
+    timeout 300 "$SWIFTC" -typecheck -sdk "$SDKROOT_SIM" -target arm64-apple-ios15.0-simulator \
+      -swift-version 5 -module-name Repro6 -resource-dir "$SWIFT_RD" \
+      -Xcc -resource-dir -Xcc "$CLANG_RD" -load-plugin-executable "$PLUGIN" \
+      -Xfrontend -enable-cross-import-overlays -Xfrontend -dump-macro-expansions \
+      "$D6/$1.swift" > "$D6/$1.log" 2>&1
+    local rc=$?
+    local errs ep
+    errs=$(grep -c ': error:' "$D6/$1.log")
+    ep=$(grep -c 'EntityProperty.*_IntentValue' "$D6/$1.log")
+    echo "$1 rc=$rc errors=$errs entityproperty_intentvalue=$ep"
+  }
+
+  for f in R6a_at_property R6b_explicit_ep R6c_no_ep_on_entity_refs \
+           R6d_no_ep_anywhere R6e_sendable_only R6f_property_only_on_refs; do
+    run6 "$f"
+  done 2>&1 | tee "$D6/01-matrix.txt"
+
+  echo "--- R6d errors (if any) ---"; grep -E ': error:' "$D6/R6d_no_ep_anywhere.log" | head -6
+  echo "--- R6e errors (if any) ---"; grep -E ': error:' "$D6/R6e_sendable_only.log" | head -6
+
+  # VLC source scan: does anything touch $artists / $album / $title / $name or these entities?
+  say "DIAG round 6b: VLC projected-value / entity usage scan"
+  VLC="$WK/vlc-ios"
+  if [[ ! -d "$VLC/.git" ]]; then
+    git init -q "$VLC" 2>/dev/null || true
+    ( cd "$VLC" && git remote add origin https://github.com/videolan/vlc-ios.git 2>/dev/null || true
+      git fetch -q --depth 1 origin "$APP_PIN" && git checkout -q FETCH_HEAD ) 2>&1 | tail -2
+  fi
+  {
+    echo "=== entity type references ==="
+    for t in SongEntity AlbumEntity ArtistEntity AudioItem PlaylistOwner; do
+      echo "$t: $(grep -rl "\b$t\b" "$VLC/Sources" --include=*.swift 2>/dev/null | wc -l) files"
+    done
+    echo "=== projected values (\$artists/\$album/\$title/\$name) ==="
+    grep -rnE '\$artists|\$album\b|\$title\b|\$name\b' "$VLC/Sources" --include=*.swift 2>/dev/null | head -20 || echo "none"
+    echo "=== @Property / @EntityProperty in the app ==="
+    grep -rn "@Property\|@EntityProperty" "$VLC/Sources" --include=*.swift 2>/dev/null | head -20 || echo "none"
+  } 2>&1 | tee "$D6/02-vlc-usage.txt"
+
   say "DIAG done: see $D/"
   exit 0
 fi
