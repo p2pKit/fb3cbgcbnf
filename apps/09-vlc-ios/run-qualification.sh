@@ -322,6 +322,38 @@ PYORD
   echo "--- expansions mentioning _IntentValue/EntityProperty (v1) ---"
   grep -n -B2 -A6 "_IntentValue\|EntityProperty" "$D4/v1_full.log" | head -40 || true
 
+
+  # ---------------- Round 5: micro-bisect (no macro rebuild) ------------------
+  say "DIAG round 5: T1-T5 union/entity conformance bisect"
+  D5="$D/round5"; mkdir -p "$D5"
+  {
+    echo "=== protocol AppUnionValue ==="
+    grep -n -A12 "public protocol AppUnionValue" "$IF" | head -30
+    echo "=== protocol AppUnionValueCasesProviding ==="
+    grep -n -A12 "protocol AppUnionValueCasesProviding" "$IF" | head -30
+  } 2>&1 | tee "$D5/00-union-protocols.txt"
+  SWIFTC=/usr/share/swift/usr/bin/swiftc
+  SWIFT_RD="${SWIFT_SDK_BUNDLE:-}/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift"
+  CLANG_RD="${SWIFT_SDK_BUNDLE:-}/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/clang"
+  PLUGIN="${SWIFT_SDK_BUNDLE:-}/OpenAppleMacrosServer#AppIntentsMacros"
+  python3 "$APP/scripts/diag-round5-gen.py" "$D4/Repro4.swift" "$D5"
+  run5() {
+    timeout 300 "$SWIFTC" -typecheck -sdk "$SDKROOT_SIM" -target arm64-apple-ios15.0-simulator \
+      -swift-version 5 -module-name Repro5 -resource-dir "$SWIFT_RD" \
+      -Xcc -resource-dir -Xcc "$CLANG_RD" -load-plugin-executable "$PLUGIN" \
+      -Xfrontend -enable-cross-import-overlays \
+      "$D5/$1.swift" > "$D5/$1.log" 2>&1
+    echo "$1 rc=$? errors=$(grep -c ': error:' "$D5/$1.log")"
+  }
+  {
+    for f in T1_inline_union T2a_ivr_only T2b_union_only T2c_empty_body T2d_no_cases \
+             T4_two_extensions T3_manual_entity_ext T3b_manual_property T5_no_available; do
+      run5 "$f"
+    done
+  } 2>&1 | tee "$D5/01-matrix.txt"
+  echo "--- T1 first errors ---"; grep -E ": error:" "$D5/T1_inline_union.log" | head -4
+  echo "--- T3b first errors ---"; grep -E ": error:" "$D5/T3b_manual_property.log" | head -4
+
   say "DIAG done: see $D/"
   exit 0
 fi
