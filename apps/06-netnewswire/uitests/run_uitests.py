@@ -260,7 +260,7 @@ def main() -> int:
             {"role": "TextField"},
         ), timeout_ms=10000)
         reply(ui, "element.click", {"selector": field})
-        reply(ui, "text.insert", {"text": args.feed_url, "replace": True})
+        reply(ui, "text.replace", {"text": args.feed_url})
         click_first(ui, selectors(
             {"label": "Add", "within": {"role": "navigationbar"}},
             {"label": "Add", "within": {"role": "NavigationBar"}},
@@ -337,7 +337,7 @@ def main() -> int:
                 {"role": "searchfield"},
                 {"label_contains": "Search Articles"},
             ))
-            reply(ui, "text.insert", {"text": "Swift Concurrency", "replace": True})
+            reply(ui, "text.replace", {"text": "Swift Concurrency"})
             wait_element(ui, selectors({"label_contains": "Swift Concurrency Notes"}), timeout_ms=20000)
             add("timeline search", "pass", started)
         except Exception as error:  # noqa: BLE001
