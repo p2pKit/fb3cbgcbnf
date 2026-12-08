@@ -10,9 +10,9 @@ Verdicts live in [`REPORT.md`](./REPORT.md).
 |---|---|---|
 | A — source & feature inspection | **complete** | `FEATURE_INVENTORY.md`, `PROVENANCE.json`, `xtool.yml`, suite |
 | B — build qualification | **passed** (external manifest + pinned integration) | runs `47834223901`, `47816213089`; `evidence/runtime/app-inspection.txt` |
-| C — install / launch / render | **passed**, lifecycle **failed** | AX snapshot with 7 astronaut rows; `evidence/runtime/ax-people-list-final4.txt` |
-| D — functional UI | **partial** | first screen verified; later journeys blocked by the abort |
-| E — performance / stability | **partial** | launch passed at 1x and 2x; no CPU/RSS samples (process aborts) |
+| C — install / launch / render | **passed** | AX snapshot with 7 astronaut rows; ISS screen with Map + live coordinates; `evidence/runtime/` |
+| D — functional UI | **passed with gaps** | 6/11 journeys pass (list, ISS+map, tabs, relaunch, persistence); detail deep-asserts and offline are gaps |
+| E — performance / stability | **partial** | launch + tab switching pass at 1x and 2x; `app.metrics` returns no samples under the translator |
 
 ## Blocker history (all but the last resolved or handed off)
 

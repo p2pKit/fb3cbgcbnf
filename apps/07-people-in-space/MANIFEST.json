@@ -71,25 +71,50 @@
       "offline_error",
       "metrics"
     ],
-    "fidelity_modes": ["1x (402x874)", "2x (804x1748)"]
+    "fidelity_modes": [
+      "1x (402x874)",
+      "2x (804x1748)"
+    ]
   },
   "verdicts": {
-    "build_existing_configuration": "blocked",
-    "build_external_manifest": "passed",
+    "build_existing_configuration": "blocked (app-side src/iOSMain case)",
+    "build_external_manifest": "passed (Debug + Release simulator .app)",
     "runtime_install_launch_render": "passed",
-    "runtime_lifecycle": "passed",
+    "runtime_lifecycle": "passed (no aborts after the Vulkan/MetalRedrawer fix)",
     "feature_list_networking_serialization_db": "passed",
-    "feature_iss_compose_screen": "passed",
-    "feature_tab_switching": "passed",
-    "feature_persistence": "passed",
-    "performance": "partial",
+    "feature_iss_compose_screen_with_mapkit": "passed (live coordinates 51.7407 / 127.4639)",
+    "feature_tab_switching": "passed (3 round trips)",
+    "feature_persistence": "passed (SQLDelight cache restored after relaunch)",
+    "feature_person_detail": "partial (screen opens; deep text assertions depend on transient row ids)",
+    "feature_offline": "documented gap (no isolated network controller in the session)",
+    "performance": "partial (launch + tab switching pass at 1x and 2x; no CPU/RSS samples under the JIT)",
     "overall": "qualified-with-documented-gaps"
   },
   "issues": [
-    {"repo": "ios-linux/xtool", "number": 17, "state": "resolved", "title": "Kotlin 2.5 Apple linking on Linux"},
-    {"repo": "ios-linux/xtool", "number": 41, "state": "resolved", "title": "Swift Export packaging on Linux"},
-    {"repo": "ios-linux/xtool", "number": 50, "state": "open", "title": "actool fails when an asset catalog compiles to nothing"},
-    {"repo": "ios-linux/xtool", "number": 60, "state": "resolved", "title": "SIGABRT on ISS Position tab (MetalRedrawer required MTLDevice; fixed by mesa-vulkan-drivers)"}
+    {
+      "repo": "ios-linux/xtool",
+      "number": 17,
+      "state": "resolved",
+      "title": "Kotlin 2.5 Apple linking on Linux"
+    },
+    {
+      "repo": "ios-linux/xtool",
+      "number": 41,
+      "state": "resolved",
+      "title": "Swift Export packaging on Linux"
+    },
+    {
+      "repo": "ios-linux/xtool",
+      "number": 50,
+      "state": "open",
+      "title": "actool fails when an asset catalog compiles to nothing"
+    },
+    {
+      "repo": "ios-linux/xtool",
+      "number": 60,
+      "state": "resolved",
+      "title": "SIGABRT on ISS Position tab (MetalRedrawer required MTLDevice; fixed by mesa-vulkan-drivers)"
+    }
   ],
   "evidence": {
     "directory": "apps/07-people-in-space/evidence",
