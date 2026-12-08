@@ -1066,7 +1066,7 @@ if [[ -x "${X86SIM_BIN:-}" ]]; then
   measure 12d-xcodebuild-build "$WK/vlc-build" -- "${XCB_ENV[@]}" "${XCB_IBTOOL[@]}" \
     "$X86SIM_BIN" tool xcodebuild -workspace VLC.xcworkspace -scheme VLC-iOS-no-watch \
     -configuration Debug -sdk iphonesimulator -destination "generic/platform=iOS Simulator" \
-    ENABLE_DEBUG_DYLIB=NO CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+    ENABLE_DEBUG_DYLIB=NO CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=YES CODE_SIGN_IDENTITY=- GROUP_IDENTIFIER=group.com.example.vlc-ios \
     -derivedDataPath "$WK/vlc-build/DerivedData" -jobs 2 ONLY_ACTIVE_ARCH=YES SWIFT_ENABLE_EXPLICIT_MODULES=YES DEBUG_INFORMATION_FORMAT=dwarf build \
     2>&1 | tee "$EV/logs/12d-xcodebuild-build.console.log"
   XCB_RC=$(rc_of 12d-xcodebuild-build)
@@ -1084,7 +1084,7 @@ if [[ -x "${X86SIM_BIN:-}" ]]; then
       -configuration Debug -sdk iphonesimulator -destination "generic/platform=iOS Simulator" \
       "ASSETCATALOG_COMPILER_APPICON_NAME=" \
       "EXCLUDED_SOURCE_FILE_NAMES=VLC26.icon VLC26-christmas.icon VLC26-dev-blue.icon" \
-      ENABLE_DEBUG_DYLIB=NO CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+      ENABLE_DEBUG_DYLIB=NO CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=YES CODE_SIGN_IDENTITY=- GROUP_IDENTIFIER=group.com.example.vlc-ios \
       -derivedDataPath "$WK/vlc-build/DerivedData" -jobs 2 ONLY_ACTIVE_ARCH=YES SWIFT_ENABLE_EXPLICIT_MODULES=YES DEBUG_INFORMATION_FORMAT=dwarf build \
       2>&1 | tee "$EV/logs/12d2-xcodebuild-icon-fallback.console.log"
     XCB2_RC=$(rc_of 12d2-xcodebuild-icon-fallback)
@@ -1101,7 +1101,7 @@ if [[ -x "${X86SIM_BIN:-}" ]]; then
         -configuration Debug -sdk iphonesimulator -destination "generic/platform=iOS Simulator" \
         "ASSETCATALOG_COMPILER_APPICON_NAME=" "ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME=" \
         "EXCLUDED_SOURCE_FILE_NAMES=*.icon" \
-        ENABLE_DEBUG_DYLIB=NO CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+        ENABLE_DEBUG_DYLIB=NO CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=YES CODE_SIGN_IDENTITY=- GROUP_IDENTIFIER=group.com.example.vlc-ios \
         -derivedDataPath "$WK/vlc-build/DerivedData" -jobs 2 ONLY_ACTIVE_ARCH=YES SWIFT_ENABLE_EXPLICIT_MODULES=YES DEBUG_INFORMATION_FORMAT=dwarf build \
         2>&1 | tee "$EV/logs/12d3-xcodebuild-icon-off.console.log"
       XCB3_RC=$(rc_of 12d3-xcodebuild-icon-off)
@@ -1165,6 +1165,25 @@ if [[ -x "${X86SIM_BIN:-}" ]]; then
       grep -iE "error:|fatal error|BUILD FAILED|The following build commands failed" "$EV/logs/12d-xcodebuild-build.log" | tail -25
     fi
   } 2>&1 | tee "$EV/logs/12-xcodebuild-summary.log"
+
+  # Signing/entitlements evidence: VLC reads its App Group at launch, so a bundle without
+  # com.apple.security.application-groups cannot start.
+  if [[ -n "${XCB_APP_PATH:-}" && -d "${XCB_APP_PATH:-/nonexistent}" ]]; then
+    {
+      echo "app=$XCB_APP_PATH"
+      echo "codesign: $(command -v codesign || echo absent)"
+      echo "rcodesign: $(command -v rcodesign || echo absent)"
+      echo "x86sim tool list:"; "$X86SIM_BIN" tool --help 2>&1 | head -10 || true
+      for tool in codesign rcodesign; do
+        if command -v "$tool" >/dev/null 2>&1; then
+          echo "--- $tool -d --entitlements ---"
+          "$tool" -d --entitlements :- "$XCB_APP_PATH" 2>&1 | head -30 || true
+        fi
+      done
+      echo "--- embedded.mobileprovision? ---"; ls -l "$XCB_APP_PATH/embedded.mobileprovision" 2>&1 | head -2
+    } 2>&1 | tee "$EV/logs/12y-entitlements.log"
+  fi
+
 
   # Preserve the built bundle, then free the build tree before the simulator boots: three
   # hosted-runner jobs died at ~64 min when the 27 GB runtime was fetched and booted while
