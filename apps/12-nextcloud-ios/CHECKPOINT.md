@@ -5,10 +5,10 @@
 | Phase | State | Evidence |
 |---|---|---|
 | A — Source & feature inspection | **Complete** | `audit.json`, `AUDIT-SUMMARY.md`, `INVENTORY.md`, `BUILD-AUDIT.md`, generated `xtool.yml`; public audit run [47728165244](https://github.com/p2pKit/fb3cbgcbnf/actions/runs/47728165244) |
-| B — Build qualification | **PASSED** | Run [47843177374](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47843177374) produced Debug/Release `.app`, 107 MB unsigned `.ipa`, and `.xcarchive` with app + extension dSYMs; unit tests blocked by missing XCTRunner (#46); newest pin has a custom-colour symbol gap (#76). |
-| C — Install / launch / lifecycle | **PARTIAL** | x86sim installed `Nextcloud.app` and launched pid 4057; 1x/2x screenshots captured |
-| D — UITA feature testing | **HARNESS FAIL then fixed; rerun blocked** | First journey used unsupported `element.*`; rewritten to x86sim CLI; rerun blocked by #76 |
-| E — 1x/2x performance & stability | **PARTIAL** | 1x/2x screenshots + app-state/CPU/RSS captured; no full timing matrix |
+| B — Build qualification | **PASSED** | Run [47843177374](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47843177374) produced Debug/Release `.app`, 107 MB unsigned `.ipa`, and `.xcarchive` with app + extension dSYMs; unit tests blocked by missing XCTRunner (#46); latest pin rebuild also passes (run 48017683464). |
+| C — Install / launch / lifecycle | **PASSED** | App installed, ad-hoc signed with app-group entitlements, launched in front; 1x/2x screenshots; 2x process 979 MB / 7% CPU |
+| D — UITA feature testing | **PARTIAL (4/8)** | Passed: auth, remote browse, text QuickLook, File Provider/Files app. Failed: PDF viewer close, then image/create-folder/offline cascade; upload/suspension skipped |
+| E — 1x/2x performance & stability | **PARTIAL** | 1x/2x screenshots; 2x 979 MB / 7% CPU; video failed (no ffmpeg); no full timing matrix |
 
 ## Current blocker chain (empirical)
 

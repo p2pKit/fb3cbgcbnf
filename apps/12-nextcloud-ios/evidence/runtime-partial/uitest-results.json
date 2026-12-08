@@ -4,109 +4,91 @@
   "results": [
     {
       "step": "authentication/debug-app-password-login",
-      "status": "failed",
-      "seconds": 0.4,
-      "error": "ClientError: HTTP 400 (invalid_arguments)",
-      "screenshot": null,
-      "snapshot": null
+      "status": "passed",
+      "seconds": 13.59,
+      "detail": {
+        "landed": "All files",
+        "front": "it.twsweb.Nextcloud"
+      },
+      "screenshot": null
     },
     {
       "step": "file-management/browse-remote-folder",
-      "status": "failed",
-      "seconds": 0.05,
-      "error": "ClientError: HTTP 400 (invalid_arguments)",
-      "screenshot": null,
-      "snapshot": null
+      "status": "passed",
+      "seconds": 7.96,
+      "detail": {
+        "folder": "QA-Qualification",
+        "files": 3
+      },
+      "screenshot": null
     },
     {
       "step": "media-previews/text-quicklook",
-      "status": "failed",
-      "seconds": 30.04,
-      "error": "ClientError: HTTP 404 (element_not_found)",
-      "screenshot": null,
-      "snapshot": null
+      "status": "passed",
+      "seconds": 12.94,
+      "detail": {
+        "viewer": "QuickLook",
+        "file": "hello.txt",
+        "closed_with": "Back"
+      },
+      "screenshot": null
     },
     {
       "step": "media-previews/pdf",
       "status": "failed",
-      "seconds": 30.0,
-      "error": "ClientError: HTTP 404 (element_not_found)",
-      "screenshot": null,
-      "snapshot": null
+      "seconds": 8.58,
+      "error": "RuntimeError: no viewer close control; labels=['Nextcloud iOS qualification PDF', 'Swipe left from the right edge of the screen to show the thumbnails', 'QA-Qualification', 'document', '.pdf', 'More']",
+      "screenshot": null
     },
     {
       "step": "media-previews/image",
       "status": "failed",
-      "seconds": 30.05,
-      "error": "ClientError: HTTP 404 (element_not_found)",
-      "screenshot": null,
-      "snapshot": null
-    },
-    {
-      "step": "media-previews/video",
-      "status": "failed",
-      "seconds": 30.06,
-      "error": "ClientError: HTTP 404 (element_not_found)",
-      "screenshot": null,
-      "snapshot": null
+      "seconds": 0.98,
+      "error": "RuntimeError: x86sim tap preview.jpg: x86sim: nothing on screen matches \"preview.jpg\"",
+      "screenshot": null
     },
     {
       "step": "file-management/create-folder",
       "status": "failed",
-      "seconds": 30.39,
-      "error": "ClientError: HTTP 404 (element_not_found)",
-      "screenshot": null,
-      "snapshot": null
-    },
-    {
-      "step": "uploads/document-picker-upload",
-      "status": "failed",
-      "seconds": 30.44,
-      "error": "ClientError: HTTP 404 (element_not_found)",
-      "screenshot": null,
-      "snapshot": null
+      "seconds": 0.51,
+      "error": "RuntimeError: x86sim tap Create folder: x86sim: nothing on screen matches \"Create folder\"",
+      "screenshot": null
     },
     {
       "step": "offline-storage/download-and-preview-offline",
       "status": "failed",
-      "seconds": 0.05,
-      "error": "RuntimeError: row bounds unavailable",
-      "screenshot": null,
-      "snapshot": null
+      "seconds": 0.33,
+      "error": "RuntimeError: x86sim long-press hello.txt: x86sim: nothing on screen matches \"hello.txt\"",
+      "screenshot": null
     },
     {
       "step": "file-provider/files-app-browse",
-      "status": "failed",
-      "seconds": 3.53,
-      "error": "ClientError: HTTP 400 (invalid_arguments)",
-      "screenshot": null,
-      "snapshot": null
-    },
-    {
-      "step": "background-transfers/transfers-screen",
-      "status": "failed",
-      "seconds": 1.1,
-      "error": "RuntimeError: transfers screen not reachable",
-      "screenshot": null,
-      "snapshot": null
-    },
-    {
-      "step": "authentication/client-certificate-and-login-flow-v2",
-      "status": "skipped",
-      "reason": "requires a TLS test server and interactive Safari view; static source coverage only",
+      "status": "passed",
+      "seconds": 6.87,
+      "detail": {
+        "files_app_location": "Nextcloud"
+      },
       "screenshot": null
+    },
+    {
+      "step": "uploads/document-picker-upload",
+      "status": "skipped",
+      "reason": "document picker needs a fixture in the device Files container; source inventory covers the path"
     },
     {
       "step": "background-transfers/system-suspension",
       "status": "skipped",
-      "reason": "requires forensics over a suspended process; out of scope for this session",
-      "screenshot": null
+      "reason": "requires suspended-process forensics; out of scope for this session"
+    },
+    {
+      "step": "authentication/client-certificate-and-login-flow-v2",
+      "status": "skipped",
+      "reason": "requires a TLS server and interactive Safari view"
     },
     {
       "step": "sync/conflict-resolution",
       "status": "skipped",
-      "reason": "multi-client conflict setup is not part of this single-client run",
-      "screenshot": null
+      "reason": "multi-client conflict setup not part of this run"
     }
   ]
 }

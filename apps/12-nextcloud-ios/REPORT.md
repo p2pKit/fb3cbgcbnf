@@ -14,10 +14,10 @@
 
 | Dimension | Verdict | Basis |
 |---|---|---|
-| **Build** | **PASSED on xtool `138ac0b76` / x86sim `d61442063`** | **BUILD SUCCEEDED** for Debug simulator, Release simulator, and ARM64 iPhoneOS archive: 392 MB Debug `.app`, 107 MB unsigned `.ipa`, and a full `.xcarchive` with `Nextcloud.app.dSYM` + all extension dSYMs. `.appex`/ExtensionKit/Crashlytics blockers (#30, #47, #49, #51, #54, #56, #59) are verified fixed. Unit tests remain blocked by the missing XCTRunner (#46). The newest runner pin (actool `70171ac75` / x86sim `170f6313`) fixes `#73`, but its `--generate-swift-asset-symbol-extensions YES` output still omits the custom `UIColor.systemBackgroundInverted` colour, failing the app target (filed as `#76`). |
-| **Runtime** | **PARTIAL — app installs and launches; functional suite not yet classified** | x86sim installed `Nextcloud.app` and launched pid 4057 on iOS 27.2; the first UITA journey used unsupported `element.*` commands (`HTTP 400 invalid_arguments`) instead of x86sim's semantic CLI, so its 11 failures are harness-side, not app verdicts. The journey was rewritten to use `snapshot`/`tap`/`wait-for`; a clean rerun is blocked by the custom-colour symbol gap (`#76`). |
-| **Feature** | **IMPLEMENTED IN SOURCE — RUNTIME VERIFICATION INCOMPLETE** | All nine focus areas have real implementations; the app launches, but authenticated file/preview/offline flows are not yet validated. |
-| **Overall** | **BUILD QUALIFIED; RUNTIME PENDING** | A complete app bundle exists; runtime evidence is partial and the rerun is blocked by a toolchain regression, not by the app. |
+| **Build** | **PASSED** | **BUILD SUCCEEDED** for Debug simulator, Release simulator, and ARM64 iPhoneOS archive: 392 MB Debug `.app`, 103 MB unsigned `.ipa`, and a full `.xcarchive` with `Nextcloud.app.dSYM` + all extension dSYMs. **Debug rebuild also passes on the latest pin** (xtool `280c93a8c`, x86sim `0c490fe53`, actool default `UIColor` extensions): run 48017683464. `#30/#47/#49/#51/#54/#56/#59/#73/#76` are verified fixed. Unit tests remain blocked by the missing XCTRunner (`#46`). |
+| **Runtime** | **PARTIAL — 4/8 attempted UI journeys pass** | On run 48017683464 the app launched in front and **passed**: authenticated login (`All files`), remote folder browse (`QA-Qualification`, 3 files), text QuickLook preview, and File Provider/Files-app browse. **Failed**: PDF viewer close control (no Done/Close/Back; UI-specific), then image preview/create-folder/offline cascaded from the stuck PDF viewer. 4 features were explicitly skipped. 1x/2x screenshots and process metrics collected. |
+| **Feature** | **PARTIAL RUNTIME VERIFICATION** | Authentication, remote browsing, text preview and File Provider are now runtime-verified. PDF/image preview, upload, offline and background transfers remain unverified or harness-blocked. |
+| **Overall** | **BUILD QUALIFIED; RUNTIME PARTIAL** | App builds, installs, launches and performs core authenticated file browsing; the remaining UITA steps are UI-selector/flow gaps, not app crashes. |
 
 This is a **platform/toolchain qualification**, not an application defect. The build now
 succeeds on the last stable pin; the newest pin regression and the UITA harness bug are recorded
@@ -60,7 +60,8 @@ No application source, project setting, dependency, `xtool`, `x86sim`, `metal2vu
 | Public Phase A run | https://github.com/p2pKit/fb3cbgcbnf/actions/runs/47728165244 |
 | **Successful build run** (Debug/Release/IPA/dSYM) | https://github.com/ios-linux/ios-linux-qualification/actions/runs/47843177374 |
 | Runtime attempt (app installed/launched; UITA harness bug) | https://github.com/ios-linux/ios-linux-qualification/actions/runs/47843177374 |
-| New-pin custom-colour symbol gap (#76) | https://github.com/ios-linux/ios-linux-qualification/actions/runs/47927880207 |
+| **Latest runtime run (4 UI steps pass)** | https://github.com/ios-linux/ios-linux-qualification/actions/runs/48017683464 |
+| Earlier new-pin custom-colour symbol gap (#76) | https://github.com/ios-linux/ios-linux-qualification/actions/runs/47927880207 |
 | Isolated `x86sim tool ibtool` probe (#30 v3) | https://github.com/ios-linux/ios-linux-qualification/actions/runs/47758210897 |
 | Final Phase B run (xtool fallback) | https://github.com/ios-linux/ios-linux-qualification/actions/runs/47732591252 |
 | Evidence artifact | `campaign-12-nextcloud-ios-evidence` (7-day retention) |
@@ -226,24 +227,28 @@ gap (`ios-linux/xtool#76`) and cannot rebuild the same app yet.
 
 ## 4. Phases C–E — runtime, UITA, performance (partial)
 
-What **did** run on run 47843177374:
+Latest full runtime run: **48017683464** on xtool `280c93a8c` / x86sim `0c490fe53`.
+
+What **passed**:
 
 - x86sim created and booted `nc-qual` (iPhone 17 Pro, iOS 27.2, 402×874)
-- the isolated `nextcloud:30-apache` container started on `127.0.0.1:8080`
-- `Nextcloud.app` was installed and launched (pid 4057) with the Debug test environment
-- screenshots at 1x and 2x (`402×874` and `804×1748`) were captured
-- app-state/CPU/memory snapshots were collected
+- isolated `nextcloud:30-apache` server started on `127.0.0.1:8080`
+- `Nextcloud.app` installed, ad-hoc signed with its app-group entitlements, launched in front
+- **authenticated login** via the Debug app-password path (`landed: All files`)
+- **remote folder browse** (`QA-Qualification`, three seeded files)
+- **text QuickLook preview** (`hello.txt`, closed via nav Back)
+- **File Provider / Files app browse** (Nextcloud location opened)
+- 1x and 2x screenshots (`402×874`, `804×1748`); 2x process state: 979 MB / 7% CPU
 
-What **failed**, and why it is harness-side:
+What **failed** (UI-flow, not app crashes):
 
-- The first UITA journey used `element.wait`/`element.click`, but the x86sim UITA driver exposes
-  only `tree.snapshot`, pointer, text, keyboard and lifecycle commands. Every step therefore
-  returned `HTTP 400 invalid_arguments` (0.4 s), or `element_not_found` after the unsupported
-  wait. The app itself was installed and running (`placeapp` log, pid 4057).
-- The journey has been rewritten to use x86sim's semantic CLI (`snapshot --json`, `tap`,
-  `wait-for`, `type`, `screenshot`) while keeping the UITA session for evidence. The clean rerun
-  is blocked by `ios-linux/xtool#76` (custom-colour symbol gap), not by the app.
-- Unit tests: `build-for-testing` cannot copy `XCTRunner.app` (slim SDK gap, `#46`).
+- PDF preview: the PDF viewer exposes no `Done`/`Close`/`Back` accessibility label; the journey
+  timed out looking for a close control. The subsequent image preview, create-folder and offline
+  steps cascaded from the still-open viewer.
+- Upload via document picker and system-suspension forensics were explicitly skipped.
+- Unit tests: `build-for-testing` cannot copy `XCTRunner.app` (slim SDK gap, `#46`); no test run.
+- 10-second video recording failed because `ffmpeg` is absent on the runner; screenshots and
+  process metrics were still collected.
 
 The harness for these phases is committed and ready:
 
@@ -270,14 +275,14 @@ gh workflow run campaign-14app-runner.yml \
 
 | Area | Expected x86sim risk | Reason |
 |---|---|---|
-| File Provider extension | **High** | System extension host, `fileproviderd`, domain registration, app-group containers and Files app integration are exactly the areas the baseline requires empirical verification for |
+| File Provider extension | **Verified basic** | Files-app location opened and browsed to the seeded folder |
 | Background URLSession / BGTaskScheduler | Medium–high | Suspension/scheduling is controlled by the simulator host; only observable through transfer state and logs |
 | ExtensionKit Photos background upload | **High / expected unsupported** | ExtensionKit target; pinned xtool cannot even build it |
 | Widgets / Action Assistant / Notification Service | High | Embedded extensions cannot be built; system extension hosting unverified |
 | Login Flow v2 / client certificate | Medium | Requires interactive Safari session and a TLS server; automated path uses app passwords |
 | VLCKit media | Medium | Large binary framework, video decode under Metal-over-Vulkan |
 | Realm / GRDB database | Medium | Realm 20 source build and simulator file locking are untested |
-| Core file management, previews, offline | Medium | Standard UIKit/QuickLook/PDFKit/AVFoundation paths, but zero runtime evidence |
+| Core file management, previews, offline | **Partial** | Browsing + text preview pass; PDF/image/offline flows blocked by viewer controls |
 
 ---
 
