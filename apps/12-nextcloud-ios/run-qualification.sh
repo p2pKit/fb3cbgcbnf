@@ -167,8 +167,6 @@ native_build() {
     -scheme "$SCHEME" -configuration "$configuration" -sdk "$sdk" \
     -destination "$destination" -derivedDataPath "$derived" \
     "${NATIVE_JOBS[@]}" \
-    CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
-    CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
     SDKROOT="$sdk" "${extra[@]}" build 2>&1 | tee "$EVIDENCE_DIR/logs/native-$configuration.log"
   local status=${PIPESTATUS[0]}
   set -e
