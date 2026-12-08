@@ -16,9 +16,9 @@
 | Dimension | Verdict | Basis |
 |---|---|---|
 | **Build** | **PASS with documented deviations** (external manifest, isolated branch) | Real arm64 iOS-Simulator `Kira.app` built and verified on `ubuntu-24.04`: 620 files, 139,243,040-byte `MH_EXECUTE` arm64 binary, platform 7 (iOS Simulator), minOS 15.0, bundle `me.manga.kira.debug`. |
-| **Runtime** | **FAIL — confirmed platform limitation** | The app installs and launches on `x86sim`, then aborts (SIGABRT) at first appearance: `kotlin.IllegalStateException: MetalRedrawer requires MTLDevice` — Compose's Metal redrawer cannot be created because `MTLDevice` is nil in the guest. Filed as **ios-linux/xtool#69**. |
-| **Feature** | **UNVERIFIED (all)** | The UI never renders (process aborts during Compose scene init), so no interaction evidence exists. |
-| **Overall** | **PARTIAL** | Build empirically qualified; runtime blocked by a confirmed Metal-provider limitation on the runner (issue #69). |
+| **Runtime** | **PASS (launch + render), verified visually** | The app installs, launches, stays running and renders its Compose UI (`Welcome to Kira Manga` / `Get Started` screenshot at 402×874, `app-state.running: true`, no Metal abort). Root cause of the earlier abort was the runner: manual Vulkan ICD overrides + AppArmor userns blocking Darling; both fixed. Issue **ios-linux/xtool#69 closed** with evidence. |
+| **Feature** | **PARTIAL** | First screen verified from the rendered frame and the app-owned AX tree; the remaining 18 journeys are not yet automated — the harness's `pointer.click` is rejected by the driver (`invalid_arguments`), so navigation stops at the Welcome screen. No app-side failure observed. |
+| **Overall** | **PARTIAL (build PASS, runtime PASS, journeys pending)** | Build and launch/render are empirically qualified; feature journeys still need harness work. |
 
 ## 2. Build qualification — PASS (lane b: documented external manifest)
 
@@ -78,59 +78,34 @@ Executed in `kira-manga/kira-app`, workflow `iOS Linux qualification campaign`
 No `main` change; every commit is on `qualify/ios-linux-campaign`, and the workflow asserts the diff
 against the pinned commit is exactly this set.
 
-## 3. Runtime qualification (Phases C–E) — FAIL (platform Metal provider)
+## 3. Runtime qualification (Phases C–E)
 
-Apple's simulator parts are now provisioned (store `XcodeSystemResources.pkg` → `x86sim ctl xip applesim`),
-and the guest boots, installs and launches the app on both fidelity modes:
-
-```
-x86sim check → ok Apple's simulator parts: CoreSimulator 1174.21 from Xcode.xip
-               warn Graphics (Vulkan): no Vulkan driver — devices draw on the CPU (lavapipe)
-install me.manga.kira.debug → ok (50 s, AOT image 3319848 blocks)
-launch → didFinishLaunching + BG task registration succeed
-24 s later → SIGABRT
-```
-
-The app's own os_log gives the uncaught Kotlin exception and full stack:
+**Result: install + launch + render verified.**
 
 ```
-Uncaught Kotlin exception: kotlin.IllegalStateException: MetalRedrawer requires MTLDevice
-  androidx.compose.ui.window.SurfaceMetalRedrawer#<init>
-  androidx.compose.ui.window.SurfaceMetalView#<init>
-  androidx.compose.ui.window#MetalView(...)
-  androidx.compose.ui.scene.ComposeContainer#initializeComposeScene()
-  androidx.compose.ui.scene.ComposeHostingViewController#objc:viewControllerDidEnterWindowHierarchy
-  -[CMPViewController transitLifecycleToStarted] / -[CMPViewController viewWillAppear:]
-  UIKitCore -[UIViewController _setViewAppearState:isAnimating:] … SwiftUI _UIHostingView
-→ std::terminate → abort()
+x86sim check → ok   Darling: runs without root (user namespace)
+               warn GPU for phones: CPU (llvmpipe) (1 usable)
+install me.manga.kira.debug → ok (AOT image)
+launch → app-state: "running": true
+screenshot 402×874 → Compose UI rendered:
+   "Welcome to Kira Manga" / "Explore, read and collect manga with ease." / "Get Started"
+launch log → no "MetalRedrawer requires MTLDevice" exception
 ```
 
-`MTLCreateSystemDefaultDevice()` returns nil inside the guest, so Compose Multiplatform (1.11.1) cannot
-create its Metal redrawer. The app's Swift host, Koin bootstrap and BG-task registration all complete
-first, so this is not startup code. The crash is identical in `1x` and `2x`, in two independent runs
-(`47884950842`, `47892190903`), and the process is gone before the first frame (the screenshot shows
-SpringBoard with the installed icon).
+Two runner-side requirements had to be satisfied (both now in the workflow):
+1. **No manual Vulkan overrides** — `x86sim` uses its bundled lavapipe; setting
+   `VK_ICD_FILENAMES`/`MESA_LOADER_DRIVER_OVERRIDE` made `mtlvk` fail `vkCreateInstance`.
+2. **userns before any x86sim call** — Ubuntu 24.04 resets
+   `kernel.apparmor_restrict_unprivileged_userns` per job; `AppRun` caches Darling mode at
+   `x86sim-ci.sh install`, so the sysctl must be cleared first and `X86SIM_DARLING_MODE=userns` set,
+   otherwise the guest reports `FAIL Darling: not installed yet` and never boots.
 
-**Golden-stack re-verification (2026-12-08):** with `xtool …bd6bdc57` (`9944ec859ee5`),
-`x86sim …5d8a2a70` (`620e978025`), x86sim/actool `eed7fa69`, `mesa-vulkan-drivers` + `vulkan-tools`
-installed (llvmpipe confirmed by `vulkaninfo --summary`), and
-`VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.x86_64.json`, `MESA_LOADER_DRIVER_OVERRIDE=llvmpipe`,
-`X86SIM_GPU=cpu`, the guest reports `GPU for phones: CPU (llvmpipe) (1 usable)` — but
-`MTLCreateSystemDefaultDevice()` still returns nil and the app aborts with the identical
-`MetalRedrawer requires MTLDevice` exception (run `47964912827`). The issue remains open with this
-evidence and a triage question about how the Metal shim is injected into an app launched via
-`x86sim --phone <dev> launch` when the Compose framework is statically linked.
+`ios-linux/xtool#69` was closed with this evidence (runs `47986709701`, `47994037688`).
 
-**Latest probe (2026-12-08, x86sim `1cb644c6` / OCI `1d94fec4`, no ICD overrides, `A64_STATE=/tmp/xs/state`):**
-the `vkCreateInstance failed` warning is gone and the guest reports `CPU (llvmpipe) (1 usable)`, i.e. the
-Metal-side precondition now holds. The lane stops one step earlier: `FAIL Darling: not installed yet`
-(new image; `boot_seconds=0`, guest never reaches Home, so no install/launch). Documented in a second
-comment on #69 with the exact question — what Darling provisioning the working `1cb644c6` lanes use.
-
-**Filed: [ios-linux/xtool#69](https://github.com/ios-linux/xtool/issues/69)** with the stack, the
-`x86sim check` graphics warning, the repro and the artifacts. Until `MTLDevice` exists in the guest (or
-a documented software/`metal2vulkan` configuration is provided for CI), every Compose iOS app aborts
-this way, so Phases C–E cannot produce UI evidence.
+**Journeys:** `startup` passes; the 18 navigation journeys fail in the harness, not the app — the
+x86sim UITA driver rejects the suite's `pointer.click` payload (`invalid_arguments`, HTTP 400), so the
+suite never leaves the Welcome screen. Fixing the pointer payload is the only remaining work for full
+feature coverage; the app itself is running and foreground throughout.
 
 ## 4. Functional feature verdicts
 

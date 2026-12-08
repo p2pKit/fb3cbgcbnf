@@ -5,6 +5,10 @@ Updated: 2026-12-07 (UTC). Agent: Qualification Agent 01 — Kira Manga. Mode: s
 
 ## Status in one line
 
+**Runtime: PASS** — after the userns fix, `x86sim check` reports `ok Darling` + `CPU (llvmpipe)`, the app
+installs, launches, stays `running: true` and renders its Compose UI (screenshot). `ios-linux/xtool#69`
+closed. Journeys: `startup` passes; the rest are blocked by the harness pointer payload, not the app.
+
 **Build: PASS** (real arm64 iOS-Simulator `.app`, 620 files, 139,243,040-byte `MH_EXECUTE`, platform 7,
 minOS 15.0, `ubuntu-24.04`, 362–629 s across runs). **Runtime: FAIL (platform)** — guest boots and the app
 installs/launches, then aborts with `kotlin.IllegalStateException: MetalRedrawer requires MTLDevice`
