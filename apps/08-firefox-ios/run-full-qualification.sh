@@ -462,7 +462,7 @@ if [ -n "${DEV:-}" ] && [ -n "${APP:-}" ]; then
 fi
 
 section "performance: 2x device (if time allows)"
-if [ -n "${DEV:-}" ] && [ -n "${APP:-}" ] && (( $(left) > 1500 )); then
+if false; then  # 2x device disabled: a second simulator + build exceeded the 16 GB runner
   D2=qa-ff-2
   {
     "$X86SIM" device create --model "iPhone 17 Pro" "$D2" 2>&1 | tail -2
