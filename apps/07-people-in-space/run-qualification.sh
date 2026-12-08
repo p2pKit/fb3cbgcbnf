@@ -486,12 +486,12 @@ if [[ -n ${sim_app:-} ]]; then
         for f in "$rt"/a64-logs/*; do
           [[ -f $f ]] || continue
           echo "== $f"
-          grep -aE "objc_exception|NSException|reason:|exception|crash_info|last ObjC exception|SIGABRT|terminate" "$f" | head -80 || true
+          grep -aE "cxa_throw|guest_stderr|objc_exception|NSException|reason:|exception|crash_info|last ObjC exception|SIGABRT|terminate" "$f" | head -120 || true
           echo "-- head --"
           head -60 "$f" || true
         done
       } > "$rt/crash-objc-exception.txt" 2>&1
-      grep -aE "NSException|reason:|objc_exception|crash_info|last ObjC exception" "$rt/crash-objc-exception.txt" 2>/dev/null \
+      grep -aE "cxa_throw|guest_stderr|NSException|reason:|objc_exception|crash_info|last ObjC exception" "$rt/crash-objc-exception.txt" 2>/dev/null \
         | head -20 | while IFS= read -r line; do log "crash: $line"; done || true
       X86SIM_CI_FIDELITY=fast X86SIM_CI_BASE=ci-base X86SIM_CI_POOL=ci \
         bash "$GITHUB_WORKSPACE/.deps/x86sim/ci/x86sim-ci.sh" down > "$rt/down-1x.log" 2>&1 || true
