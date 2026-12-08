@@ -186,3 +186,16 @@ Runs [`47913977056`](https://github.com/ios-linux/ios-linux-qualification/action
   `COPY_PHASE_STRIP=NO STRIP_INSTALLED_PRODUCT=NO` do not suppress the task.
 * `Client.app` not produced, so install/launch/UITA still did not run; the script runs them
   automatically as soon as packaging completes.
+
+
+---
+
+## 11. Build PASS + first launch (`47964251421`)
+
+* `xcodebuild -jobs 1` (serialised to fit 16 GB; peak 9.9 GB) → **rc=0, 2,092 s**, `Client.app` 385 MB,
+  six `.appex` embedded and validated.
+* `strip` (`#75`), actool tags/stickers (`#64`, PR #87), `ImageResource` back-deploy (PR #97) and the
+  platform `PlistBuddy` all verified in this run; Nimbus generated via the cargo-built `nimbus-fml`.
+* Runtime: device booted, app installed and launched — `foreground`, pid 4272, 857 MB, UI visibly rendered.
+* Feature journeys blocked by an **empty accessibility tree** for this app → `ios-linux/xtool#82`;
+  the 15-check suite runs but cannot act.

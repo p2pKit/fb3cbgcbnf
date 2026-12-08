@@ -14,10 +14,10 @@
 
 | Verdict | Result |
 | --- | --- |
-| **Build** | **BLOCKED — but now precisely localised, and two of four platform defects are fixed and verified.** With `xtool 9ce1fa468`: the git-transport defect (#24) and the Obj-C host build (#26) are **verified resolved**; the test-bundle defect (#25) still reproduces; the SDK-stub defect (#27) stays archive-gated. Remaining app-side gates: Nimbus FML (macOS-only) and Xcode-only build phases. |
-| **Runtime** | **NOT RUN** — no `.app` could be produced (see §5). Nothing is claimed about install/launch/rendering on `x86sim`. |
-| **Feature** | **NOT RUN** — gated on runtime. The Firefox-specific accessibility suite and the generic WKWebView probe are implemented and ready. |
-| **Overall** | **BLOCKED by platform SDK/toolchain defects + app-owned Xcode build phases.** Four non-duplicate defects filed with the coordinator; Firefox itself is not modified. |
+| **Build** | **PASS (Debug simulator `.app`)** — `xcodebuild` rc=0 in 2,092 s, `Client.app` 385 MB with all six `.appex` embedded, on `xtool 4ce75f63c` / `x86sim e8e1e2a61`. Release and device `.ipa` were not attempted (time). |
+| **Runtime** | **PARTIAL** — install + launch **PASS** (`foreground`, pid 4272, 857 MB RSS, real UI rendered), but the accessibility tree is empty, so no interaction was possible (`ios-linux/xtool#82`). |
+| **Feature** | **BLOCKED** — the AX bridge returns zero nodes for the running app, so navigation/tabs/cookies/downloads/private-browsing/permissions/accessibility journeys could not execute. Suite is implemented and runs end-to-end (15 checks) the moment nodes appear. |
+| **Overall** | **Build and launch qualified; feature verification blocked by one runtime gap (#82).** Firefox itself is not modified at any point. |
 
 ---
 
@@ -265,6 +265,31 @@ Runs [`47913977056`](https://github.com/ios-linux/ios-linux-qualification/action
 Filed as **`ios-linux/xtool#75`** with the exact command, a single-binary repro, and the note that `COPY_PHASE_STRIP=NO STRIP_INSTALLED_PRODUCT=NO` do not suppress the task (Swift Build stages `strip` into `DerivedData/…/SweetPad/Tools/<hash>/strip`, so a PATH shim is not consulted).
 
 This is the closest the qualification has come: the app's own code, all extensions, the SDK, actool (tags + stickers), Interface Builder and the Nimbus generator are all working. Only the embed-and-strip of Apple-built frameworks remains.
+
+### 4.13 Build PASS and first launch (run `47964251421`)
+
+`xtool 4ce75f63c` / `x86sim e8e1e2a61` (actool `eed7fa69e`, platform `/usr/libexec/PlistBuddy`), Firefox at its own unmodified iOS 15.0 target:
+
+```
+xcodebuild -jobs 1 … -configuration Debug -sdk iphonesimulator   CODE_SIGNING_ALLOWED=NO ENABLE_DEBUG_DYLIB=NO   COPY_PHASE_STRIP=NO STRIP_INSTALLED_PRODUCT=NO   IDEBuildOperationMaxNumberOfConcurrentCompileTasks=1 build
+→ rc=0, 2,092 s, peak 9.9 GB of 16 GB
+→ Client.app = 385 MB
+```
+
+* 1,700+ Swift sources compiled; six extensions built, embedded and validated (`CredentialProvider`, `ActionExtension`, `WidgetKitExtension`, `Sticker`, `ShareTo`, `NotificationService`).
+* `strip` (`#75`) verified fixed — no `LC_ATOM_INFO` error; the platform `PlistBuddy` made `Add Browser Data Transfer Activities` pass; Nimbus generated `FxNimbus.swift` via the cargo-built `nimbus-fml`.
+* Serialising the build (`-jobs 1`, single-file mode, `dwarf`) is what keeps it inside the 16 GB runner: two earlier attempts were killed by the hosted runner after ~70 min.
+
+**Runtime, same run** — `x86sim` device booted (direct-create fallback), app installed and launched:
+
+```json
+{"bundle_id":"org.mozilla.ios.Fennec","installed":true,"running":true,
+ "state":"foreground","pid":4272,"memory_mb":857.2,"uptime_ms":16871}
+```
+
+The screenshot shows the real first-run UI (cream `#FFF4EE` background with black text, white content, dark-purple `#180E30` accents) — not a blank surface. All frameworks loaded, including `RustMozillaAppServices` (59 MB), `Glean`, `Sentry`.
+
+**Feature verification blocked:** `tree.snapshot` returns **zero nodes** for the running app, so every journey fails with `HTTP 422 element_not_actionable`. Filed **`ios-linux/xtool#82`** with the screenshot analysis and driver logs; candidate causes are scene-window enumeration or SwiftUI container filtering in the AX bridge, with OCR fallback disabled by default.
 
 ---
 
