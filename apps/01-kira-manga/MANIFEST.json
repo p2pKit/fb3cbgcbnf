@@ -1,0 +1,43 @@
+{
+  "app": "Kira Manga",
+  "slug": "01-kira-manga",
+  "repository": "kira-manga/kira-app",
+  "pinned_commit": "e1b93382d4df46a510fc22105dfad0917c8763d2",
+  "qualified_branch": "qualify/ios-linux-campaign",
+  "deliverables": {
+    "report": "apps/01-kira-manga/REPORT.md",
+    "checkpoint": "apps/01-kira-manga/CHECKPOINT.md",
+    "feature_inventory": "apps/01-kira-manga/FEATURE-INVENTORY.md",
+    "build_analysis": "apps/01-kira-manga/BUILD-ANALYSIS.md",
+    "external_manifest": "apps/01-kira-manga/manifest/xtool.yml",
+    "pins": "apps/01-kira-manga/manifest/pin.env",
+    "build_lane": "apps/01-kira-manga/scripts/qualify.sh",
+    "runtime_lane": "apps/01-kira-manga/scripts/runtime.sh",
+    "bundle_verifier": "apps/01-kira-manga/scripts/verify_app.py",
+    "runner_driver": "apps/01-kira-manga/run-qualification.sh",
+    "uita_suite": "apps/01-kira-manga/uitest/kira_suite.py",
+    "uita_primitives": "apps/01-kira-manga/uitest/uita_primitives.py",
+    "scenarios": "apps/01-kira-manga/uitest/SCENARIOS.md",
+    "in_repo_workflow": "apps/01-kira-manga/kira-app-workflow/qualify-ios-linux-campaign.yml",
+    "central_workflow": ".github/workflows/qualify-01-kira-manga.yml"
+  },
+  "platform": {
+    "xtool": "ghcr.io/ios-linux/qualification-xtool-ci@sha256:bd6bdc577540023fea56bb3bcad9809acbc9f40c954bc04c9c5b53c1fadfd092",
+    "x86sim": "ghcr.io/ios-linux/qualification-x86sim-ci@sha256:1d94fec48035eda2da9135d53d825a2ef503e0ee01538dedd982e9595680229f",
+    "metal2vulkan": "e6a538c6b (embedded in x86sim)",
+    "ui_test_actions": "eb4aa1116513de6228b23a599782a7a2c2e16f41",
+    "xcode_store_used": "ghcr.io/ios-linux/qualification-xcode-27.2-27b52-arm64@sha256:c60cb98b18e5f1b21547a0037d21f094dee8be14f5bc292bd5adf40d54524624",
+    "ios_runtime": "24B8117",
+    "runner": "ubuntu-24.04"
+  },
+  "verdicts": {
+    "build": "PASS",
+    "runtime": "PASS (install, launch, Compose render)",
+    "features": "PARTIAL (startup; journeys pending harness selector work)",
+    "overall": "PARTIAL"
+  },
+  "issues": [
+    {"repo": "ios-linux/xtool", "number": 69, "state": "closed",
+     "title": "Compose Multiplatform iOS aborts with 'MetalRedrawer requires MTLDevice' (MTLDevice is nil) on x86sim"}
+  ]
+}
