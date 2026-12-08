@@ -328,6 +328,18 @@ cat "$EVIDENCE_DIR/08-build-summary.md"
 
 # --------------------------------------------------------------------------- #
 section "runtime"
+# Copy the product out and delete DerivedData before booting the simulator: the
+# build tree plus the simulator runtime do not fit the runner's disk together.
+if [ -n "$APP" ]; then
+  rm -rf "$WORK_DIR/Client.app"
+  cp -a "$APP" "$WORK_DIR/Client.app"
+  APP="$WORK_DIR/Client.app"
+  note "app copied to $APP ($(du -sh "$APP" | cut -f1))"
+fi
+note "disk before cleanup: $(df -h / | awk 'NR==2{print $4" free"}')"
+rm -rf "$HOME/Library/Developer/Xcode/DerivedData" 2>/dev/null || true
+rm -rf "$FF/BrowserKit/.build" "$FF/MozillaRustComponents/.build" 2>/dev/null || true
+note "disk after cleanup:  $(df -h / | awk 'NR==2{print $4" free"}')"
 # Free the build daemons before booting the simulator (they hold several GB).
 pkill -f SWBBuildServiceBundle >/dev/null 2>&1 || true
 pkill -f "sourcekit-lsp" >/dev/null 2>&1 || true
