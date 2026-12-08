@@ -217,6 +217,30 @@
       ],
       "trigger": "AudioEntities.swift: custom-init @AppEntity structs and @UnionValue enums",
       "issue_comment": "ios-linux/xtool#58#issuecomment-7498190089"
+    },
+    "oam_1_5_0_x86sim_2": {
+      "run": 47965660286,
+      "duration_min": 17,
+      "resource_caps": [
+        "-jobs 2",
+        "SWIFT_DRIVER_JOBS=2",
+        "IDEBuildOperationMaxNumberOfConcurrentCompileTasks=2",
+        "SWIFT_ENABLE_EXPLICIT_MODULES=NO",
+        "DEBUG_INFORMATION_FORMAT=dwarf",
+        "ONLY_ACTIVE_ARCH=YES"
+      ],
+      "oom": false,
+      "remaining_errors": [
+        "macro expansion @UnionValue: type 'AudioItem'/'PlaylistOwner' does not conform to '_IntentValue'",
+        "macro expansion @AppEntity: EntityProperty requires 'AlbumEntity'/'ArtistEntity' conform to '_IntentValue'"
+      ],
+      "sdk_interface": {
+        "_IntentValue": 2,
+        "_IntentValueRepresentable": 1,
+        "macro AppEntity": 1,
+        "EntityProperty": 1
+      },
+      "conclusion": "expansion does not synthesise _IntentValue; interface evidence rules out a missing SDK declaration"
     }
   },
   "positive_capabilities": [
