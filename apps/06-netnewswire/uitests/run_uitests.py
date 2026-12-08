@@ -111,12 +111,11 @@ def go_back(ui):
     except Exception:  # noqa: BLE001
         pass
     try:
-        if "Previous Article" in snapshot_text(ui):
-            info = reply(ui, "device.info", {})
-            width = float((info.get("viewport") or {}).get("width") or 402)
-            scale = width / 402.0
-            reply(ui, "pointer.click", {"x": round(38 * scale), "y": round(84 * scale)})
-            time.sleep(0.8)
+        info = reply(ui, "device.info", {})
+        width = float((info.get("viewport") or {}).get("width") or 402)
+        scale = width / 402.0
+        reply(ui, "pointer.click", {"x": round(38 * scale), "y": round(84 * scale)})
+        time.sleep(0.8)
     except Exception:  # noqa: BLE001
         pass
 
