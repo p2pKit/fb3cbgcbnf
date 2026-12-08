@@ -1,0 +1,121 @@
+{
+  "schema": "campaign-app-manifest/v1",
+  "agent": "07",
+  "application": {
+    "name": "PeopleInSpace",
+    "repository": "https://github.com/joreilly/PeopleInSpace",
+    "pinned_commit": "2db46a039837989b3a9337a56bab832318c05fa4",
+    "pinned_commit_date": "2026-11-08T11:10:12Z",
+    "license": "SPDX:Apache-2.0",
+    "visibility": "public",
+    "ios_clients": [
+      {
+        "kind": "swiftui-host-with-embedded-compose-multiplatform",
+        "path": "PeopleInSpaceSwiftUI",
+        "bundle_id": "dev.johnoreilly.peopleinspace",
+        "deployment_target": "18.0",
+        "shared_api": "Kotlin 2.5 Swift Export (:ios-export xcodeIntegration)",
+        "notes": "ISS screen is a Compose Multiplatform UIViewController (Skia/Metal) hosted through UIViewControllerRepresentable; MapKit runs inside Compose via UIKitViewController interop."
+      }
+    ],
+    "compose_ios_app_target": false
+  },
+  "toolchain_declared_by_app": {
+    "kotlin": "2.5.0-Beta2",
+    "gradle": "9.6.1",
+    "compose_multiplatform": "1.12.2",
+    "android_gradle_plugin": "9.5.1",
+    "ktor": "3.6.1",
+    "sqldelight": "2.4.1",
+    "koin": "4.2.2",
+    "kotlinx_serialization": "1.12.0"
+  },
+  "platform_baseline": {
+    "xtool": "4af76c8807293861beb9fe948b781477ec3d35bf -> d3a10c399 -> 01c30fb464 (Swift Export packager)",
+    "x86sim": "0b82626e6 -> ab4f736754 -> 5ddfd906d2b8 -> c1d2750e (cxa_throw + guest stderr)",
+    "metal2vulkan": "e6a538c6b",
+    "ui_test_actions": "eb4aa1116513de6228b23a599782a7a2c2e16f41",
+    "xcode": "27.2 / 27B52",
+    "ios_runtime": "24B8117",
+    "runner": "ubuntu-24.04 (GitHub-hosted, free)"
+  },
+  "harness": {
+    "runner_workflow": "ios-linux/ios-linux-qualification/.github/workflows/campaign-14app-runner.yml",
+    "entrypoint": "apps/07-people-in-space/run-qualification.sh",
+    "manifests": [
+      "apps/07-people-in-space/xtool.yml",
+      "apps/07-people-in-space/xtool-swiftexport.yml"
+    ],
+    "scripts": [
+      "apps/07-people-in-space/scripts/prepare-swift-export.sh",
+      "apps/07-people-in-space/scripts/assemble-swift-export.sh",
+      "apps/07-people-in-space/scripts/write-manifest.py",
+      "apps/07-people-in-space/scripts/gradle-bridge",
+      "apps/07-people-in-space/scripts/verify-source-pin.sh",
+      "apps/07-people-in-space/scripts/validate_manifest.py",
+      "apps/07-people-in-space/scripts/uita-session.sh",
+      "apps/07-people-in-space/scripts/summarize.py"
+    ],
+    "ui_suite": "apps/07-people-in-space/uita/people_in_space_suite.py",
+    "journeys": [
+      "install_launch",
+      "iss_tap_crash",
+      "people_list",
+      "person_detail",
+      "iss_position",
+      "tab_switching",
+      "background_foreground",
+      "terminate_relaunch",
+      "persistence",
+      "crash_repro",
+      "offline_error",
+      "metrics"
+    ],
+    "fidelity_modes": ["1x (402x874)", "2x (804x1748)"]
+  },
+  "verdicts": {
+    "build_existing_configuration": "blocked",
+    "build_external_manifest": "passed",
+    "runtime_install_launch_render": "passed",
+    "runtime_lifecycle": "passed",
+    "feature_list_networking_serialization_db": "passed",
+    "feature_iss_compose_screen": "passed",
+    "feature_tab_switching": "passed",
+    "feature_persistence": "passed",
+    "performance": "partial",
+    "overall": "qualified-with-documented-gaps"
+  },
+  "issues": [
+    {"repo": "ios-linux/xtool", "number": 17, "state": "resolved", "title": "Kotlin 2.5 Apple linking on Linux"},
+    {"repo": "ios-linux/xtool", "number": 41, "state": "resolved", "title": "Swift Export packaging on Linux"},
+    {"repo": "ios-linux/xtool", "number": 50, "state": "open", "title": "actool fails when an asset catalog compiles to nothing"},
+    {"repo": "ios-linux/xtool", "number": 60, "state": "resolved", "title": "SIGABRT on ISS Position tab (MetalRedrawer required MTLDevice; fixed by mesa-vulkan-drivers)"}
+  ],
+  "evidence": {
+    "directory": "apps/07-people-in-space/evidence",
+    "files": [
+      "evidence/runtime/app-inspection.txt",
+      "evidence/runtime/ax-people-list-final4.txt",
+      "evidence/runtime/ax-people-list.txt",
+      "evidence/runtime/functional.json",
+      "evidence/runtime/perf-1x.json",
+      "evidence/runtime/perf-2x.json",
+      "evidence/runtime/crash-objc-exception.txt",
+      "evidence/runtime/a64-translator-logs/",
+      "evidence/source-set-case.txt",
+      "evidence/kotlin-linux-apple-gate.txt",
+      "evidence/gradle-probe.txt",
+      "evidence/in-repo-apple-probe.txt",
+      "evidence/jvm-test-result.txt",
+      "evidence/environment.txt"
+    ]
+  },
+  "read_only": {
+    "application_files_modified": [],
+    "writes_in_campaign_repo": [
+      "apps/07-people-in-space/**",
+      ".github/workflows/qualify-07-people-in-space.yml"
+    ],
+    "notes": "The application is cloned at the pinned commit into $WORK_DIR; verify-source-pin.sh fails the run on any modification outside the harness's .option-a directory."
+  }
+}

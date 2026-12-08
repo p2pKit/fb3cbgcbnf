@@ -22,7 +22,7 @@ Verdicts live in [`REPORT.md`](./REPORT.md).
 | 2 | Apple binary linking on Linux for Kotlin 2.5.0-Beta2 | **Resolved** by `kotlin-linux-apple` `553eb29`; verified here. |
 | 3 | Swift Export packaging (`MergedLibraries/libShared.a`, Swift module assembly) | **Resolved** by `kotlin-linux-apple` `7aea38f`; verified and commented on [`#41`](https://github.com/ios-linux/xtool/issues/41). |
 | 4 | `actool` fails when the catalog compiles to nothing | Filed [`#50`](https://github.com/ios-linux/xtool/issues/50); manifest does not declare the empty catalog. |
-| 5 | Runtime `SIGABRT` on the ISS Position tab; rethrow at `CoreAutoLayout+0xa6d4` | Filed [`#60`](https://github.com/ios-linux/xtool/issues/60) with the captured `objc_exception_rethrow` / `crash_info` lines (x86sim `5d8a2a702`), frame annotations and the next probe (read `x0` at the rethrow). Blocks Phase C lifecycle, D and E. |
+| 5 | Runtime `SIGABRT` on the ISS Position tab | **Resolved** — Compose `MetalRedrawer` needed an `MTLDevice`; without a Vulkan ICD the Kotlin `IllegalStateException` escaped as a C++ exception. With `mesa-vulkan-drivers` the ISS screen renders and tab switching is crash-free. [`#60`](https://github.com/ios-linux/xtool/issues/60) confirmed resolved. |
 
 ## Build recipe that works (no application change)
 
