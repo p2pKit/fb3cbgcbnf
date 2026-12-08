@@ -381,6 +381,20 @@
       "link_steps": 8,
       "new_blocker": "ios-linux/xtool#85 \u2014 ibtool <webView> + --reference-external-strings-file in [CP] Copy Pods Resources (ADAL pod)",
       "issue_58": "closed (verified)"
+    },
+    "app_links_run": {
+      "run": 47991352499,
+      "pin": "x86sim a426d4fe99 / xtool 280c93a8c / runner 8c49bcf",
+      "app_executable_linked": true,
+      "app_nibs_in_bundle": [
+        "VLCFirstStepsBaseViewController.nib",
+        "VLCNetworkLoginViewController.nib",
+        "VLCEmptyLibraryView.nib",
+        "MovieCollectionViewCell.nib"
+      ],
+      "remaining_failure": "[CP] Copy Pods Resources: ibtool --compile needs OUT.nib and IN.xib (normalizer drops the compile pair)",
+      "issue": "ios-linux/xtool#85",
+      "note": "984+ compilations, 21 XIBs, all 86 pods, 8 link steps; only the pod resource copy phase fails"
     }
   },
   "positive_capabilities": [
