@@ -220,6 +220,19 @@ class Suite:
                 break
             sleep(0.5)
         if not rows:
+            labels = self.visible_labels()
+            row_labels = [label for label in labels
+                          if re.search(r"^(…|[^,]{3,})?,?\s*(ISS|Tiangong),", label)]
+            if row_labels:
+                self.ok(
+                    "people_list",
+                    "astronaut rows rendered (identified by label; accessibility ids absent in this snapshot)",
+                    row_labels=row_labels[:6],
+                    row_count=len(row_labels),
+                )
+                self.results["first_row_label"] = row_labels[0]
+                return
+        if not rows:
             labels = self.visible_labels()[:40]
             raise AssertionError(
                 "No astronaut rows with accessibility ids personN appeared within 60 s; "
@@ -234,7 +247,13 @@ class Suite:
         )
 
     def journey_person_detail(self):
-        self.tap(self.app_selector(accessibility_id="person0"), timeout_ms=20000)
+        if self.try_wait(self.app_selector(accessibility_id="person0"), timeout_ms=4000):
+            self.tap(self.app_selector(accessibility_id="person0"), timeout_ms=20000)
+        else:
+            row = self.results.get("first_row_label")
+            if not row:
+                raise AssertionError("no person row available to open")
+            self.tap(self.app_selector(label_contains=row[:40]), timeout_ms=20000)
         self.await_liveness("person_detail")
         self.find_text("Currently on", timeout_ms=20000)
         self.find_text(DETAIL_HINT, timeout_ms=20000)

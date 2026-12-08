@@ -464,6 +464,7 @@ if [[ -n ${sim_app:-} ]]; then
       # the Objective-C exception, the hook, or the reason.
       # arm64jit writes the translator log under X86SIM_CACHE/a64prefix-<device>/… and the
       # per-process file is named after the executable, e.g. PeopleInSpaceSwiftUI.3281.log.
+      set +e
       sim_cache=${X86SIM_CACHE:-$HOME/.cache/x86sim}
       sim_data=${X86SIM_DATA:-$HOME/.local/share/x86sim}
       mkdir -p "$rt/a64-logs"
@@ -493,6 +494,7 @@ if [[ -n ${sim_app:-} ]]; then
       } > "$rt/crash-objc-exception.txt" 2>&1
       grep -aE "cxa_throw|guest_stderr|NSException|reason:|objc_exception|crash_info|last ObjC exception" "$rt/crash-objc-exception.txt" 2>/dev/null \
         | head -20 | while IFS= read -r line; do log "crash: $line"; done || true
+      set -e
       X86SIM_CI_FIDELITY=fast X86SIM_CI_BASE=ci-base X86SIM_CI_POOL=ci \
         bash "$GITHUB_WORKSPACE/.deps/x86sim/ci/x86sim-ci.sh" down > "$rt/down-1x.log" 2>&1 || true
 
