@@ -136,8 +136,9 @@ class Suite:
         if box["width"] <= 0 or box["height"] <= 0:
             raise AssertionError("tap target has no bounds")
         self.ui.screenshot()  # initializes the adapter viewport for coordinate input
-        return self.action("pointer.click", {"x": box["x"] + box["width"] // 2,
-                                            "y": box["y"] + box["height"] // 2, "settle": "on"})
+        # The driver validates integer coordinates (floats are rejected as invalid_arguments).
+        return self.action("pointer.click", {"x": int(box["x"] + box["width"] / 2),
+                                            "y": int(box["y"] + box["height"] / 2), "settle": "on"})
 
     def capture(self, name):
         self.action("screenshot.capture", {"bind_snapshot": False, "wait_stable_ms": 0})
