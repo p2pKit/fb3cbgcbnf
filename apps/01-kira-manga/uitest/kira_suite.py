@@ -124,7 +124,12 @@ class Suite:
             sel["label"] = node["label"]
             if node.get("role"):
                 sel["role"] = node["role"]
-        return reply_result(self.ui.click(selector=sel, settle="on"), "element.click")
+        # Compose semantics are not always directly clickable through element.click; fall back to
+        # a coordinate tap on the node's own bounds (still a real UI interaction, no OCR guessing).
+        try:
+            return reply_result(self.ui.click(selector=sel, settle="on"), "element.click")
+        except Exception:
+            return self.tap_point(node)
 
     def tap_point(self, node):
         box = node["bounds"]
@@ -203,7 +208,8 @@ class Suite:
             tree = self.tree()
             last = tree
             if self.nodes(tree, L_WELCOME) or self.nodes(tree, L_GET_STARTED) \
-                    or self.nodes(tree, L_HOME) or self.nodes(tree, L_LIBRARY):
+                    or self.nodes(tree, L_HOME) or self.nodes(tree, L_LIBRARY) \
+                    or self.nodes(tree, "Get Started", contains=True):
                 self.capture("01-first-screen")
                 return
             if tree.get("foreground_app") not in (self.bundle_id, None) \
