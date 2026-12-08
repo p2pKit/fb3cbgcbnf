@@ -271,7 +271,12 @@ class App:
 
     # -- browser navigation ---------------------------------------------
     def deep_link(self, url: str) -> bool:
-        """Ask the simulator to open a URL through the app's registered scheme."""
+        """Open a URL through the app's scheme, confirming iOS's cross-app prompt.
+
+        `x86sim openurl firefox://open-url?url=…` makes iOS present
+        “Open in ‘Fennec (runner)’?” (Open / Cancel), so the sheet must be
+        accepted before the page appears.
+        """
         import subprocess
         x86sim = os.environ.get("UI_TEST_IOS_X86SIM") or "x86sim"
         device = os.environ.get("UI_TEST_DEVICE") or ""
@@ -280,11 +285,30 @@ class App:
         for scheme in ("firefox", "fennec"):
             link = f"{scheme}://open-url?url={url}"
             try:
+                subprocess.run([x86sim, "--phone", device, "launch", self.bundle],
+                               capture_output=True, timeout=60)
                 subprocess.run([x86sim, "--phone", device, "openurl", link],
                                check=True, capture_output=True, timeout=60)
-                return True
             except Exception:  # noqa: BLE001
                 continue
+            for _ in range(6):
+                try:
+                    self.live.action("alert.accept", {})
+                except Exception:  # noqa: BLE001
+                    pass
+                snapshot = self.snapshot()
+                open_ref = snapshot.ref_for_label("Open", roles={"button"})
+                if open_ref:
+                    try:
+                        self.live.click(ref=open_ref)
+                    except Exception:  # noqa: BLE001
+                        pass
+                time.sleep(1.5)
+                snapshot = self.snapshot()
+                if snapshot.has_text("FIXTURE-READY") or \
+                   snapshot.ref_for_identifier("AddressToolbar.address"):
+                    return True
+            return True
         return False
 
     def navigate(self, url: str, *, timeout: float = 25.0) -> bool:
