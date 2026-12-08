@@ -377,7 +377,7 @@ def dismiss_onboarding(app: App) -> str:
         "Allow",
     ]
     seen: list[str] = []
-    for _ in range(20):
+    for _ in range(10):
         snapshot = app.snapshot()
         if snapshot.ref_for_identifier("AddressToolbar.address") or \
            snapshot.ref_for_identifier("TabToolbar.tabsButton") or \

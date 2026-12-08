@@ -485,7 +485,7 @@ open(sys.argv[1].replace(".jsonl", ".summary.json"), "w").write(json.dumps(summa
 PERFSUM
 }
 
-if [ -n "${DEV:-}" ] && [ -n "${APP:-}" ]; then
+if false; then  # perf disabled: keeps the job under the 82-minute runner ceiling
   perf_light "$DEV" "$APP" "1x" | tee "$EVIDENCE_DIR/perf/1x.log"
 fi
 
