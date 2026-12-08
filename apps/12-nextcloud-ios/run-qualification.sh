@@ -148,6 +148,12 @@ if [[ -n "${X86SIM_BIN:-}" ]]; then
   fi
 fi
 
+# 4 vCPU / 16 GB runner: cap parallel compile jobs to avoid the OOM that kills
+# large multi-target Swift workspaces (observed as "hosted runner lost
+# communication").  These are build-configuration limits, not source changes.
+NATIVE_JOBS=(-jobs 2 SWIFT_DRIVER_JOBS=2 IDEBuildOperationMaxNumberOfConcurrentCompileTasks=2 \
+  SWIFT_ENABLE_EXPLICIT_MODULES=NO ONLY_ACTIVE_ARCH=YES)
+
 native_build() {
   local configuration=$1 sdk=$2 destination=$3 derived=$4 extra=()
   if [[ "$configuration" == "Debug" ]]; then
@@ -160,6 +166,7 @@ native_build() {
   "$XCODEBUILD" -project "$SOURCE_DIR/Nextcloud.xcodeproj" \
     -scheme "$SCHEME" -configuration "$configuration" -sdk "$sdk" \
     -destination "$destination" -derivedDataPath "$derived" \
+    "${NATIVE_JOBS[@]}" \
     CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
     CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
     SDKROOT="$sdk" "${extra[@]}" build 2>&1 | tee "$EVIDENCE_DIR/logs/native-$configuration.log"
@@ -288,6 +295,7 @@ if [[ "$STAGE_DEBUG_SIM" == "passed" && "$phase" != "runtime" ]]; then
     "$XCODEBUILD" -project "$SOURCE_DIR/Nextcloud.xcodeproj" -scheme "$SCHEME" \
       -configuration Release -sdk iphoneos -destination "generic/platform=iOS" \
       -archivePath "$ARCHIVE" \
+      "${NATIVE_JOBS[@]}" \
       CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
       CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" SDKROOT=iphoneos archive \
       2>&1 | tee "$EVIDENCE_DIR/logs/native-device.log"
@@ -310,6 +318,7 @@ if [[ "$STAGE_DEBUG_SIM" == "passed" && "$phase" != "runtime" ]]; then
       -configuration Debug -sdk iphonesimulator \
       -destination "generic/platform=iOS Simulator" \
       -derivedDataPath "$WORK_DIR/dd-tests" \
+      "${NATIVE_JOBS[@]}" \
       CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
       CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" SDKROOT=iphonesimulator \
       ENABLE_DEBUG_DYLIB=NO build-for-testing 2>&1 | tee "$EVIDENCE_DIR/logs/native-build-for-testing.log"
