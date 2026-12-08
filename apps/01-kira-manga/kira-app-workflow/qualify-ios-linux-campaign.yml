@@ -397,19 +397,20 @@ jobs:
             cd "$store"
             unzip -q artifact.zip XcodeSystemResources.pkg package.sha256
             sha256sum --check package.sha256
-            data="/tmp/xs/data"
+            data="$RUNNER_TEMP/x86sim/data"
             mkdir -p "$data/applesim"
             x86sim ctl xip applesim "$PWD/XcodeSystemResources.pkg" --out "$data/applesim"
           )
           rm -rf "$store"
           {
-            echo "X86SIM_DATA=/tmp/xs/data"
-            echo "X86SIM_CACHE=/tmp/xs/cache"
-            echo "X86SIM_APPLESIM=/tmp/xs/data/applesim"
+            echo "X86SIM_DATA=$RUNNER_TEMP/x86sim/data"
+            echo "X86SIM_CACHE=$RUNNER_TEMP/x86sim/cache"
+            echo "X86SIM_APPLESIM=$RUNNER_TEMP/x86sim/data/applesim"
             echo "X86SIM_NO_AUTO_AOT=1"
             echo "X86SIM_AOT_AUTOUPDATE=0"
             echo "X86SIM_OS_LOG=none"
             echo "A64_BOOTWATCH=0"
+            echo "A64_STATE=/tmp/xs/state"
           } >> "$GITHUB_ENV"
           x86sim check || true
 
