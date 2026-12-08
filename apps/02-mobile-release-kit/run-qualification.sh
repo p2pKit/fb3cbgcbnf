@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
-# Agent 02 — Mobile Release Kit: round 17 — real Tauri .app/.dmg on Ubuntu.
+# Agent 02 — Mobile Release Kit: round 18 — Tauri bundler executable naming.
 #
-# xtool 4ce75f63 (PR #78) adds `xtool tauri bundle`: assemble a LaunchServices-valid
-# macOS .app from a cross-compiled Cargo binary plus tauri.conf.json, sign it, and
-# wrap it in a zero-root .dmg — with zero application-source edits.
+# Round 17 assembled the real app successfully, but `Contents/MacOS/` and
+# `CFBundleExecutable` came out as `mrk-macos-xcode-setup` instead of the binary
+# supplied with `--binary` (`mobile-release-kit-desktop`).
 #
-# This round builds the REAL `mobile-release-kit-desktop` for aarch64-apple-darwin,
-# bundles it twice (ad-hoc and certificate-backed + hardened runtime), and asserts
-# the bundle/plist/icon/dmg facts the platform claims.
+# TauriBundler.swift (4ce75f63) resolves:
+#     mainBinaryName = tauri.conf mainBinaryName ?? Cargo default-run ?? first [[bin]] name
+# and this crate declares six [[bin]] entries with the first being `mrk-macos-xcode-setup`.
+# This round:
+#   P111  prove the bundled payload is the supplied binary (symbol/content check)
+#   P112  auto-discovery without --binary: what the heuristic looks for
+#   P113  bundle with an external --config override (no app edits) -> correct name
+#   P114  full re-inspection of the corrected .app + .dmg
 
 set -uo pipefail
 
@@ -39,49 +44,38 @@ probe_sh() {
 last_lines() { tail -n "${2:-12}" "$EVIDENCE_DIR/$1.log" 2>/dev/null || true; }
 rc_of() { awk -F'\t' -v k="$1" '$1==k{print $2}' "$PROBES" | tail -1; }
 
-platforms="$XCODE_APP_DIR/Contents/Developer/Platforms"
-macos_sdk=$(find "$platforms" -maxdepth 5 -type d -name 'MacOSX*.sdk' 2>/dev/null | sort | head -1)
-CERT="$WORK_DIR/signer"; mkdir -p "$CERT"
 VERIFY="$APP_DIR/verify-codesign.py"
 
-say "# Agent 02 — round 17: real Tauri .app/.dmg on Ubuntu (xtool 4ce75f63)"
+say "# Agent 02 — round 18: Tauri bundler executable naming"
 say ""
 
-###############################################################################
-probe_sh P100_TOOLS "tool inventory" 120 '
-    xtool --version
-    echo "rcodesign=$(command -v rcodesign) $(rcodesign --version 2>&1 | head -1)"
-    echo "xorriso=$(command -v xorriso) $(xorriso --version 2>&1 | head -1)"
-    openssl version
-    xtool tauri bundle --help 2>&1 | head -25
-'
-
-probe_sh P101_CLONE "clone the application at the pinned SHA (read-only)" 600 '
+probe_sh P120_CLONE "clone app at pinned SHA" 600 '
     set -eu
     rm -rf "$WORK_DIR/app"; git init -q "$WORK_DIR/app"
     git -C "$WORK_DIR/app" remote add origin "'"$APP_REPO"'"
     git -C "$WORK_DIR/app" -c protocol.version=2 fetch -q --depth 1 origin "'"$APP_SHA"'"
     git -C "$WORK_DIR/app" checkout -q --detach FETCH_HEAD
     echo "head=$(git -C "$WORK_DIR/app" rev-parse HEAD)"
-    echo "dirty=$(git -C "$WORK_DIR/app" status --porcelain | wc -l)"
+    echo "--- Cargo [[bin]] order and default-run ---"
+    grep -n "^\[\[bin\]\]" -A 3 "'"$WORK_DIR"'/app/desktop/src-tauri/Cargo.toml" | head -24
+    grep -n "default-run" "'"$WORK_DIR"'/app/desktop/src-tauri/Cargo.toml" || echo "default-run=absent"
 '
 APP="$WORK_DIR/app"
 
-probe_sh P102_TOOLCHAIN "rustc 1.98.1 + Darwin target + frontend build" 1200 '
+probe_sh P121_TOOLCHAIN "rustc 1.98.1 + Darwin target + frontend build" 1200 '
     set -eu
     rustup toolchain install 1.98.1 --profile minimal --no-self-update
     rustup target add --toolchain 1.98.1 aarch64-apple-darwin
     cd "'"$APP"'/desktop"
     npm ci --ignore-scripts --no-audit --no-fund
-    npm run build
+    npm run build >/dev/null
     test -f dist/index.html && echo dist-ok
 '
 
-probe_sh P103_CARGO_BUILD "cross-compile mobile-release-kit-desktop (aarch64-apple-darwin, debug)" 2400 '
+probe_sh P122_CARGO_BUILD "cross-compile the app binary (aarch64-apple-darwin, debug)" 2400 '
     set -eu
     macos_sdk=$(find "'"$XCODE_APP_DIR"'/Contents/Developer/Platforms" -maxdepth 5 -type d -name "MacOSX*.sdk" | sort | head -1)
     echo "macos_sdk=$macos_sdk"
-    [ -n "$macos_sdk" ] || { echo "no MacOSX*.sdk in the store"; exit 1; }
     cat > "$WORK_DIR/clang-darwin" <<EOF
 #!/usr/bin/env bash
 exec $LLVM_HOME/bin/clang --target=arm64-apple-macosx26.0 -isysroot "$macos_sdk" \\
@@ -91,147 +85,103 @@ EOF
     cd "'"$APP"'/desktop/src-tauri"
     export SDKROOT="$macos_sdk" CC=$LLVM_HOME/bin/clang CXX=$LLVM_HOME/bin/clang++
     export CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER=$WORK_DIR/clang-darwin
-    RUSTUP_TOOLCHAIN=1.98.1 cargo build --locked \
-        --bin mobile-release-kit-desktop --no-default-features \
-        --features desktop-shell,custom-protocol --target aarch64-apple-darwin
+    RUSTUP_TOOLCHAIN=1.98.1 cargo build --locked --bin mobile-release-kit-desktop \\
+        --no-default-features --features desktop-shell,custom-protocol \\
+        --target aarch64-apple-darwin
     bin=target/aarch64-apple-darwin/debug/mobile-release-kit-desktop
-    ls -l "$bin"; file "$bin"
+    stat -c "built_bytes=%s" "$bin"
+    sha256sum "$bin" | cut -d" " -f1 | sed "s/^/built_sha256=/"
+    ls -1 target/aarch64-apple-darwin/debug/ | grep -E "^(mrk|mobile-release)" | sed "s/^/debug_artifact=/"
 '
-
 BIN="$APP/desktop/src-tauri/target/aarch64-apple-darwin/debug/mobile-release-kit-desktop"
 
-probe_sh P104_BUNDLE_ADHOC "xtool tauri bundle --dmg --adhoc --verify" 900 '
-    set -u
+probe_sh P123_PAYLOAD_IDENTITY "is the bundled payload the supplied binary?" 300 '
+    app="'"$WORK_DIR"'/app-bundle/Mobile Release Kit.app"
     bin="'"$BIN"'"
-    [ -f "$bin" ] || { echo "binary=absent"; exit 1; }
-    out="'"$WORK_DIR"'/out-adhoc"; rm -rf "$out"; mkdir -p "$out"
+    echo "--- built binary symbols (app-specific) ---"
+    llvm-nm -gU "$bin" 2>/dev/null | grep -c "mobile_release_kit_desktop" | sed "s/^/nm_matches=/" || true
+    echo "--- bundle without any override ---"
+    out="'"$WORK_DIR"'/app-bundle"; rm -rf "$out"; mkdir -p "$out"
     cd "'"$APP"'/desktop"
     xtool tauri bundle src-tauri --binary "$bin" --target aarch64-apple-darwin \
-        --configuration debug --output "$out" --dmg --volume-name "Mobile Release Kit" \
-        --adhoc --verify
-    echo "--- output ---"
-    ls -la "$out"
-'
-
-probe_sh P105_APP_INSPECT "assembled .app structure, plist, icon, executable" 300 '
-    app="'"$WORK_DIR"'/out-adhoc/Mobile Release Kit.app"
-    [ -d "$app" ] || { echo "app=absent"; find "'"$WORK_DIR"'/out-adhoc" -maxdepth 2; exit 1; }
-    echo "--- tree ---"
-    find "$app" -maxdepth 3 | sed "s|$app|.|" | sort | head -30
-    echo "--- executable ---"
+        --configuration debug --output "$out" 2>&1 | tail -3
+    app=$(find "$out" -maxdepth 1 -name "*.app" | head -1)
+    echo "app=$(basename "$app")"
+    ls -1 "$app/Contents/MacOS" | sed "s/^/bundle_exe=/"
     exe=$(find "$app/Contents/MacOS" -maxdepth 1 -type f | head -1)
-    echo "exe=${exe#$app}"
-    stat -c "mode=%a size=%s" "$exe"
-    file "$exe"
-    echo "--- Info.plist ---"
+    stat -c "bundled_bytes=%s" "$exe"
     python3 - "$app/Contents/Info.plist" <<PY
 import plistlib,sys
 d=plistlib.load(open(sys.argv[1],"rb"))
-for k in ("CFBundleIdentifier","CFBundleShortVersionString","CFBundleVersion",
-          "LSMinimumSystemVersion","CFBundleIconFile","CFBundlePackageType",
-          "CFBundleExecutable","CFBundleName","CFBundleSupportedPlatforms"):
-    print(f"{k} = {d.get(k)!r}")
+print("CFBundleExecutable =",d.get("CFBundleExecutable"))
+print("CFBundleName =",d.get("CFBundleName"))
 PY
-    echo "--- PkgInfo ---"
-    [ -f "$app/Contents/PkgInfo" ] && { printf "pkg_info=%s hex=%s\n" "$(cat "$app/Contents/PkgInfo")" "$(od -An -tx1 "$app/Contents/PkgInfo" | tr -d " \n")"; } || echo "pkg_info=absent"
-    echo "--- Resources ---"
-    ls -l "$app/Contents/Resources" 2>/dev/null | head
-    icns="$app/Contents/Resources/icon.icns"
-    if [ -f "$icns" ]; then
-        echo "icns_bytes=$(stat -c %s "$icns")"
-        python3 - "$icns" <<PY
-import struct,sys
-d=open(sys.argv[1],"rb").read()
-print("icns_magic=",d[0:4])
-print("icns_declared_length=",struct.unpack(">I",d[4:8])[0],"actual=",len(d))
-PY
-    else
-        echo "icon.icns=absent"
-    fi
+    echo "--- same code? (symbol present in bundled executable) ---"
+    llvm-nm -gU "$exe" 2>/dev/null | grep -c "mobile_release_kit_desktop" | sed "s/^/bundled_nm_matches=/" || true
 '
 
-probe_sh P106_APP_SIGNATURE "independent signature inspection of the .app" 300 '
-    app="'"$WORK_DIR"'/out-adhoc/Mobile Release Kit.app"
-    python3 "'"$VERIFY"'" "$app"
-    echo "--- explicit xtool sign --verify ---"
-    xtool sign "$app" --verify; echo "verify_exit=$?"
-'
-
-probe_sh P107_DMG_INSPECT "assembled .dmg: koly, contents, /Applications, verify" 600 '
-    dmg="'"$WORK_DIR"'/out-adhoc/Mobile Release Kit.dmg"
-    [ -f "$dmg" ] || { echo "dmg=absent"; ls -la "'"$WORK_DIR"'/out-adhoc"; exit 1; }
-    ls -l "$dmg"
-    python3 "'"$APP_DIR"'/verify-dmg.py" "$dmg" "'"$WORK_DIR"'/dmg-app.img" | tail -14
-    echo "--- volume contents ---"
-    xorriso -indev "'"$WORK_DIR"'/dmg-app.img" -find / -exec lsdl 2>&1 | grep -E "Applications|Mobile Release Kit|Contents/MacOS" | head -12
-    echo "--- xtool sign --verify (dmg) ---"
-    xtool sign "$dmg" --verify; echo "verify_exit=$?"
-'
-
-probe_sh P108_CERT_IDENTITY "ephemeral self-signed identity" 300 '
-    set -eu
-    cd "'"$CERT"'"
-    openssl req -x509 -newkey rsa:2048 -keyout key.pem -out cert.pem -days 2 -nodes \
-        -subj "/CN=MRK Qualification Test Signer/O=Qualification/C=US" \
-        -addext "basicConstraints=critical,CA:false" \
-        -addext "keyUsage=critical,digitalSignature" \
-        -addext "extendedKeyUsage=critical,codeSigning" 2>/dev/null
-    echo "cert_subject=$(openssl x509 -in cert.pem -noout -subject | sed "s/^subject=//")"
-    echo "cert_sha256=$(openssl x509 -in cert.pem -noout -fingerprint -sha256 | cut -d= -f2)"
-'
-
-probe_sh P109_BUNDLE_CERT "bundle + sign with identity, hardened runtime, TSA, --verify" 900 '
-    set -u
-    bin="'"$BIN"'"
-    out="'"$WORK_DIR"'/out-cert"; rm -rf "$out"; mkdir -p "$out"
+probe_sh P124_AUTODISCOVERY "bundle WITHOUT --binary (what the heuristic searches for)" 300 '
+    out="'"$WORK_DIR"'/app-noBin"; rm -rf "$out"; mkdir -p "$out"
     cd "'"$APP"'/desktop"
-    xtool tauri bundle src-tauri --binary "$bin" --target aarch64-apple-darwin \
-        --configuration debug --output "$out" --dmg --volume-name "Mobile Release Kit" \
-        --signing-cert "'"$CERT"'/cert.pem" --signing-key "'"$CERT"'/key.pem" \
-        --hardened-runtime --timestamp --verify
+    xtool tauri bundle src-tauri --target aarch64-apple-darwin \
+        --configuration debug --output "$out"; echo "bundler_exit=$?"
+    find "$out" -maxdepth 2 -name "*.app" | head -3
+'
+
+probe_sh P125_OVERRIDE "bundle with an external --config override (no app edits)" 600 '
+    set -u
+    printf "%s\n" "{ \"mainBinaryName\": \"mobile-release-kit-desktop\" }" > "$WORK_DIR/override.json"
+    echo "override=$(cat "$WORK_DIR/override.json")"
+    out="'"$WORK_DIR"'/app-fixed"; rm -rf "$out"; mkdir -p "$out"
+    cd "'"$APP"'/desktop"
+    xtool tauri bundle src-tauri --config "$WORK_DIR/override.json" \
+        --binary "'"$BIN"'" --target aarch64-apple-darwin --configuration debug \
+        --output "$out" --dmg --volume-name "Mobile Release Kit" --adhoc --verify
     echo "bundler_exit=$?"
     ls -la "$out"
 '
 
-probe_sh P110_CERT_INSPECT "certificate-backed .app/.dmg inspection and verify" 600 '
-    app="'"$WORK_DIR"'/out-cert/Mobile Release Kit.app"
-    dmg="'"$WORK_DIR"'/out-cert/Mobile Release Kit.dmg"
+probe_sh P126_FIXED_INSPECT "corrected .app/.dmg inspection" 300 '
+    app="'"$WORK_DIR"'/app-fixed/Mobile Release Kit.app"
+    dmg="'"$WORK_DIR"'/app-fixed/Mobile Release Kit.dmg"
     [ -d "$app" ] || { echo "app=absent"; exit 1; }
-    echo "--- app signature ---"
-    python3 "'"$VERIFY"'" "$app" | grep -E "identifier|flags|adhoc|hardened|cms|cdhash|verdict"
-    echo "--- explicit verify (app) ---"
-    xtool sign "$app" --verify; echo "app_verify_exit=$?"
+    echo "--- tree ---"
+    find "$app" -maxdepth 3 | sed "s|$app|.|" | sort
+    exe=$(find "$app/Contents/MacOS" -maxdepth 1 -type f | head -1)
+    stat -c "mode=%a size=%s" "$exe"; file "$exe"
+    python3 - "$app/Contents/Info.plist" <<PY
+import plistlib,sys
+d=plistlib.load(open(sys.argv[1],"rb"))
+for k in ("CFBundleExecutable","CFBundleName","CFBundleIdentifier","CFBundleShortVersionString",
+          "LSMinimumSystemVersion","CFBundleIconFile","CFBundlePackageType","CFBundleSupportedPlatforms"):
+    print(f"{k} = {d.get(k)!r}")
+PY
+    echo "--- signature ---"
+    python3 "'"$VERIFY"'" "$app" | grep -E "macho=|verdict"
+    echo "--- dmg ---"
     if [ -f "$dmg" ]; then
-        echo "--- dmg ---"
         ls -l "$dmg"
-        python3 "'"$APP_DIR"'/verify-dmg.py" "$dmg" "'"$WORK_DIR"'/dmg-cert.img" | tail -8
+        python3 "'"$APP_DIR"'/verify-dmg.py" "$dmg" "'"$WORK_DIR"'/dmg-fixed.img" | tail -6
+        xorriso -indev "'"$WORK_DIR"'/dmg-fixed.img" -find / -exec lsdl 2>&1 | grep -E "Applications|Mobile Release Kit.app|Contents/MacOS" | head -8
         xtool sign "$dmg" --verify; echo "dmg_verify_exit=$?"
     else
         echo "dmg=absent"
     fi
 '
 
-say "## Tool inventory"
-say '```'; last_lines P100_TOOLS 16; say '```'; say ""
-say "## Build"
-say "**P101** (exit $(rc_of P101_CLONE)):"
-say '```'; cat "$EVIDENCE_DIR/P101_CLONE.log" 2>/dev/null; say '```'; say ""
-say "**P103 cargo** (exit $(rc_of P103_CARGO_BUILD)):"
-say '```'; last_lines P103_CARGO_BUILD 6; say '```'; say ""
-say "## Ad-hoc bundle"
-say "**P104** (exit $(rc_of P104_BUNDLE_ADHOC)):"
-say '```'; cat "$EVIDENCE_DIR/P104_BUNDLE_ADHOC.log" 2>/dev/null; say '```'; say ""
-say "**P105 app inspect**:"
-say '```'; cat "$EVIDENCE_DIR/P105_APP_INSPECT.log" 2>/dev/null; say '```'; say ""
-say "**P106 signature**:"
-say '```'; cat "$EVIDENCE_DIR/P106_APP_SIGNATURE.log" 2>/dev/null; say '```'; say ""
-say "**P107 dmg**:"
-say '```'; cat "$EVIDENCE_DIR/P107_DMG_INSPECT.log" 2>/dev/null; say '```'; say ""
-say "## Certificate-backed bundle"
-say "**P109** (exit $(rc_of P109_BUNDLE_CERT)):"
-say '```'; cat "$EVIDENCE_DIR/P109_BUNDLE_CERT.log" 2>/dev/null; say '```'; say ""
-say "**P110 inspect**:"
-say '```'; cat "$EVIDENCE_DIR/P110_CERT_INSPECT.log" 2>/dev/null; say '```'; say ""
+say "## Cargo bin order"
+say '```'; cat "$EVIDENCE_DIR/P120_CLONE.log" 2>/dev/null | tail -20; say '```'; say ""
+say "## Payload identity without override"
+say '**P123** (exit $(rc_of P123_PAYLOAD_IDENTITY)):'
+say '```'; cat "$EVIDENCE_DIR/P123_PAYLOAD_IDENTITY.log" 2>/dev/null; say '```'; say ""
+say "## Auto-discovery"
+say '**P124** (exit $(rc_of P124_AUTODISCOVERY)):'
+say '```'; cat "$EVIDENCE_DIR/P124_AUTODISCOVERY.log" 2>/dev/null; say '```'; say ""
+say "## With mainBinaryName override"
+say '**P125** (exit $(rc_of P125_OVERRIDE)):'
+say '```'; tail -6 "$EVIDENCE_DIR/P125_OVERRIDE.log" 2>/dev/null; say '```'; say ""
+say '**P126** (exit $(rc_of P126_FIXED_INSPECT)):'
+say '```'; cat "$EVIDENCE_DIR/P126_FIXED_INSPECT.log" 2>/dev/null; say '```'; say ""
 
 {
     echo ""
@@ -243,5 +193,5 @@ say '```'; cat "$EVIDENCE_DIR/P110_CERT_INSPECT.log" 2>/dev/null; say '```'; say
     echo "Total wall clock: $(( $(date +%s) - START_EPOCH ))s."
 } >> "$SUMMARY"
 
-echo "round 17 complete: $(wc -l < "$PROBES") probes"
+echo "round 18 complete: $(wc -l < "$PROBES") probes"
 exit 0
