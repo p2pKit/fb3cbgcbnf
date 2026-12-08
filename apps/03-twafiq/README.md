@@ -8,11 +8,11 @@ using standard free `ubuntu-24.04` GitHub-hosted runners.
 - **Pinned source:** `1785d95b792aae529a5b9036edbe69ac833a11e3`
 - **Execution repository:** the application's own repository, isolated branch
   `qualify/ios-linux-campaign` (per the campaign's in-repo execution policy)
-- **Status:** **FAIL / INCOMPLETE** — Phase A complete; Debug simulator build,
-  install and Kotlin/Native tests pass. The app aborts at first Compose UI
-  presentation on both 1x and 2x (reproducible SIGABRT), so functional and
-  performance qualification could not proceed. Release/device builds remain
-  incomplete on the private runner. See `REPORT.md`.
+- **Status:** **PARTIAL** — Phase A complete; Debug simulator build, install,
+  launch, lifecycle and 10/10 stability cycles pass on the golden x86sim stack.
+  Functional UITA coverage is partial (4/16 before harness-selector issues; a
+  hardened rerun is in progress), and Release/device builds remain incomplete on
+  the private runner. See `REPORT.md`.
 
 | Document | Contents |
 |---|---|

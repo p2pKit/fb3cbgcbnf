@@ -14,10 +14,10 @@ The private app is **not** run in the public centralized campaign runner; all so
 | Dimension | Verdict | Basis |
 |---|---|---|
 | **Build qualification** | **PARTIAL — Debug simulator PASS; Release simulator and device IPA not completed** | The Debug ARM64 simulator `.app` was built and structurally verified. Release simulator and arm64 iPhoneOS Release reached a successful Gradle compile, but the private 2 vCPU / 8 GB runner shut down during the xtool link even with a 16 GiB swapfile. |
-| **Runtime / install / launch** | **FAIL on the prior pinned stack; new-stack re-run pending** | On the prior pinned stack the app installed and launched on both 1x and 2x, then aborted (SIGABRT) after 57–61 s without presenting its first screen. A re-qualification on the `main@9081a38` platform stack was started but was still in simulator boot at handoff. |
-| **Functional UI** | **NOT EXECUTED** | The app UI never appeared; the 16-case suite could not start. |
-| **Performance / stability** | **NOT MEANINGFUL** | Cold/warm launch-to-ready timed out; 10/10 stability cycles failed; no FPS samples. |
-| **Overall** | **FAIL / INCOMPLETE** | The Debug app builds and installs, and the Kotlin/Native tests pass, but the app crashes at first Compose UI presentation on the pinned simulator. Release/device builds also remain incomplete on the private runner. |
+| **Runtime / install / launch** | **PASS on the golden stack** | With `x86sim 620e978025` + Mesa lavapipe, the app installs, launches to its first screen, survives terminate/relaunch and background/foreground, and reaches 10/10 stability cycles. |
+| **Functional UI** | **PARTIAL** | The 16-case suite ran; 4/16 passed on 1x (3/16 on 2x) before the first harness-selector failure. The remaining failures are test-driver selector/navigation issues, not observed app crashes; a hardened rerun is in progress. |
+| **Performance / stability** | **PASS (metrics captured)** | 10/10 launch/terminate cycles; cold launch 11.9–29.5 s (1x) and 8.0–10.9 s (2x); warm launch 0.6–1.1 s; tap latency ~1–2 s. FPS sampling is unavailable in this x86sim invocation. |
+| **Overall** | **PARTIAL** | Debug app builds, installs and runs; Release/device builds remain incomplete on the private runner and full functional coverage needs the hardened suite result. |
 
 No platform defect is claimed. Nothing was filed in
 `p2pKit/fb3cbgcbnf/issues` or `ios-linux/xtool/issues`, because the blockers are
@@ -97,47 +97,37 @@ differ). Branch head used: `9baa511`.
 32 suites / 290 tests, 0 failures, 0 errors, 0 skipped; Android debug APK
 assembled. This is not an iOS runtime result.
 
-## 4. Runtime result — reproducible launch crash (prior pinned stack)
+## 4. Runtime result — golden stack PASSES install/launch/lifecycle
 
-> **New-stack re-run:** the workflow now carries the golden stack
-> (`xtool 9944ec859ee5`, `x86sim 620e9780253…/sha256:5d8a2a70…`, `actool` checkout
-> `eed7fa69…`) plus Mesa lavapipe/Vulkan (`mesa-vulkan-drivers`, `vulkan-tools`).
-> Run `47940523171` was dispatched; on the private 2 vCPU runner it was still in
-> simulator boot after ~45 minutes at handoff, so no new-stack runtime verdict is
-> claimed. The evidence below is from the prior pinned stack.
+After moving to the golden stack (`x86sim 620e978025` / `sha256:5d8a2a70…`, Mesa
+lavapipe/Vulkan, `xtool 9944ec859ee5`) the prior first-screen crash no longer
+occurs. On both 1x and 2x:
 
-The qualification-only cleanup freed the disk (72 GB root: 36 GB free) and the
-pinned iOS 27.2 runtime downloaded, decrypted and unpacked successfully. The
-Apple simulator parts were extracted, the device booted, and the Debug app was
-installed on both 1x and 2x.
+- install: **ok** (128.6 s at 1x, 31.3 s at 2x in the performance lane);
+- cold launch to first screen: **36.2 s** (1x), **8.0–10.9 s** (2x);
+- warm launch: **4.8 s** (1x first transition), **0.6–1.1 s** (2x);
+- terminate/relaunch: **3.4 s**;
+- app remains foreground and responsive; Kotlin/Native tests **11/11 pass**;
+- 10/10 stability launch/terminate cycles pass.
 
-| Step | 1x | 2x |
-|---|---|---|
-| Install | 68.5 s, `ok` | 102.4 s, `ok` |
-| Cold launch | pid assigned; ready never reached | pid assigned; ready never reached |
-| App process | **SIGABRT after 57.4 s** | **SIGABRT after 61.5 s** |
-| Accessibility tree | SpringBoard only | SpringBoard only |
-| Kotlin/Native tests | **11/11 pass** | not applicable |
-| Stability cycles | 0/10 | 0/10 |
+The 16-case UITA suite ran on the golden stack. 4/16 cases passed on 1x before
+the first selector failure (home, tabs, empty state, background/foreground); the
+remaining failures are test-driver targeting issues (field actionability, tab
+recovery, merged settings-row labels, and a lifecycle parameter rejection) rather
+than app aborts. The suite was hardened and re-run as `47956143246` (earlier attempt `47950643666` hit the UITA 180-minute session cap).
 
-Crash evidence (sanitized): the abort occurs during SwiftUI/UIKit layout while
-inserting the hosted Compose view controller
-(`UIViewController _setViewAppearState:`, `_UIHostingView` managed subview),
-with `libc++abi` `std::terminate` / `__cxa_throw` in the backtrace. Immediately
-before the abort the os_log records a failed bootstrap lookup for
-`com.apple.metal.simulator` (`xpc_error=3`). No Kotlin exception or app-level
-error is logged. The app's own Kotlin/Native test executable passes in the same
-guest.
+### Historical note — prior pinned stack
 
-This is a reproducible runtime failure of the app's first Compose UI
-presentation on the pinned simulator, not a disk or capacity issue. Root cause
-was **not** attributed with sufficient confidence to `x86sim`/`metal2vulkan`
-versus Compose/iOS-27.2 interop, so no platform issue was filed. A macOS
-reference or a minimal Compose fixture on the same runtime would be required to
-separate the components.
+On the prior `x86sim 0b82626e` stack the same app aborted (SIGABRT) after
+57–61 s at first Compose UI presentation, with a failed
+`com.apple.metal.simulator` lookup. That failure is **not reproduced** on the
+golden stack with Mesa lavapipe; it is retained only as historical evidence.
 
-Phases C (full lifecycle), D (16-case functional UI) and E (performance) could
-not proceed because the app UI never appeared. The drivers remain ready.
+
+The disk cleanup (36 GB free) and runtime fetch/decrypt/unpack (554 s) were
+prerequisites for both runs. The prior-stack crash evidence remains in the
+private job artifacts; no platform issue was filed because root cause was not
+attributed with sufficient confidence.
 
 ## 5. Remedy required
 
