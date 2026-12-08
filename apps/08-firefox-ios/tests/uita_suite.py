@@ -85,19 +85,32 @@ LABEL_KEYS = ("label", "name", "text", "title", "value", "identifier", "id")
 
 
 class Snapshot:
-    """Tolerant view over a ui-test-actions accessibility snapshot."""
+    """Tolerant view over a ui-test-actions accessibility snapshot.
+
+    `live.inspect()` returns the UITA envelope
+    {"request_id":…, "command":"tree.snapshot", "ok":true, "result":{…}},
+    while the driver's own payload uses {"elements":[…], "front":[…], …}.
+    Both shapes are unwrapped here.
+    """
 
     def __init__(self, payload):
-        self.payload = payload or {}
+        payload = payload or {}
+        if isinstance(payload, dict) and isinstance(payload.get("result"), dict):
+            payload = payload["result"]
+        self.payload = payload if isinstance(payload, dict) else {}
         self.nodes: list[dict] = []
-        for key in ("nodes", "elements", "tree", "items"):
+        for key in ("elements", "nodes", "tree", "items", "root"):
             candidate = self.payload.get(key)
             if isinstance(candidate, list):
                 self._walk(candidate)
                 break
+            if isinstance(candidate, dict):
+                self._walk([candidate])
+                break
         if not self.nodes and isinstance(self.payload.get("snapshot"), dict):
-            for key in ("nodes", "elements", "tree"):
-                candidate = self.payload["snapshot"].get(key)
+            snap = self.payload["snapshot"]
+            for key in ("elements", "nodes", "tree", "root"):
+                candidate = snap.get(key)
                 if isinstance(candidate, list):
                     self._walk(candidate)
                     break
@@ -127,7 +140,7 @@ class Snapshot:
     def identifiers(self) -> set[str]:
         out = set()
         for node in self.nodes:
-            for key in ("identifier", "id", "accessibilityIdentifier"):
+            for key in ("id", "identifier", "accessibilityIdentifier"):
                 value = node.get(key)
                 if isinstance(value, str) and value:
                     out.add(value)
@@ -135,7 +148,7 @@ class Snapshot:
 
     def ref_for_identifier(self, identifier: str):
         for node in self.nodes:
-            for key in ("identifier", "id", "accessibilityIdentifier"):
+            for key in ("id", "identifier", "accessibilityIdentifier"):
                 if node.get(key) == identifier and node.get("ref"):
                     return node["ref"]
         return None
@@ -243,7 +256,10 @@ class App:
 
     def status(self) -> dict:
         try:
-            return self.live.action("app.status", {"id": self.bundle}) or {}
+            res = self.live.action("app.status", {"id": self.bundle}) or {}
+            if isinstance(res, dict) and isinstance(res.get("result"), dict):
+                return res["result"]
+            return res if isinstance(res, dict) else {}
         except Exception as error:  # noqa: BLE001
             return {"error": f"{type(error).__name__}: {error}"}
 
@@ -269,27 +285,57 @@ class App:
 # scenario helpers
 # --------------------------------------------------------------------------- #
 def dismiss_onboarding(app: App) -> str:
-    """Best-effort dismissal of first-run surfaces; records what was found."""
-    seen = []
-    for label in (
+    """Walk Firefox's first-run flow until the browser toolbar is reachable.
+
+    The ToS/onboarding screens are identified by their accessibility ids, with
+    label fallbacks for later cards; the loop stops as soon as the address bar
+    or the tabs button appears.
+    """
+    ids = [
+        "TermsOfService.OnboardingPrimaryButton",
+        "OnboardingViewController.primaryButton",
+        "OnboardingViewController.secondaryButton",
+        "IntroViewController.startBrowsingButton",
+    ]
+    labels = [
+        "Continue",
         "Start Browsing",
         "Start browsing",
-        "Continue",
+        "Not Now",
         "Not now",
         "Skip",
-        "Close",
+        "Skip Tour",
+        "Maybe Later",
         "Maybe later",
-        "Sign in",
-    ):
+        "Done",
+        "Get Started",
+        "Next",
+        "Close",
+        "Don't Allow",
+        "Allow",
+    ]
+    seen: list[str] = []
+    for _ in range(14):
         snapshot = app.snapshot()
-        if snapshot.ref_for_label(label, roles={"button", "text", "link"}):
-            seen.append(label)
-            if app.click_label(label, roles={"button", "text", "link"}):
-                app.settle(1.5)
-                if label in ("Sign in",):
-                    # Never sign in during qualification; leave the sheet.
-                    if app.click_label("Close") or app.click_label("Cancel"):
-                        app.settle(1.0)
+        if snapshot.ref_for_identifier("AddressToolbar.address") or \
+           snapshot.ref_for_identifier("TabToolbar.tabsButton") or \
+           snapshot.ref_for_identifier("TabToolbar.menuButton"):
+            return ",".join(seen) if seen else "already-ready"
+        clicked = False
+        for ident in ids:
+            if app.click_identifier(ident):
+                seen.append(ident)
+                clicked = True
+                break
+        if not clicked:
+            for label in labels:
+                if app.click_label(label, roles={"button", "text", "link"}):
+                    seen.append(label)
+                    clicked = True
+                    break
+        if not clicked:
+            break
+        app.settle(2.5)
     return ",".join(seen) if seen else "none"
 
 

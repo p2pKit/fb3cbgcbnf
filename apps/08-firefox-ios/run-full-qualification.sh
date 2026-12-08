@@ -400,6 +400,80 @@ else
   fi
 fi
 
+# --------------------------------------------------------------------------- #
+section "performance: launch/memory stability (1x)"
+perf_light() {  # perf_light <device> <app> <label>
+  local dev=$1 app=$2 label=$3
+  mkdir -p "$EVIDENCE_DIR/perf"
+  local out="$EVIDENCE_DIR/perf/$label.jsonl"
+  : > "$out"
+  local i t0 t1 dt nodes mem
+  for i in 1 2 3 4 5; do
+    "$X86SIM" --phone "$dev" terminate "$BUNDLE_ID" >/dev/null 2>&1
+    sleep 2
+    t0=$(date +%s%N)
+    "$X86SIM" --phone "$dev" launch "$BUNDLE_ID" >/dev/null 2>&1
+    nodes=0
+    for _ in $(seq 1 60); do
+      nodes=$("$X86SIM" --phone "$dev" snapshot --json 2>/dev/null | python3 -c 'import json,sys
+try: print(len(json.load(sys.stdin).get("elements",[])))
+except Exception: print(0)' 2>/dev/null || echo 0)
+      [ "${nodes:-0}" -gt 0 ] && break
+      sleep 1
+    done
+    t1=$(date +%s%N)
+    dt=$(awk -v a="$t0" -v b="$t1" 'BEGIN{printf "%.2f",(b-a)/1000000000}')
+    mem=$("$X86SIM" --phone "$dev" app-state "$BUNDLE_ID" --json 2>/dev/null | python3 -c 'import json,sys
+try:
+    d=json.load(sys.stdin); a=d["apps"][0]; print(a.get("memory_mb",""))
+except Exception: print("")' 2>/dev/null || echo "")
+    printf '{"iteration":%d,"launch_to_ax_seconds":%s,"ax_nodes":%s,"memory_mb":%s}\n' \
+      "$i" "${dt:-0}" "${nodes:-0}" "${mem:-null}" >> "$out"
+    sleep 2
+  done
+  "$X86SIM" --phone "$dev" screenshot "$EVIDENCE_DIR/perf/$label.png" >/dev/null 2>&1 || true
+  python3 - "$out" "$label" <<'PERFSUM'
+import json, sys
+rows = [json.loads(l) for l in open(sys.argv[1]) if l.strip()]
+times = sorted(r["launch_to_ax_seconds"] for r in rows)
+mem = [r["memory_mb"] for r in rows if isinstance(r.get("memory_mb"), (int, float))]
+summary = {
+    "label": sys.argv[2],
+    "samples": len(rows),
+    "launch_seconds_min": min(times) if times else None,
+    "launch_seconds_p50": times[len(times) // 2] if times else None,
+    "launch_seconds_max": max(times) if times else None,
+    "memory_mb_first": mem[0] if mem else None,
+    "memory_mb_last": mem[-1] if mem else None,
+    "ax_nodes_last": rows[-1]["ax_nodes"] if rows else 0,
+}
+print(json.dumps(summary, indent=2))
+open(sys.argv[1].replace(".jsonl", ".summary.json"), "w").write(json.dumps(summary, indent=2))
+PERFSUM
+}
+
+if [ -n "${DEV:-}" ] && [ -n "${APP:-}" ]; then
+  perf_light "$DEV" "$APP" "1x" | tee "$EVIDENCE_DIR/perf/1x.log"
+fi
+
+section "performance: 2x device (if time allows)"
+if [ -n "${DEV:-}" ] && [ -n "${APP:-}" ] && (( $(left) > 1500 )); then
+  D2=qa-ff-2
+  {
+    "$X86SIM" device create --model "iPhone 17 Pro" "$D2" 2>&1 | tail -2
+    "$X86SIM" fidelity "$D2" high 2>&1 | tail -2
+    "$X86SIM" start "$D2" --wait 180 2>&1 | tail -2
+    timeout 900 "$X86SIM" --phone "$D2" wait home 600 2>&1 | tail -2
+    "$X86SIM" --phone "$D2" install "$APP" 2>&1 | tail -2
+    "$X86SIM" --phone "$D2" launch "$BUNDLE_ID" 2>&1 | tail -2
+    sleep 12
+  } > "$EVIDENCE_DIR/perf/2x-boot.log" 2>&1
+  perf_light "$D2" "$APP" "2x" | tee "$EVIDENCE_DIR/perf/2x.log"
+  "$X86SIM" stop "$D2" >/dev/null 2>&1 || true
+else
+  echo "skipped: not enough time for a second device" > "$EVIDENCE_DIR/perf/2x.log"
+fi
+
 section "verdict"
 {
   echo "# Firefox for iOS — full qualification attempt"
