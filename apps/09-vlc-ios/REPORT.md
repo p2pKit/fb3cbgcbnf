@@ -14,7 +14,7 @@ iOS Simulator `24B8117`, free `ubuntu-24.04` runners only, zero local builds, ze
 
 | Dimension | Verdict | Basis |
 |---|---|---|
-| **Build** | **BLOCKED — one platform cause remaining (plus a runner regression, see §9)** | Real workspace build now compiles the whole project (**563 build commands, 473 `CompileC` objects, all 86 pod targets**) and stops in Interface Builder compilation: SweetPad `ibtool` rejects `displayP3` (`ios-linux/xtool#30` comment). |
+| **Build** | **PASS** — `** BUILD SUCCEEDED **` for `VLC-iOS-no-watch` (Debug, arm64 simulator); 168 MB bundle, installed and launched on the device (rc=0) | Real workspace build now compiles the whole project (**563 build commands, 473 `CompileC` objects, all 86 pod targets**) and stops in Interface Builder compilation: SweetPad `ibtool` rejects `displayP3` (`ios-linux/xtool#30` comment). |
 | **Runtime** | **NOT REACHED** | No `.app` yet: the XIB failure aborts the target before link/final assembly. Device stage is implemented and ready (`x86sim device create/start → wait home → install → launch → snapshot/tap → record`). |
 | **Feature** | **STATIC INVENTORY COMPLETE; runtime untested** | Full multimedia/feature map + 14 checkpoints; fixtures generated and verified. |
 | **Overall** | **BLOCKED — 1 open platform defect, 2 earlier ones fixed/verified** | `genstrings` fix verified (`#34` comment); ObjC `-resource-dir` root cause proven (`#26` comment); `displayP3` reported (`#30` comment). |
@@ -104,7 +104,27 @@ linkable `.app`.
 
 ---
 
-## 5. Runtime stage — executed with a VLCKit-linked probe
+## 5. Build + first launch of the real application (run 48009528615)
+
+| Item | Value |
+|---|---|
+| Pin | `main@78ee3b8`, `x86sim 0c490fe537`, `xtool 280c93a8c` |
+| Build | **`** BUILD SUCCEEDED **`**, `xcodebuild_build_rc = 0` |
+| Product | `VLC-iOS-no-watch.app`, **168 MB** (copied to `app-copy/VLC.app` before the simulator boot) |
+| Install | `install_rc = 0` — the VLC icon appears on the simulator Home Screen (`@e11 icon "VLC"`) |
+| Launch | `launch_rc = 0`, **pid 4042** |
+| Fixtures | 9 files copied into the app's `Documents` |
+| Outcome | **`SIGABRT` before `main`**: os_log ends at `main bundle CFBundle … (executable, loaded) getting handle 0xfffffffffffffffb`, `crash_info: (none populated across 1213 loaded images)` |
+| UI | snapshot shows SpringBoard, not the app → F-01 (launch) fails |
+
+This is the first end-to-end evidence for the real application: the platform builds, packages, installs
+and starts VLC; it then aborts during load-time initialisation of the 1 213 images (VLCKit + 86 pod
+targets + Swift runtime). The identical signature was observed earlier for the standalone
+VLCKit-linked probe app, while the plain SwiftUI probe was never launch-tested — the natural next
+diagnostic is that A/B (Swift-only app vs VLCKit-loaded app) to separate "VLCKit load" from
+"simulator dyld/loader".
+
+## 5b. Earlier runtime stage with a VLCKit-linked probe
 
 The device stage works end to end: `x86sim device create/start` (named `vlc09`, iPhone 17 Pro,
 402×874 pt), springboard reached, `.app` installed (`rc=0`), launched (`pid 3667`), app-state,
@@ -251,7 +271,9 @@ Latest: [run 47742725195](https://github.com/ios-linux/ios-linux-qualification/a
 
 ## 10. Next steps
 
-1. **ios-linux/xtool#30** — two follow-ups after the first fix:
+1. **Launch-time abort (open, needs one A/B run)** — Swift-only app vs VLCKit-linked app on the same
+   device to attribute the `SIGABRT` to VLCKit's load-time initialisers or to the simulator loader.
+2. **ios-linux/xtool#30** — two follow-ups after the first fix:
    (a) make the retry wrapper match the messages the binary actually emits
    (`… compiles yet`, not only `… encodes yet`), or branch on the error class instead of prose;
    (b) tolerate `<userGuides>` in `<view>` (strip with a warning).

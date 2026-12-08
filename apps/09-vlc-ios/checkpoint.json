@@ -395,6 +395,19 @@
       "remaining_failure": "[CP] Copy Pods Resources: ibtool --compile needs OUT.nib and IN.xib (normalizer drops the compile pair)",
       "issue": "ios-linux/xtool#85",
       "note": "984+ compilations, 21 XIBs, all 86 pods, 8 link steps; only the pod resource copy phase fails"
+    },
+    "build_pass_and_launch_abort": {
+      "run": 48009528615,
+      "pin": "main@78ee3b8 / x86sim 0c490fe537 / xtool 280c93a8c",
+      "build": "BUILD SUCCEEDED (rc=0)",
+      "product": "VLC-iOS-no-watch.app (168 MB)",
+      "install_rc": 0,
+      "launch_rc": 0,
+      "pid": 4042,
+      "fixtures_copied": 9,
+      "runtime_outcome": "SIGABRT before main; os_log stops at 'main bundle ... getting handle 0xfffffffffffffffb'; 1213 images loaded; crash_info none",
+      "ui": "snapshot shows SpringBoard; VLC icon installed on home screen",
+      "next": "A/B: Swift-only app vs VLCKit-linked app launch to attribute the abort"
     }
   },
   "positive_capabilities": [
@@ -464,10 +477,10 @@
     "R-06 disk/runtime placement"
   ],
   "verdicts": {
-    "build": "blocked",
-    "runtime": "not reached",
-    "feature": "static inventory complete, runtime untested",
-    "overall": "blocked"
+    "build": "pass",
+    "runtime": "fail at launch (SIGABRT before main)",
+    "feature": "not executable",
+    "overall": "build qualified / runtime blocked"
   },
   "runtime_risks_note": "device stage implemented (create/start/wait home/install/launch/snapshot/tap/screenshot/recordVideo); not executed because no .app",
   "runner_blocker": {
