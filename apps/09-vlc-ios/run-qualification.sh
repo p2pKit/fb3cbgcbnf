@@ -1139,7 +1139,12 @@ if [[ -x "${X86SIM_BIN:-}" ]]; then
 
 
 
-  APP12=$(find "$WK/vlc-build" -maxdepth 8 -name "VLC for iOS.app" -type d 2>/dev/null | head -1)
+  # The no-watch scheme's product is named VLC-iOS-no-watch.app (PRODUCT_NAME differs from the
+  # app's display name), so accept any VLC*.app under the simulator products directory.
+  APP12=$(find "$WK/vlc-build/DerivedData/Build/Products" -maxdepth 3 -name "VLC for iOS.app" -type d 2>/dev/null | head -1)
+  if [[ -z "${APP12:-}" ]]; then
+    APP12=$(find "$WK/vlc-build/DerivedData/Build/Products" -maxdepth 3 -name "VLC*.app" -type d 2>/dev/null | head -1)
+  fi
   XCB_APP_PATH="$APP12"
   record xcodebuild_app "${APP12:-absent}"
   {
