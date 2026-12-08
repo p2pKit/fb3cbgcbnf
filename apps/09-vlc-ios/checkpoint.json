@@ -322,6 +322,23 @@
       "fix": "emit direct _IntentValueRepresentable (allIntentValueTypes/asIntentValue) for each @AppEntity type",
       "repro_file": "evidence/repro-AppIntents-union-appentity.swift",
       "media_intents_interface": "MediaIntents / _MediaIntents_AppIntents swiftinterfaces declare 0 macro AppEntity, 0 EntityProperty, 0 _IntentValue, 0 audio schema symbols"
+    },
+    "round5_minimal_trigger": {
+      "run": 47979191166,
+      "finding": "any _IntentValueRepresentable/AppUnionValue extension for the union in the same file as generated @AppEntity extensions reproduces the 2 EntityProperty errors; empty body suffices",
+      "rules_out": [
+        "body content",
+        "Cases enum",
+        "splitting the extension",
+        "declaration order",
+        "nonisolated/availability"
+      ],
+      "vanishes_when": "@AppEntity replaced by manual extension (T3/T3b/T5)",
+      "next_candidates": [
+        "plain AppUnionValue + explicit _IntentValue",
+        "AppValue-based asIntentValue",
+        "macro emission order"
+      ]
     }
   },
   "positive_capabilities": [
