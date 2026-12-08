@@ -31,17 +31,22 @@ app_sha=$(sha256sum "$handoff/Kira.app/Kira" | cut -d' ' -f1)
 step() { printf '\n== %s ==\n' "$*"; }
 export QUALIFICATION_IOS_BUILD=24B8117
 export X86SIM_OS_LOG=none LP_NUM_THREADS=2 X86SIM_OCR=0
-# Force the software Vulkan path: without an explicit ICD, mltvk can fail to create a device
-# and MTLDevice stays nil (ios-linux/xtool#69).
-export VK_ICD_FILENAMES="${VK_ICD_FILENAMES:-/usr/share/vulkan/icd.d/lvp_icd.x86_64.json}"
-export MESA_LOADER_DRIVER_OVERRIDE="${MESA_LOADER_DRIVER_OVERRIDE:-llvmpipe}"
-export X86SIM_GPU="${X86SIM_GPU:-cpu}"
+# x86sim bundles and auto-detects its own lavapipe ICD; overriding VK_ICD_FILENAMES or
+# MESA_LOADER_DRIVER_OVERRIDE makes mltvk's vkCreateInstance fail and leaves MTLDevice nil.
+unset VK_ICD_FILENAMES MESA_LOADER_DRIVER_OVERRIDE X86SIM_GPU 2>/dev/null || true
 
 evidence="$RUNNER_TEMP/kira-runtime-$fidelity"
 mkdir -p "$evidence"/{logs,screens}
 work=$(mktemp -d "$RUNNER_TEMP/kira-work.XXXXXX")
 step "simulator capability precheck"
 "$sim" check > "$evidence/logs/sim-check.txt" 2>&1 || true
+if grep -q "vkCreateInstance failed" "$evidence/logs/sim-check.txt"; then
+  grep -E "mtlvk|Vulkan" "$evidence/logs/sim-check.txt" >&2 || true
+  die "mltvk cannot create a Vulkan instance (vkCreateInstance failed); Metal will be off"
+fi
+if ! grep -q "CPU (llvmpipe)" "$evidence/logs/sim-check.txt"; then
+  die "no llvmpipe GPU for phones; Metal will be off"
+fi
 if grep -q "SimulatorHID" "$evidence/logs/sim-check.txt" \
    && grep -qi "not set up" "$evidence/logs/sim-check.txt"; then
   printf '::error::Apple simulator parts (SimulatorHID, CoreSimulatorBridge) are not set up on this runner.\n' >&2

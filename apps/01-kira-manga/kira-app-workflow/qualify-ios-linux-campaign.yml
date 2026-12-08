@@ -71,7 +71,7 @@ env:
   APP_COMMIT: e1b93382d4df46a510fc22105dfad0917c8763d2
   PLATFORM_REPO_REF: b70c4469533a2e973375d1a0e93b9a823cc66d07
   XTOOL_IMAGE: ghcr.io/ios-linux/qualification-xtool-ci@sha256:bd6bdc577540023fea56bb3bcad9809acbc9f40c954bc04c9c5b53c1fadfd092
-  X86SIM_IMAGE: ghcr.io/ios-linux/qualification-x86sim-ci@sha256:5d8a2a7023603a64e08c23346991fcec169d4a068b7df8626830f6d2ed044991
+  X86SIM_IMAGE: ghcr.io/ios-linux/qualification-x86sim-ci@sha256:1d94fec48035eda2da9135d53d825a2ef503e0ee01538dedd982e9595680229f
   UITA_REF: eb4aa1116513de6228b23a599782a7a2c2e16f41
   QUALIFICATION_IOS_BUILD: '24B8117'
 
@@ -370,7 +370,7 @@ jobs:
           bash .qualification/shared/setup/darwin-llvm.sh
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends squashfs-tools jq python3-yaml python3-pil \
-            nasm libssl-dev libxml2-dev zstd unzip libimobiledevice-utils
+            nasm libssl-dev libxml2-dev zstd unzip libimobiledevice-utils mesa-vulkan-drivers vulkan-tools
           bash .qualification/shared/setup/swift-linux.sh
           bash .qualification/shared/setup/x86sim-libimobiledevice.sh
 
@@ -397,22 +397,19 @@ jobs:
             cd "$store"
             unzip -q artifact.zip XcodeSystemResources.pkg package.sha256
             sha256sum --check package.sha256
-            data="$RUNNER_TEMP/x86sim/data"
+            data="/tmp/xs/data"
             mkdir -p "$data/applesim"
             x86sim ctl xip applesim "$PWD/XcodeSystemResources.pkg" --out "$data/applesim"
           )
           rm -rf "$store"
           {
-            echo "X86SIM_DATA=$RUNNER_TEMP/x86sim/data"
-            echo "X86SIM_CACHE=$RUNNER_TEMP/x86sim/cache"
-            echo "X86SIM_APPLESIM=$RUNNER_TEMP/x86sim/data/applesim"
+            echo "X86SIM_DATA=/tmp/xs/data"
+            echo "X86SIM_CACHE=/tmp/xs/cache"
+            echo "X86SIM_APPLESIM=/tmp/xs/data/applesim"
             echo "X86SIM_NO_AUTO_AOT=1"
             echo "X86SIM_AOT_AUTOUPDATE=0"
             echo "X86SIM_OS_LOG=none"
             echo "A64_BOOTWATCH=0"
-            echo "VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.x86_64.json"
-            echo "MESA_LOADER_DRIVER_OVERRIDE=llvmpipe"
-            echo "X86SIM_GPU=cpu"
           } >> "$GITHUB_ENV"
           x86sim check || true
 
