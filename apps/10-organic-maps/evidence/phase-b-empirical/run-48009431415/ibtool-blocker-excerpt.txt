@@ -1,0 +1,12 @@
+13941:/home/runner/work/_temp/campaign-private/work/organicmaps/iphone/Maps/UI/PlacePage/DirectionView/DirectionView.xib: error: unsupported variation attribute image
+13942:warning: ibtool: ignoring unsupported <view> subelement(s) ['gestureRecognizers'] (DirectionView.xib object #2)
+13943:warning: ibtool: ignoring unsupported <view> subelement(s) ['default', 'heightClass=compact', 'heightClass=regular', 'heightClass=regular-widthClass=compact', 'heightClass=regular-widthClass=regular'] (DirectionView.xib object #2)
+13944:warning: ibtool: ignoring unsupported <label> attribute(s) ['propertyAccessControl'] (DirectionView.xib object #2)
+13945:warning: ibtool: ignoring unsupported <imageView> subelement(s) ['default', 'heightClass=regular-widthClass=regular'] (DirectionView.xib object #2)
+13946:warning: ibtool: ignoring unsupported <label> attribute(s) ['propertyAccessControl'] (DirectionView.xib object #2)
+13947:error: ibtool: unsupported color element {'key': 'backgroundColor', 'white': '0.0', 'alpha': '0.89824493838028174', 'colorSpace': 'custom', 'customColorSpace': 'genericGamma22GrayColorSpace'} (DirectionView.xib object #2)
+13952:warning: ibtool: unsupported element <collectionViewCell> (TransportTransitTrain.xib object #2); compiled with sweetpad's ibtool instead (loads in UIKit, not byte-identical to Apple's ibtool)
+13957:warning: ibtool: unsupported element <collectionViewCell> (TransportTransitPedestrian.xib object #2); compiled with sweetpad's ibtool instead (loads in UIKit, not byte-identical to Apple's ibtool)
+13962:warning: ibtool: unsupported element <collectionViewCell> (TransportTransitIntermediatePoint.xib object #2); compiled with sweetpad's ibtool instead (loads in UIKit, not byte-identical to Apple's ibtool)
+13986:** BUILD FAILED **
+13990:	CompileXIB /home/runner/work/_temp/campaign-private/work/organicmaps/iphone/Maps/UI/PlacePage/DirectionView/DirectionView.xib (in target 'OMaps' from project 'Maps')

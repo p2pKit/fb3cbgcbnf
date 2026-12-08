@@ -1,0 +1,11 @@
+## metal --version
+Setting up a new Darling prefix at /home/runner/work/_temp/campaign-private/x86sim/cache/metal-prefix
+Warning: failed to set darlingserver's nice value to -10: Permission denied
+## metal -c (iphonesimulator, direct wrapper)
+[air_exit=0]
+## metallib
+[metallib_exit=0]
+## magic
+magic=MTLB
+bytes=9656
+

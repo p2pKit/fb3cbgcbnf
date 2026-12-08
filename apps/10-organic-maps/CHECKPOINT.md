@@ -8,8 +8,8 @@ Pinned app revision: `organicmaps/organicmaps@389c466cf6c90d229cf2256b011a822fe6
 | Phase | Status | Evidence |
 |---|---|---|
 | A — source, feature, graphics audit | **COMPLETE** | `FEATURES.md`, `GRAPHICS-AUDIT.md`, `BUILD-ANALYSIS.md`, `evidence/facts.json`, `evidence/build-graph.json`, `evidence/summary.md` |
-| B — build qualification | **BLOCKED only at Metal (empirically confirmed)** | `evidence/phase-b-empirical/run-47735810792/`; runs `47734367775`, `47735810792` |
-| C — runtime install/launch/lifecycle | **BLOCKED by host runtime** | Partial `.app`; x86sim lacks `SimulatorHID`/`CoreSimulatorBridge` (needs Xcode `.xip`) |
+| B — build qualification | **BLOCKED at ibtool (Metal PASSES)** | `evidence/phase-b-empirical/run-48009431415/`; runs `48009431415`, `47964655915` |
+| C — runtime install/launch/lifecycle | **NOT RUN** | Build stops before a complete `.app`; x86sim device boot was verified (`om10`) |
 | D — UITA journey | **NOT RUN** | Script ready; needs a bootable device |
 | E — 1x/2x performance & stability | **NOT RUN** | `uitest/measure_modes.py` refuses to invent metrics |
 
@@ -20,8 +20,9 @@ runner `ios-linux/ios-linux-qualification` (`campaign-14app-runner.yml`, `main`)
 pinned xtool/x86sim/actool/UITA and decrypted Xcode 27.2 store, unsets secrets, runs
 `apps/10-organic-maps/run-qualification.sh`, and uploads `$EVIDENCE_DIR`.
 
-- Build runs: **<https://github.com/ios-linux/ios-linux-qualification/actions/runs/47734367775>**,
-  **<https://github.com/ios-linux/ios-linux-qualification/actions/runs/47735810792>** (both success)
+- Final build-only run: **<https://github.com/ios-linux/ios-linux-qualification/actions/runs/48009431415>**
+- Metal/PR #104 run: **<https://github.com/ios-linux/ios-linux-qualification/actions/runs/47964655915>**
+- Earlier OOM drops: `47990635296`, `47999543411` (bounded concurrency applied afterwards)
 - Artifact: `campaign-10-organic-maps-evidence` (7-day retention)
 
 ## Empirical results
@@ -31,14 +32,14 @@ pinned xtool/x86sim/actool/UITA and decrypted Xcode 27.2 store, unsets secrets, 
 | Pinned xtool identity | `xtool ios-linux-4af76c880729` |
 | SwiftPM control app (xtool + slim SDK) | **PASS** — `ProbeApp.app`, 47 s |
 | `x86sim dev setup swiftbuild` | **PASS** — Swift Build 6.4.0, `xcodebuild` 27.0, SDK 27.2 |
-| `xcodebuild -workspace … OMaps` Debug | **Compiled all 43 projects; failed only at `CompileMetalFile`** |
-| `xcodebuild -workspace … OMaps` Release | **Same single failure class** |
-| Metal compiler in store / SDK / dev bin / PATH | **ABSENT**; `xcrun -find metal` empty |
+| `xcodebuild -workspace … OMaps` Debug | **All 43 projects + 13 `.air` compiled; BLOCKED at ibtool `DirectionView.xib`** |
+| `shaders_metal.metallib` | **PRODUCED** (`MetalLink`) |
+| Metal toolchain probe | **PASS** (`MTLB`, 9 656 bytes) |
 | C++23 + ObjC++ + `ld64.lld` arm64 simulator | **PASS** |
 | CMake `CMAKE_SYSTEM_NAME=iOS` | **PASS** (`libprobe.a`) |
-| Runtime device boot | **BLOCKED** — Apple `SimulatorHID`/`CoreSimulatorBridge` not provisioned |
+| Runtime device boot | **PASS** (`x86sim start om10`) |
 
-The project/workspace pipeline works; the only build blocker is `metal`.
+Metal is verified; the remaining build blocker is the XIB resource compiler.
 
 ## Platform capability issues filed (non-runtime-bug tracking)
 

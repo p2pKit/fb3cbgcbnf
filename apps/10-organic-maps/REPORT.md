@@ -14,7 +14,7 @@
 
 | Dimension | Verdict | Basis |
 |---|---|---|
-| **Build** | **BLOCKED at the Metal step (empirically confirmed)** | `xcodebuild -workspace` compiled all 43 projects (C++23, ObjC++, Swift, resources) and failed only with `unable to spawn process 'metal'`; the partial `.app` lacks `shaders_metal.metallib`. |
+| **Build** | **BLOCKED at the resource compiler (Metal now PASSES)** | `xcodebuild -workspace` compiled all 43 projects, 13 shader `.air` files and linked `shaders_metal.metallib`; the build now fails only in `ibtool` on `DirectionView.xib` (`unsupported color ... genericGamma22GrayColorSpace`). |
 | **Runtime** | **NOT TESTED** | No Organic Maps `.app`/`.ipa` was produced; no install, launch or lifecycle was executed. |
 | **Feature** | **NOT EXERCISED** | Feature inventory and a-priori testability recorded; gestures/search/routing/offline maps/simulated location remain unverified. |
 | **Overall** | **NOT QUALIFIED — build blocked** | A build is a precondition for every runtime and feature claim; without it no compatibility statement can be made. |
@@ -108,46 +108,36 @@ Run under qualification: **<https://github.com/ios-linux/ios-linux-qualification
 
 ### 4.2 Empirical build verification
 
-Two central runs: `47734367775` (first regression of the build path) and `47735810792` (final, with
-runtime attempt). Both succeeded as workflows; the qualification result is inside the logs.
+Final build-only run: **<https://github.com/ios-linux/ios-linux-qualification/actions/runs/48009431415>**
+(`main@78ee3b8`, x86sim `0c490fe537`, xtool `280c93a8c`, `-jobs 2`, no runtime fetch).
 
 | Check | Result | Evidence |
 |---|---|---|
-| Pinned xtool identity | `xtool ios-linux-4af76c880729` | `evidence/phase-b-empirical/xtool-help.txt` |
-| Control: SwiftPM app via xtool + slim SDK | **PASS** — `ProbeApp.app` in 47 s | `evidence/phase-b-empirical/spm-probe.log` |
-| `x86sim dev setup swiftbuild` | **PASS** — Swift Build 6.4.0 + sweetpad, `xcodebuild` 27.0, SDK 27.2 | `run-47735810792/swiftbuild-tools.txt` |
-| `xcodebuild -workspace … -scheme OMaps -configuration Debug` | **All 43 projects compiled; BUILD FAILED only at `CompileMetalFile`** — `error: unable to spawn process 'metal' (No such file or directory)` | `run-47735810792/xcodebuild-debug.log` |
-| Same for Release | **Same single failure class** (`transit.metal`, `traffic.metal`) | `run-47735810792/xcodebuild-release.log` |
-| Partial `.app` produced | **Yes** — `Organic Maps (Debug).app` / `Organic Maps.app` (without `shaders_metal.metallib`) | `run-47735810792/xcodebuild-*-apps.txt` |
-| Metal in Xcode store / slim SDK / PATH | **ABSENT** — no `metal`, `metallib`, `xcrun`; `xcrun -find metal` empty | `metal-probe.txt`, `run-47735810792/swiftbuild-tools.txt` |
-| C++23 / ObjC++ / `ld64.lld` probe | **PASS** (arm64 Mach-O) | `native-probe.txt` |
-| CMake iOS build | **PASS** (`libprobe.a`) | `cmake-probe.txt` |
-| Runtime boot for Phases C–E | **BLOCKED by host provisioning** — `x86sim` reports Apple's `SimulatorHID`/`CoreSimulatorBridge` not set up (needs an Xcode `.xip`), so no base device and no install/launch | `run-47735810792/x86sim-prepare.log`, `x86sim-boot.log` |
+| `x86sim dev setup metal` | **PASS** — Apple MetalToolchain `27B47` installed under Darling | `run-48009431415/metal-setup.log` |
+| `metal -c` + `metallib` probe | **PASS** — real `MTLB`, 9 656-byte library | `metal-probe-build.txt` |
+| Full workspace compile | **PASS** — all 43 projects (C++23, ObjC++, Swift, 30 static libs) | `run-48009431415/` |
+| `shaders_metal` | **PASS** — 13 `.air` files + `MetalLink` produced `shaders_metal.metallib` | `run-47964655915/metal-success-excerpt.txt` |
+| Widget AppIcon placeholder | **FIXED** by platform actool (no longer fails) | `run-48009431415/` |
+| `ibtool` XIB compilation | **BLOCKED** — `DirectionView.xib: error: unsupported color element {... 'genericGamma22GrayColorSpace'}` | `run-48009431415/ibtool-blocker-excerpt.txt` |
+| Debug `.app` | Partial only; no `Info.plist`, so install rejected | `install-1x.txt` |
+| Phases C–E | **RUNTIME-BLOCKED** — build-only run; no complete `.app` | `runtime.txt` |
 
-This is the decisive empirical result: **the `.xcworkspace` / multi-target native pipeline works**.
-Swift Build compiled the C++23 core, Objective-C++, Swift, resources and all 30 static libraries. The
-only failing step is the Metal-library target, because the `metal` executable is absent.
+Metal shader compilation on Linux is **verified end-to-end inside the real Xcode build**. The build now
+stops later, in the XIB resource compiler, on a color-space form the Linux `ibtool` does not parse.
 
-### 4.3 Platform blocker (confirmed empirically)
+### 4.3 Platform blockers (empirical)
 
-1. **No Metal shader compiler.** The app emits a `com.apple.product-type.metal-library` product and
-   loads `shaders_metal.metallib` at runtime (`libs/shaders/metal_program_pool.mm:224-226`). The
-   workspace build invokes:
-   ```
-   metal -c -target air64-apple-ios15.0-simulator … -o transit.air
-   error: unable to spawn process 'metal' (No such file or directory)
-   ```
-   No `metal`/`metallib` exists in the decrypted Xcode store, the slim SDK, the Swift Build bin dir or
-   PATH. Upstream CI installs Apple's component explicitly; the pinned Linux baseline has no
-   equivalent.
-2. **`xtool dev build` alone cannot consume the workspace.** `--workspace` and `--scheme` are rejected
-   as unknown options (exit 64). This is a narrower CLI gap; it does **not** block the build, because
-   `x86sim`'s `xcodebuild` shim does consume the workspace successfully.
+1. **Metal (`#15`): RESOLVED/VERIFIED.** `x86sim dev setup metal` plus the `metal`/`metallib`
+   forwarding path compiled every shader and linked `shaders_metal.metallib`. The PR #104 prefix
+   serialization removed the parallel-Darling race seen in run `47964655915`.
+2. **XIB compilation: remaining blocker.** `ibtool` rejects
+   `DirectionView.xib` (`genericGamma22GrayColorSpace`) after the earlier system-image and
+   AppIcon issues were fixed by platform PRs. This is a resource-compiler gap, not an app defect.
+3. **`xtool dev build` CLI parity (`#16`).** `--workspace`/`--scheme` remain unsupported, but
+   `x86sim`'s `xcodebuild` builds the workspace, so this no longer blocks.
 
-**Build verdict: BLOCKED at the Metal step only.** The project/workspace gap in
-<https://github.com/ios-linux/xtool/issues/16> is narrower than first reported: the build pipeline
-exists and works; the remaining build blocker is the Metal shader toolchain
-(<https://github.com/ios-linux/xtool/issues/15>).
+**Build verdict: BLOCKED at `ibtool`.** Metal, C++/ObjC++/Swift compilation, linking and shader
+library production are all verified.
 
 ### 4.4 Artifacts that were therefore not produced
 
@@ -167,13 +157,13 @@ and will execute it automatically once a device boots; it also fetches the iOS 2
 
 | Area | Verdict | Reason |
 |---|---|---|
-| Complex C++ compilation (1 158 `.cpp`, C++23) | **PASS (build)** | All C++ targets across 43 projects compiled under Swift Build; only Metal failed |
+| Complex C++ compilation (1 158 `.cpp`, C++23) | **PASS (build)** | All C++ targets compiled; build stops later in ibtool |
 | Objective-C++ compilation (127 `.mm`) | **PASS (build)** | App target and ObjC++ libraries compiled with ARC |
 | CMake iOS cross-compilation | **PASS (probe)** | `CMAKE_SYSTEM_NAME=iOS` built `libprobe.a` |
 | Swift integration (412 files, widget/Live Activity) | **PASS (compile)** | App target and extension compiled; not executed |
 | Bridging header ↔ `SwiftBridge.h` | **PASS (compile)** | App target compiled with the bridging header; see build log |
-| App launch / runtime | **NOT TESTED** | Partial app (no metallib); no bootable device on runner |
-| Graphics: Drape Metal | **BUILD-BLOCKED (confirmed)** | `CompileMetalFile` fails with `unable to spawn process 'metal'`; no metallib, so runtime unverified |
+| App launch / runtime | **NOT TESTED** | Build stops in ibtool; no complete `.app`/`Info.plist` |
+| Graphics: Drape Metal (shader build) | **PASS (build)** | 13 `.air` + `shaders_metal.metallib`; runtime rendering not tested |
 | Graphics: OpenGL ES fallback | **NOT TESTED** | Non-default path; needs app preference + GLES driver |
 | Offline maps / download | **NOT TESTED** | Needs app + network download |
 | Gestures (pan/zoom/rotate) | **NOT TESTED** | Pan/zoom automatable; rotate not exposed by UITA |

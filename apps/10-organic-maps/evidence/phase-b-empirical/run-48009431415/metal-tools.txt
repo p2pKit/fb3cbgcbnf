@@ -1,0 +1,5 @@
+metal=/home/runner/work/_temp/campaign-private/work/metal-bin/metal
+metallib=/home/runner/work/_temp/campaign-private/work/metal-bin/metallib
+air-lld=missing
+macosx_sdk=/home/runner/work/_temp/campaign-private/config/swiftpm/swift-sdks/darwin.artifactbundle/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk
+/home/runner/.local/share/x86sim-dev/bin/metal

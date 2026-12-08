@@ -1,0 +1,14 @@
+### x86sim dev setup metal
+$ /home/runner/work/_temp/baseline-tools/bin/x86sim dev setup metal
+== metal: query gdmf for 27B47
+== metal: download https://updates.cdn-apple.com/MobileAssets2026/mobileassets/022-22478/8A094E5D-0597-4526-BA3F-A3C56614D1E5/com_apple_MobileAsset_MetalToolchain/0FA81854-B432-47C5-9913-0A496FDCAC4B.aar
+== metal: decrypt AEA
+   • Using pure Go implementation for AEA decryption
+   • Extracted AEA to /home/runner/.local/share/omarchy-apple-dev/metal/metal-27B47.download/decrypted/toolchain
+== metal: extract Apple Archive
+== metal: extract compiler binaries
+== metal: build libmetalshim.dylib
+ld64.lld: warning: This version of lld does not support linking for platform macOS. Proceed at your own risk.
+== metal: installed /home/runner/.local/share/omarchy-apple-dev/metal/metal-27B47
+
+[exit=0]
