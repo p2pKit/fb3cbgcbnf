@@ -241,6 +241,23 @@
         "EntityProperty": 1
       },
       "conclusion": "expansion does not synthesise _IntentValue; interface evidence rules out a missing SDK declaration"
+    },
+    "oam_1_5_0_x86sim_3": {
+      "run": 47971854299,
+      "pin": "xtool 488bc795 / OAM v1.5.0-x86sim.3 / x86sim 1cb644c6",
+      "unionvalue_errors": 0,
+      "remaining_errors": [
+        "@AppEntity EntityProperty requires 'AlbumEntity' conform to _IntentValue (SongEntity.album)",
+        "@AppEntity EntityProperty requires 'ArtistEntity' conform to _IntentValue (SongEntity.AlbumEntity.artists)"
+      ],
+      "sdk_interface": {
+        "_IntentValue": 2,
+        "_IntentValueRepresentable": 1,
+        "macro AppEntity": 1,
+        "EntityProperty": 1
+      },
+      "diagnosis": "@AppEntity does not synthesise _IntentValue/_IntentValueRepresentable for the entity type itself; Array/Optional conditional conformances then fail",
+      "verification_comment": "ios-linux/xtool#58#issuecomment-7503711245"
     }
   },
   "positive_capabilities": [
