@@ -85,10 +85,11 @@ EOF
     cd "'"$APP"'/desktop/src-tauri"
     export SDKROOT="$macos_sdk" CC=$LLVM_HOME/bin/clang CXX=$LLVM_HOME/bin/clang++
     export CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER=$WORK_DIR/clang-darwin
-    RUSTUP_TOOLCHAIN=1.98.1 cargo build --locked --bin mobile-release-kit-desktop \\
-        --no-default-features --features desktop-shell,custom-protocol \\
+    RUSTUP_TOOLCHAIN=1.98.1 cargo build --locked --bin mobile-release-kit-desktop \
+        --no-default-features --features desktop-shell,custom-protocol \
         --target aarch64-apple-darwin
     bin=target/aarch64-apple-darwin/debug/mobile-release-kit-desktop
+    [ -f "$bin" ] || { echo "binary_missing=$bin"; exit 1; }
     stat -c "built_bytes=%s" "$bin"
     sha256sum "$bin" | cut -d" " -f1 | sed "s/^/built_sha256=/"
     ls -1 target/aarch64-apple-darwin/debug/ | grep -E "^(mrk|mobile-release)" | sed "s/^/debug_artifact=/"
