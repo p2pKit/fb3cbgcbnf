@@ -40,7 +40,10 @@ frameworks:
     module: ":ios-export"
     name: "PeopleInSpaceShared"
     linkage: "static"
-    gradleTask: ":ios-export:linkSwiftExportBinary{GradleTarget}Static{GradleTarget}"
+    # No gradleTask: xtool's defaultStaticLibraryTask derives
+    # :ios-export:linkSwiftExportBinary<Debug|Release>Static<GradleTarget> from the
+    # destination and configuration. Spelling it manually is what broke the first attempt
+    # (the placeholder expanded to the target name, not the configuration).
     gradleArgs:
       - "-Pkotlin.disableSwiftPMImport=true"
       - "-Pkotlin.apple.xcodeCompatibility.nowarn=true"
