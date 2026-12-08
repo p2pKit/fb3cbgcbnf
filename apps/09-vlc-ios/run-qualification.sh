@@ -36,6 +36,118 @@ mkdir -p "$EV"/{logs,meta,probe,app}
 
 say() { printf '\n=== %s ===\n' "$*"; }
 
+# =============================================================================
+# Diagnostic-only mode (selected by the presence of .diag-mode in this directory).
+# Dumps the AppIntents SDK declarations and a macro-expansion repro; runs no build.
+# =============================================================================
+if [[ -f "$APP/.diag-mode" ]]; then
+  D="$EV/diag"; mkdir -p "$D"
+  say "DIAG: AppIntents interface + macro expansion ground truth"
+
+  IF_DIR="$SDKROOT_SIM/System/Library/Frameworks/AppIntents.framework/Modules/AppIntents.swiftmodule"
+  IF=$(find "$IF_DIR" -name "*arm64-apple-ios-simulator.swiftinterface" 2>/dev/null | head -1)
+  [[ -z "$IF" ]] && IF=$(find "$IF_DIR" -name "*.swiftinterface" 2>/dev/null | head -1)
+  echo "interface=$IF" | tee "$D/00-interface-path.txt"
+  ls -l "$IF_DIR" 2>&1 | tee -a "$D/00-interface-path.txt"
+
+  dump_decl() { # dump_decl <pattern> <outfile>
+    local pat=$1 out=$2
+    {
+      echo "##### pattern: $pat"
+      local lines
+      lines=$(grep -n -- "$pat" "$IF" 2>/dev/null | cut -d: -f1 | head -6)
+      if [[ -z "$lines" ]]; then echo "(not found)"; return; fi
+      for n in $lines; do
+        local start=$(( n > 12 ? n - 12 : 1 ))
+        local end=$(( n + 14 ))
+        echo "----- around line $n -----"
+        sed -n "${start},${end}p" "$IF"
+      done
+    } >> "$out" 2>&1
+  }
+
+  : > "$D/01-interface-decls.txt"
+  for pat in "macro AppEntity" "protocol AppEntity" "protocol TransientAppEntity" \
+             "protocol IndexedEntity" "protocol AssistantSchemaEntity" "class EntityProperty" \
+             "protocol _IntentValue" "protocol _IntentValueRepresentable" "macro AppEnum"; do
+    dump_decl "$pat" "$D/01-interface-decls.txt"
+  done
+  wc -l "$D/01-interface-decls.txt"
+  head -40 "$D/01-interface-decls.txt"
+
+  # ---- standalone repro of the two failing entities -------------------------
+  R="$D/repro"; mkdir -p "$R"
+  cat > "$R/Repro.swift" <<'SWIFT'
+import AppIntents
+
+@available(iOS 27, *)
+@AppEntity(schema: .audio.artist)
+struct ArtistEntity {
+    let id: Int
+    var name: String
+    var displayRepresentation: DisplayRepresentation {
+        DisplayRepresentation(title: "\(name)")
+    }
+}
+
+@available(iOS 27, *)
+@AppEntity(schema: .audio.album)
+struct AlbumEntity {
+    let id: Int
+    var title: String
+    var artists: [ArtistEntity]
+    var displayRepresentation: DisplayRepresentation {
+        DisplayRepresentation(title: "\(title)")
+    }
+}
+
+@available(iOS 27, *)
+@AppEntity(schema: .audio.song)
+struct SongEntity {
+    let id: Int
+    var title: String
+    var artists: [ArtistEntity]
+    var album: AlbumEntity?
+    var displayRepresentation: DisplayRepresentation {
+        DisplayRepresentation(title: "\(title)")
+    }
+}
+SWIFT
+
+  SWIFTC=/usr/share/swift/usr/bin/swiftc
+  SWIFT_RD="${SWIFT_SDK_BUNDLE:-}/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift"
+  CLANG_RD="${SWIFT_SDK_BUNDLE:-}/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/clang"
+  PLUGIN="${SWIFT_SDK_BUNDLE:-}/OpenAppleMacrosServer#AppIntentsMacros"
+  {
+    echo "swiftc=$SWIFTC"; "$SWIFTC" --version 2>&1 | head -3
+    echo "swift_rd=$SWIFT_RD"; ls -d "$SWIFT_RD" 2>&1 | head -2
+    echo "clang_rd=$CLANG_RD"; ls -d "$CLANG_RD" 2>&1 | head -2
+    echo "plugin=$PLUGIN"; ls -l "${PLUGIN%%#*}" 2>&1 | head -2
+    echo "sdk=$SDKROOT_SIM"
+  } 2>&1 | tee "$D/02-toolchain.txt"
+
+  timeout 300 "$SWIFTC" -typecheck \
+    -sdk "$SDKROOT_SIM" \
+    -target arm64-apple-ios15.0-simulator \
+    -swift-version 5 \
+    -module-name Repro \
+    -resource-dir "$SWIFT_RD" \
+    -Xcc -resource-dir -Xcc "$CLANG_RD" \
+    -load-plugin-executable "$PLUGIN" \
+    -Xfrontend -dump-macro-expansions \
+    -diagnostic-style llvm \
+    "$R/Repro.swift" > "$D/03-repro-typecheck.log" 2>&1
+  echo "repro_rc=$?" | tee -a "$D/03-repro-typecheck.log"
+  wc -l "$D/03-repro-typecheck.log"
+  grep -nE "error|warning" "$D/03-repro-typecheck.log" | head -20 || true
+  echo "--- expansions mentioning _IntentValue or EntityProperty ---"
+  grep -n -B3 -A6 "_IntentValue\|EntityProperty" "$D/03-repro-typecheck.log" | head -60 || true
+
+  say "DIAG done: see $D/"
+  exit 0
+fi
+
+
 pick_scratch() { # first writable location with room for the 1 GB VLCKit artifact
   local candidate
   for candidate in /mnt/vlc-qual-09 "$WK/big"; do
