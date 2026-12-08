@@ -166,7 +166,7 @@ class Sim:
         return False
 
     def launch(self, *args: str):
-        self.run("launch", BUNDLE, *args, timeout=60)
+        self.run("launch", "--terminate-running-process", BUNDLE, *args, timeout=90)
 
     def terminate(self):
         self.run("terminate", BUNDLE, check=False)
