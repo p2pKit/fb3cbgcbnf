@@ -117,6 +117,20 @@ linkable `.app`.
 | Outcome | **`SIGABRT` before `main`**: os_log ends at `main bundle CFBundle … (executable, loaded) getting handle 0xfffffffffffffffb`, `crash_info: (none populated across 1213 loaded images)` |
 | UI | snapshot shows SpringBoard, not the app → F-01 (launch) fails |
 
+### Entitlements hypothesis tested and excluded (run 48027627572)
+
+| Step | Result |
+|---|---|
+| Build (`CODE_SIGNING_ALLOWED=NO`) | `** BUILD SUCCEEDED **` (rc=0) |
+| Ad-hoc signing of the product with the App Group (`rcodesign sign --entitlements-xml-file`, `group.com.example.vlc-ios`, `get-task-allow`) | rc=0, nested bundles + main executable signed |
+| Install | rc=0, and x86sim reports **`devapp: ad-hoc signed; entitlements kept for 1 binary`** → the entitlement survives installation |
+| Launch | rc=0, **`SIGABRT` again**, os_log identical (`main bundle … getting handle 0xfffffffffffffffb`, then nothing) |
+
+So a missing `com.apple.security.application-groups` is **not** the cause of the abort. (Note: build-time
+signing is impossible on this toolchain — `libbox-ios-sdk-v2.a: not a Mach-O file` — because the
+signing step also tries to codesign pod static archives; the harness therefore signs the product
+afterwards, which x86sim preserves.)
+
 This is the first end-to-end evidence for the real application: the platform builds, packages, installs
 and starts VLC; it then aborts during load-time initialisation of the 1 213 images (VLCKit + 86 pod
 targets + Swift runtime). The identical signature was observed earlier for the standalone

@@ -408,6 +408,17 @@
       "runtime_outcome": "SIGABRT before main; os_log stops at 'main bundle ... getting handle 0xfffffffffffffffb'; 1213 images loaded; crash_info none",
       "ui": "snapshot shows SpringBoard; VLC icon installed on home screen",
       "next": "A/B: Swift-only app vs VLCKit-linked app launch to attribute the abort"
+    },
+    "entitlements_excluded": {
+      "run": 48027627572,
+      "build_rc": 0,
+      "adhoc_sign_rc": 0,
+      "install_rc": 0,
+      "install_log": "devapp: ad-hoc signed; entitlements kept for 1 binary",
+      "launch_rc": 0,
+      "outcome": "SIGABRT before main (os_log stops at main-bundle handle)",
+      "conclusion": "missing App Group entitlements are NOT the cause; build-time signing is impossible on this toolchain (libbox-ios-sdk-v2.a: not a Mach-O), harness signs afterwards and x86sim preserves entitlements",
+      "next": "A/B launch: Swift-only app vs VLCKit-linked app to attribute the load-time abort"
     }
   },
   "positive_capabilities": [
