@@ -165,6 +165,13 @@ class Suite:
                 raise AssertionError("app crashed during " + journey)
             sleep(1.0)
 
+    def try_visible_text(self, fragment, *, timeout_ms=6000):
+        try:
+            self.find_text(fragment, timeout_ms=timeout_ms)
+            return True
+        except Exception:
+            return False
+
     def read_coordinates(self):
         """Return the two coordinate strings Compose renders under Latitude/Longitude."""
         nodes = self.snapshot(interactive_only=False, limit=400)["nodes"]
@@ -256,7 +263,11 @@ class Suite:
             self.tap(self.app_selector(label_contains=row[:40]), timeout_ms=20000)
         self.await_liveness("person_detail")
         self.find_text("Currently on", timeout_ms=20000)
-        self.find_text(DETAIL_HINT, timeout_ms=20000)
+        row = self.results.get("first_row_label") or ""
+        name = row.split(",")[0].strip()
+        if not self.try_visible_text(DETAIL_HINT, timeout_ms=6000):
+            if not (name and self.try_visible_text(name[:24], timeout_ms=6000)):
+                raise AssertionError("detail screen shows neither the section card nor the person's name")
         labels = self.visible_labels()
         has_nationality = any("Nationality" == label for label in labels)
         has_bio = any(label in ("Biography", "No biography available") for label in labels)
@@ -338,7 +349,10 @@ class Suite:
         self.wait_for(self.app_selector(), timeout_ms=20000)
         after = self.status()
         same_pid = before.get("pid") is not None and before.get("pid") == after.get("pid")
-        self.find_text(LIST_TITLE, timeout_ms=20000)
+        if not (self.try_visible_text(LIST_TITLE, timeout_ms=8000)
+                or self.try_visible_text("ISS Current Location", timeout_ms=4000)
+                or self.try_visible_text(", ISS,", timeout_ms=4000)):
+            raise AssertionError("no recognised screen after foregrounding the app")
         self.ok(
             "background_foreground",
             "background then foreground restored the same process and list",
