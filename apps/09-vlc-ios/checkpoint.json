@@ -371,6 +371,16 @@
       "fix": "AppEntityMacro.providingAttributesFor must not inject @EntityProperty on properties whose type is/composes an @AppEntity type",
       "evidence": "VLC reads no projected values; its @Property uses are on primitives",
       "next": "verify on x86sim.4 with one VLC build run"
+    },
+    "macros_fixed_run": {
+      "run": 47986148089,
+      "pin": "xtool 280c93a8c / OpenAppleMacros v1.5.0-x86sim.4 / x86sim 1cb644c6",
+      "macro_errors": 0,
+      "compilations": 984,
+      "compilexib": 21,
+      "link_steps": 8,
+      "new_blocker": "ios-linux/xtool#85 \u2014 ibtool <webView> + --reference-external-strings-file in [CP] Copy Pods Resources (ADAL pod)",
+      "issue_58": "closed (verified)"
     }
   },
   "positive_capabilities": [
@@ -405,6 +415,11 @@
         "repo": "ios-linux/xtool",
         "number": 74,
         "title": "actool fatal crash on mislabeled PNG (8BPS) asset"
+      },
+      {
+        "repo": "ios-linux/xtool",
+        "number": 85,
+        "title": "ibtool: <webView> and --reference-external-strings-file in CocoaPods resource phase"
       }
     ],
     "commented": [
