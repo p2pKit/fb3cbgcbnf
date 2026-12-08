@@ -348,8 +348,6 @@ SWIFTBUILD_BIN="$HOME/.local/share/x86sim-dev/bin"
 CAPTURE_TIMEOUT=1500 run_capture "x86sim dev setup swiftbuild" "$EVIDENCE_DIR/swiftbuild-setup.log" \
   "${X86SIM_BIN}" dev setup swiftbuild
 export PATH="$SWIFTBUILD_BIN:$PATH"
-# Allow x86sim's non-strict ibtool fallback for system-image xibs.
-export X86SIM_IBTOOL_STRICT="${X86SIM_IBTOOL_STRICT:-0}"
 # Point Swift Build at the runner's decrypted Xcode 27.2 developer dir and SDK.
 if [ -d "$XCODE_APP_DIR/Contents/Developer" ]; then
   export DEVELOPER_DIR="$XCODE_APP_DIR/Contents/Developer"
@@ -396,16 +394,6 @@ if [ -d "$OM_DIR/xcode/omim.xcworkspace" ]; then
       xcodebuild build -workspace xcode/omim.xcworkspace -scheme OMaps -configuration Debug \
         -sdk iphonesimulator -arch arm64 -derivedDataPath "$DERIVED_DEBUG" -jobs 2 \
         CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= ONLY_ACTIVE_ARCH=YES
-    if ! grep -q '\[exit=0\]' "$EVIDENCE_DIR/xcodebuild-debug.log" \
-         && grep -q 'no source file matched' "$EVIDENCE_DIR/xcodebuild-debug.log"; then
-      say "Retrying without app-icon compilation (x86sim actool placeholder-icon bug)"
-      CAPTURE_TIMEOUT=3000 run_capture "xcodebuild Debug (no icon fallback)" \
-        "$EVIDENCE_DIR/xcodebuild-debug-noicon.log" \
-        xcodebuild build -workspace xcode/omim.xcworkspace -scheme OMaps -configuration Debug \
-          -sdk iphonesimulator -arch arm64 -derivedDataPath "$DERIVED_DEBUG" -jobs 2 \
-          CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= ONLY_ACTIVE_ARCH=YES \
-          ASSETCATALOG_COMPILER_APPICON_NAME=
-    fi
     find "$DERIVED_DEBUG" -name '*.app' -type d -maxdepth 8 2>/dev/null | head -5 \
       > "$EVIDENCE_DIR/xcodebuild-debug-apps.txt"
   )
