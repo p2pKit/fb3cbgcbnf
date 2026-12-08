@@ -328,6 +328,12 @@ cat "$EVIDENCE_DIR/08-build-summary.md"
 
 # --------------------------------------------------------------------------- #
 section "runtime"
+# Free the build daemons before booting the simulator (they hold several GB).
+pkill -f SWBBuildServiceBundle >/dev/null 2>&1 || true
+pkill -f "sourcekit-lsp" >/dev/null 2>&1 || true
+pkill -f "swift-frontend" >/dev/null 2>&1 || true
+sleep 3
+note "after cleanup: $(free -m | awk '/Mem:/{printf "used=%dMB avail=%dMB", $3, $7}')"
 if [ -z "$APP" ]; then
   echo "# Runtime NOT EXECUTED — no .app (see 08-build-summary.md)" > "$EVIDENCE_DIR/90-runtime.md"
   cat "$EVIDENCE_DIR/90-runtime.md"
