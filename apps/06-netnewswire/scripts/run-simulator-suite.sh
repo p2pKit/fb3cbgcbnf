@@ -108,9 +108,9 @@ printf 'device=%s\nfidelity=%s\n' "$device" "$fidelity" | tee -a "$evidence/fixt
 # Install once and capture the real launch console. The UITA driver cannot
 # surface a fatal Swift/ObjC exit reason, and the app is expected to be
 # long-lived; a 20 s attached launch is enough to catch an early crash.
-"$x86sim_bin" install "$device" "$app" > "$evidence/x86sim-install.log" 2>&1 || true
+"$x86sim_bin" --phone "$device" install "$app" > "$evidence/x86sim-install.log" 2>&1 || true
 set +e
-timeout 20 "$x86sim_bin" launch "$device" "$bundle" --console > "$evidence/x86sim-console.log" 2>&1
+timeout 20 "$x86sim_bin" --phone "$device" launch --console "$bundle" > "$evidence/x86sim-console.log" 2>&1
 console_status=$?
 set -e
 printf 'console_launch_status=%s\n' "$console_status" > "$evidence/x86sim-console-status.txt"
