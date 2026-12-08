@@ -102,6 +102,16 @@ def click_first(ui, candidates, timeout_ms=8000):
     raise RuntimeError("no candidate clickable: " + "; ".join(errors))
 
 
+def go_back(ui):
+    try:
+        click_first(ui, selectors({"id": "BackButton"},
+                                  {"label": "Local HTTP Feed", "id": "BackButton"},
+                                  {"label": "Back"}), timeout_ms=6000)
+        time.sleep(0.5)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def screenshot(ui, evidence: Path, name: str):
     png = ui.screenshot()
     path = evidence / f"{name}.png"
@@ -328,10 +338,7 @@ def main() -> int:
         started = time.monotonic()
         try:
             # Return from the article to the timeline before using its search bar.
-            try:
-                click_first(ui, selectors({"label": "Back"}, {"label_contains": "Back"}))
-            except Exception:  # noqa: BLE001
-                pass
+            go_back(ui)
             click_first(ui, selectors(
                 {"role": "searchfield", "label_contains": "Search"},
                 {"role": "searchfield"},
@@ -352,7 +359,9 @@ def main() -> int:
                 reply(ui, "keyboard.press", {"keys": ["escape"]})
             except Exception:  # noqa: BLE001
                 pass
-            click_first(ui, selectors({"label": "Settings"}, {"label_contains": "Settings"}))
+            go_back(ui)
+            click_first(ui, selectors({"label": "Settings", "role": "button"},
+                                      {"label": "Settings"}, {"label_contains": "Settings"}))
             wait_element(ui, selectors({"label": "Appearance"}, {"label": "Accounts"},
                                        {"label_contains": "Appearance"}), timeout_ms=15000)
             add("settings screen", "pass", started)
@@ -408,7 +417,9 @@ def main() -> int:
         # -- OPML surface (presence only; the document picker is host-mediated) ----
         started = time.monotonic()
         try:
-            click_first(ui, selectors({"label": "Settings"}, {"label_contains": "Settings"}))
+            go_back(ui)
+            click_first(ui, selectors({"label": "Settings", "role": "button"},
+                                      {"label": "Settings"}, {"label_contains": "Settings"}))
             click_first(ui, selectors({"label": "Accounts"}, {"label_contains": "Accounts"}))
             text = snapshot_text(ui)
             found = "Export Subscriptions" in text or "Import Subscriptions" in text
