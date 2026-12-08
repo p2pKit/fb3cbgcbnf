@@ -31,6 +31,11 @@ app_sha=$(sha256sum "$handoff/Kira.app/Kira" | cut -d' ' -f1)
 step() { printf '\n== %s ==\n' "$*"; }
 export QUALIFICATION_IOS_BUILD=24B8117
 export X86SIM_OS_LOG=none LP_NUM_THREADS=2 X86SIM_OCR=0
+# Force the software Vulkan path: without an explicit ICD, mltvk can fail to create a device
+# and MTLDevice stays nil (ios-linux/xtool#69).
+export VK_ICD_FILENAMES="${VK_ICD_FILENAMES:-/usr/share/vulkan/icd.d/lvp_icd.x86_64.json}"
+export MESA_LOADER_DRIVER_OVERRIDE="${MESA_LOADER_DRIVER_OVERRIDE:-llvmpipe}"
+export X86SIM_GPU="${X86SIM_GPU:-cpu}"
 
 evidence="$RUNNER_TEMP/kira-runtime-$fidelity"
 mkdir -p "$evidence"/{logs,screens}

@@ -410,6 +410,9 @@ jobs:
             echo "X86SIM_AOT_AUTOUPDATE=0"
             echo "X86SIM_OS_LOG=none"
             echo "A64_BOOTWATCH=0"
+            echo "VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.x86_64.json"
+            echo "MESA_LOADER_DRIVER_OVERRIDE=llvmpipe"
+            echo "X86SIM_GPU=cpu"
           } >> "$GITHUB_ENV"
           x86sim check || true
 
