@@ -348,6 +348,8 @@ SWIFTBUILD_BIN="$HOME/.local/share/x86sim-dev/bin"
 CAPTURE_TIMEOUT=1500 run_capture "x86sim dev setup swiftbuild" "$EVIDENCE_DIR/swiftbuild-setup.log" \
   "${X86SIM_BIN}" dev setup swiftbuild
 export PATH="$SWIFTBUILD_BIN:$PATH"
+# Allow x86sim's non-strict ibtool fallback for system-image xibs.
+export X86SIM_IBTOOL_STRICT="${X86SIM_IBTOOL_STRICT:-0}"
 # Point Swift Build at the runner's decrypted Xcode 27.2 developer dir and SDK.
 if [ -d "$XCODE_APP_DIR/Contents/Developer" ]; then
   export DEVELOPER_DIR="$XCODE_APP_DIR/Contents/Developer"
