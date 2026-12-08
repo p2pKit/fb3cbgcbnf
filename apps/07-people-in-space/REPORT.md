@@ -145,6 +145,22 @@ documented gaps. Performance: `install_launch` and `tab_switching` pass at **1x 
 `app.metrics` returns no CPU/RSS samples under the ARM64 JIT translator, so no performance numbers
 are claimed. Raw receipts: `evidence/runtime/perf-1x.json`, `perf-2x.json`.
 
+## 3b. `artifactKind: swiftExport` packager check (xtool `01c30fb4`)
+
+The hand-assembled Swift Export path is what produces the `.app`. The declarative packager lane
+was also exercised: xtool derives the right default task, but the Gradle process it starts does not
+see the patched backend, so the task is reported missing:
+
+```
+Cannot locate tasks that match ':ios-export:linkSwiftExportBinaryDebugStaticIosSimulatorArm64'
+as task 'linkSwiftExportBinaryDebugStaticIosSimulatorArm64' not found in project ':ios-export'.
+```
+
+The identical task name resolves when invoked through `kotlin-linux-apple/scripts/native-tool gradle`
+(which supplies `-Pkotlin.native.home` and the init script). Reported on
+[`#41`](https://github.com/ios-linux/xtool/issues/41#issuecomment-7506884383) with the manifest
+fragment and the bridge, together with the two options that would remove the custom bridge.
+
 ## 4. Issue filing
 
 Platform issues go to `ios-linux/xtool` only (never `xtool-org/xtool`).

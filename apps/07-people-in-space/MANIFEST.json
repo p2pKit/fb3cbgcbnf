@@ -155,6 +155,6 @@
       "1x": "passed-with-documented-gaps",
       "2x": "passed-with-documented-gaps"
     },
-    "artifact_kind_swiftExport": "failed (harness templated the link task name; retried with xtool's default)"
+    "artifact_kind_swiftExport": "failed: xtool derives the correct task name, but the packager's Gradle process does not see the patched backend (task not found); reported on #41"
   }
 }
