@@ -51,6 +51,14 @@ app-side Release gate needs the signed source-config inputs (now wired from repo
 the Release + device links did not finish inside the last job budget (step terminated, no artifact).
 Re-run with `refresh_dependencies=false` and only the Release/IPA lanes if those are required.
 
+## Latest probe (2026-12-08): ICD fixed, Darling missing
+
+Removed the manual ICD overrides; `x86sim check` now reports `CPU (llvmpipe)` with no
+`vkCreateInstance failed`, but the new image (`1cb644c6`) reports `FAIL Darling: not installed yet`, the
+guest does not reach Home (`boot_seconds=0`) and no install happens. Asked on #69 for the exact Darling
+provisioning used by the working lanes. `X86SIM_DATA` kept at `$RUNNER_TEMP/x86sim/data` (moving it lost
+Darling + runtime); `A64_STATE=/tmp/xs/state` keeps the mltvk socket short.
+
 ## Remediation for the remaining defect
 
 ```

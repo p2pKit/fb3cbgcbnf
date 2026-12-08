@@ -121,6 +121,12 @@ installed (llvmpipe confirmed by `vulkaninfo --summary`), and
 evidence and a triage question about how the Metal shim is injected into an app launched via
 `x86sim --phone <dev> launch` when the Compose framework is statically linked.
 
+**Latest probe (2026-12-08, x86sim `1cb644c6` / OCI `1d94fec4`, no ICD overrides, `A64_STATE=/tmp/xs/state`):**
+the `vkCreateInstance failed` warning is gone and the guest reports `CPU (llvmpipe) (1 usable)`, i.e. the
+Metal-side precondition now holds. The lane stops one step earlier: `FAIL Darling: not installed yet`
+(new image; `boot_seconds=0`, guest never reaches Home, so no install/launch). Documented in a second
+comment on #69 with the exact question — what Darling provisioning the working `1cb644c6` lanes use.
+
 **Filed: [ios-linux/xtool#69](https://github.com/ios-linux/xtool/issues/69)** with the stack, the
 `x86sim check` graphics warning, the repro and the artifacts. Until `MTLDevice` exists in the guest (or
 a documented software/`metal2vulkan` configuration is provided for CI), every Compose iOS app aborts
