@@ -32,3 +32,14 @@ Note: the generated `SUMMARY.md` label for Phases C–E reflects the presence of
 | `SUMMARY.md` | classification for that run |
 
 No Apple SDK files are included; logs are runner output only.
+
+## Run 47964655915 / 48009431415 (Metal toolchain verified)
+
+| File | What it shows |
+|---|---|
+| `run-47964655915/metal-success-excerpt.txt` | 13 `CompileMetalFile` jobs and `MetalLink` producing `shaders_metal.metallib` |
+| `run-48009431415/metal-setup.log` | `x86sim dev setup metal` (MetalToolchain 27B47) |
+| `run-48009431415/metal-probe-build.txt` | `metal -c` + `metallib` produce `MTLB` (9 656 bytes) |
+| `run-48009431415/ibtool-blocker-excerpt.txt` | remaining build stop: `DirectionView.xib` unsupported color space |
+
+Metal shader compilation on Linux is verified. The build now stops in the XIB resource compiler.
