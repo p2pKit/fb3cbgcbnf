@@ -174,7 +174,7 @@
     "runtime": "N/A (macOS-only assignment; binary not executable on Linux; no macOS runner, no simulator phase)",
     "automated_tests": "PARTIAL (Node suite PASS on Ubuntu; Rust macOS test binary builds but cannot run; macOS-native suites unavailable)",
     "overall": "PARTIAL",
-    "reported_at": "2026-12-08T01:10:00Z"
+    "reported_at": "2026-12-08T01:40:00Z"
   },
   "execution": {
     "central_runner": {
@@ -283,6 +283,11 @@
         "round": 18,
         "run_id": 47957483627,
         "purpose": "Tauri bundler executable naming; auto-discovery; --config workaround"
+      },
+      {
+        "round": 19,
+        "run_id": 47960693792,
+        "purpose": "verify #80 fix: auto-discovery + explicit --binary, no overrides"
       }
     ]
   },
@@ -466,7 +471,10 @@
         "applications_symlink": true,
         "verify": "exit 0"
       },
-      "naming_defect": "#80: Contents/MacOS/mrk-macos-xcode-setup instead of mobile-release-kit-desktop; auto-discovery fails; --config mainBinaryName fixes it"
+      "naming_defect": "#80: Contents/MacOS/mrk-macos-xcode-setup instead of mobile-release-kit-desktop; auto-discovery fails; --config mainBinaryName fixes it",
+      "executable_naming": "fixed in xtool ab23a29a3cc3: auto-discovery and --binary both name Contents/MacOS/mobile-release-kit-desktop, CFBundleExecutable=mobile-release-kit-desktop (verified round 19)",
+      "auto_discovery": "PASS (no --binary, no --config): app + dmg, adhoc verify exit 0",
+      "explicit_binary_pem": "PASS: flags=0x10000, CMS, hardened runtime, TSA, app+dmg verify exit 0"
     }
   },
   "issues_filed": [
@@ -504,7 +512,7 @@
       "repo": "ios-linux/xtool",
       "number": 80,
       "title": "xtool tauri bundle: main executable name comes from the first [[bin]] when mainBinaryName/default-run are absent",
-      "status": "open \u2014 workaround: external --config mainBinaryName"
+      "status": "verified fixed in xtool ab23a29a3cc3 (PR #79)"
     }
   ]
 }

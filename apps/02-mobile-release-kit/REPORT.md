@@ -14,7 +14,7 @@ blanket "impossible".
 | --- | --- | --- |
 | **Build — compile** | **PASS** | `cargo check --lib --target aarch64-apple-darwin` finishes with 0 errors; all 24 Objective-C/C sources compile to ARM64 Mach-O objects against `MacOSX.sdk`; `swiftc` type-checks a macOS target through the xtool bundle |
 | **Build — link** | **PASS (Debug + Release)** | Debug: 239,082,656 B in 368 s. Release: 75,619,440 B in 12m48s (`mobile-release-kit-desktop`) and 17,237,312 B in 8m25s (`mrk`). All `MH_MAGIC_64/ARM64/EXECUTE`, `platform macos sdk 27.2 minos 26.0`. Requires the darwin-tools **LLD 21.1.6** linker — the host `ld64.lld` 20.1.2 cannot parse Xcode 27.2 stubs (xtool #32) |
-| **Build — package / sign** | **PARTIAL** (upgraded) | The **real** `Mobile Release Kit.app` and `Mobile Release Kit.dmg` now assemble, sign (ad-hoc and PEM + hardened runtime + TSA) and verify on Ubuntu via `xtool tauri bundle` (§3.8), with an external `--config` override for the executable name ([#80](https://github.com/ios-linux/xtool/issues/80)). Still macOS-only: a signed `.pkg` (`pkgbuild`/`productsign`), notarization (`notarytool`/`stapler`), Developer ID assets, and the app's own Ruby/CPython store-runtime build (`exit 69` off Darwin) |
+| **Build — package / sign** | **PARTIAL** (upgraded) | The **real** `Mobile Release Kit.app` and `Mobile Release Kit.dmg` now assemble, sign (ad-hoc and PEM + hardened runtime + TSA) and verify on Ubuntu via `xtool tauri bundle` (§3.8), with the executable name resolved correctly by xtool `ab23a29a3cc3` ([#80](https://github.com/ios-linux/xtool/issues/80) fixed and re-verified). Still macOS-only: a signed `.pkg` (`pkgbuild`/`productsign`), notarization (`notarytool`/`stapler`), Developer ID assets, and the app's own Ruby/CPython store-runtime build (`exit 69` off Darwin) |
 | **Runtime** | **N/A** | macOS-only assignment: the produced binary cannot execute on Linux (`cannot execute binary file: Exec format error`), no macOS runner was used, and no iOS Simulator phase is authorised |
 | **Automated tests** | **PARTIAL** | Node desktop suite: **2,633 pass / 0 fail / 1 skip** on `ubuntu-24.04`; the Rust macOS unit-test harness **builds** but cannot run; the Python suite executes but is not adjudicable outside the project's own harness; XCUITest / installed-app / `.pkg` journeys are macOS-only |
 | **Platform inputs** | **RESOLVED** | The pinned store **does** contain `MacOSX.platform` / `MacOSX.sdk` (`macosx27.2`), and `xtool sdk install --slim` exports `arm64-apple-macosx` / `x86_64-apple-macosx` triples |
@@ -68,7 +68,7 @@ product; the macOS build is a `cargo` + `tauri` + `cc`/ObjC + CPython + Apple-pa
 
 ## 3. Phase B results — measured, not inferred
 
-Eighteen authorized runs on `ubuntu-24.04`, each decrypting the pinned Xcode 27.2 store with
+Nineteen authorized runs on `ubuntu-24.04`, each decrypting the pinned Xcode 27.2 store with
 `extract_macos_sdk=true` and wiping it afterwards:
 
 | Round | Run | Purpose |
@@ -91,6 +91,7 @@ Eighteen authorized runs on `ubuntu-24.04`, each decrypting the pinned Xcode 27.
 | 16 | [47915332402](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47915332402) | `--verify` matrix after PR #71 (#70): all five cases exit 0 |
 | 17 | [47954418827](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47954418827) | **real Tauri `.app` + `.dmg` assembled/signed/verified (PR #78)** |
 | 18 | [47957483627](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47957483627) | executable-naming defect, auto-discovery, `--config` workaround |
+| 19 | [47960693792](https://github.com/ios-linux/ios-linux-qualification/actions/runs/47960693792) | **`#80` fix verified**: auto-discovery + explicit `--binary`, no overrides |
 
 ### 3.1 The encrypted Xcode 27.2 store **does** contain macOS
 
@@ -333,26 +334,26 @@ edits**. Measured on `ubuntu-24.04` with the real `mobile-release-kit-desktop` b
 | `.dmg` (239,511,339 B) | ✅ `koly` v4, CRC-32 recomputed = koly = blkx, `/Applications -> /Applications` symlink, `Mobile Release Kit.app` inside, `sign --verify` exit 0 |
 | **Executable naming** | ⚠️ **defect** — see below |
 
-**Naming defect (filed as [#80](https://github.com/ios-linux/xtool/issues/80)):** with
-`--binary …/mobile-release-kit-desktop` the bundle was emitted as
-`Contents/MacOS/mrk-macos-xcode-setup` with `CFBundleExecutable=mrk-macos-xcode-setup`, because the
-crate has six `[[bin]]` sections, no `default-run`, and no `mainBinaryName` — so the bundler takes
-the **first `[[bin]]`** (`mrk-macos-xcode-setup`, an internal setup tool). The payload is still the
-correct binary (identical byte count). Without `--binary`, auto-discovery fails outright
-(`Could not locate cross-compiled macOS binary for 'mrk-macos-xcode-setup'`), because the search
-list is built from that wrong name.
+**Executable naming — defect found, fixed, re-verified.** Rounds 17–18 found that the bundler used
+the crate's **first `[[bin]]`** (`mrk-macos-xcode-setup`, an internal setup tool) because the app has
+six `[[bin]]` sections, no `default-run` and no `mainBinaryName`; auto-discovery failed outright
+([#80](https://github.com/ios-linux/xtool/issues/80)). Round 19 re-ran both invocation styles on
+xtool `ab23a29a3cc3` (PR #79) with **no `--config` override and no app edits**:
 
-**Verified workaround (still zero app edits):** an external override config passed with
-`--config` and stored outside the repository:
+| Invocation | `Contents/MacOS/<exe>` | `CFBundleExecutable` | Signature | `.dmg` |
+| --- | --- | --- | --- | --- |
+| **Auto-discovery** (no `--binary`, no `--config`) `--dmg --adhoc --verify` | **`mobile-release-kit-desktop`** (0755, 239,087,680 B) | **`mobile-release-kit-desktop`** | `flags=0x2`, verify exit 0 | 239,511,339 B, blkx CRC match, `/Applications`, verify exit 0 |
+| **Explicit `--binary`** + PEM + `--hardened-runtime --timestamp --dmg --verify` | **`mobile-release-kit-desktop`** (0755, 239,096,896 B) | **`mobile-release-kit-desktop`** | `flags=0x10000` (RUNTIME), CMS present, verify exit 0 | 239,525,721 B, blkx CRC match, bundler verify exit 0 |
 
-```json
-{ "mainBinaryName": "mobile-release-kit-desktop" }
-```
+Both reproduce `CFBundleIdentifier=dev.mobile-release-kit.desktop`,
+`CFBundleShortVersionString=0.2.13`, `LSMinimumSystemVersion=26.0`, `CFBundleIconFile=icon.icns`,
+`CFBundlePackageType=APPL`, `PkgInfo=APPL????`, and a valid `icon.icns`. The `--config` workaround
+is no longer needed.
 
-With it, the bundle is correct end-to-end: `Contents/MacOS/mobile-release-kit-desktop` (`0755`,
-Mach-O arm64), `CFBundleExecutable=mobile-release-kit-desktop`, all plist keys as above, signature
-verifies, and the `.dmg` contains the app plus the `/Applications` symlink with a valid UDIF
-container (`verify_exit=0`).
+Two cosmetic observations remain: the assembled `Info.plist` omits `CFBundleSupportedPlatforms`
+(Apple bundles carry `["MacOSX"]`), and `xtool sign <path> --verify` has no verify-only mode — it
+signs first, so piping a cert-signed `.dmg` through it re-signs ad-hoc (documented by `--help`, but
+worth knowing in CI).
 
 ## 4. Runtime verdict — `N/A`
 
@@ -400,7 +401,7 @@ compared against the documented baseline; component identified; duplicates check
 | [#39](https://github.com/ios-linux/xtool/issues/39) | Swift Build product path hard-coded `Debug-iphoneos` for non-simulator triples | **Fixed in xtool `eeb1eba1`** — verified; `.app` now produced |
 | [#44](https://github.com/ios-linux/xtool/issues/44) | macOS `.app` used the iOS layout and kept iOS `Info.plist` keys | **Fixed in xtool `d3a10c399`** — verified: valid `Contents/MacOS` bundle, macOS plist keys, iOS keys stripped |
 | [#70](https://github.com/ios-linux/xtool/issues/70) | `xtool sign --verify` could not verify ad-hoc signatures or DMGs | **Fixed in xtool `9944ec859ee5` (PR #71)** — verified: all five cases exit 0 |
-| [#80](https://github.com/ios-linux/xtool/issues/80) | `xtool tauri bundle` names the executable after the first `[[bin]]` for multi-bin crates; auto-discovery fails | Open — workaround: external `--config` `mainBinaryName` |
+| [#80](https://github.com/ios-linux/xtool/issues/80) | `xtool tauri bundle` named the executable after the first `[[bin]]`; auto-discovery failed | **Fixed in xtool `ab23a29a` (PR #79)** — verified: both paths name `mobile-release-kit-desktop` with no override |
 
 No issue was filed against the application: its macOS-only guards (`uname -s == Darwin`,
 absolute `/usr/bin/*` tool paths, exact rustc tuple pinning in
@@ -419,7 +420,7 @@ in its behaviour is a platform defect. No fix was implemented for anything.
 | Rust macOS **link** | **Yes**, with bundle LLD 21 | host LLD 20 fails (#32) |
 | Rust macOS **test binary build** | **Yes** | — |
 | Execute the macOS binary | **No** (`Exec format error`) | macOS |
-| `.app` assembly (this app) | **Yes** — `xtool tauri bundle`, with the `#80` name override | — |
+| `.app` assembly (this app) | **Yes** — `xtool tauri bundle`, correct executable name, signing + `.dmg` | — |
 | `.dmg` (from a macOS `.app`) | **Yes** — `xtool dmg`, verified koly/CRC-32/blkx | — |
 | Code signing (Mach-O / `.app` / `.dmg`) | **Yes** — ad-hoc, PEM identity, hardened runtime, TSA; `--verify` passes for all of them | Developer ID *certificates* still come from Apple |
 | `.pkg` build + Developer ID Installer signature | **No** | `pkgbuild`/`productbuild`/`productsign` |
@@ -458,7 +459,7 @@ Sanitized artifacts (no SDK bytes; names, sizes, versions and command outcomes o
 
 | Artifact | Contents |
 | --- | --- |
-| `campaign-02-mobile-release-kit-evidence` (rounds 1–18) | `SUMMARY.md`, `probes.tsv`, `probes.json`, per-probe logs: `P08_PLATFORMS`, `P08_METADATA`, `P09_TRIPLES`, `P10_MACOS*`, `P11_OBJC_*`, `P11_LINK_*`, `P24_LINK_IOS_CONTROL`, `P25_TBD_ARCH_TOKENS`, `P12_SWIFT_*`, `P26_LINKERS`, `P27/P28` minimal links, `P35_APP_LINK`, `P36_BINARY_FACTS`, `P37_EXEC_ON_LINUX`, `P38_TEST_LINK`, `P17_*`, `P19_PY_UNIT`, `P39_RELEASE_APP`, `P40_RELEASE_CLI`, `P41_RELEASE_FACTS`, `P42_RUNNER_LINKER`, `P43_BARE_LD64`, `P44_APP_LINK_DEFAULT`, `P45_LD64_PATH`, `P46_XTOOL_REV`, `P47_SIGNING_KEYS`, `P48_IOS_CONTROL`, `P49_CARGO_LINK_PATH`, `P50_PRODUCTS_TREE`, `P51_CARGO_LINK_FUSELD`, `P52_MACOS_TREE`, `P53_MACOS_PLIST`, `P54_MACOS_EXEC`, `P55_IOS_CONTROL`, `P56_BUNDLE_STRUCTURE`, `P60_TOOLS`, `P61_BUILD_APP`, `P63_ADHOC`, `P64_SELFSIGNED`, `P65_DMG`, `P66_DMG_VERIFY`, `P67_DMG_SIGN`, `P68_APP_BINARY`, `P69_IOS_SIGN`, `P71_ADHOC_SIGN`, `P72_SELFSIGNED_SIGN`, `P73_DMG`, `P74_APP_BINARY`, `P75_IOS`, `P83_VERIFY_ADHOC_APP`, `P84_VERIFY_SELFSIGNED`, `P85_VERIFY_TIMESTAMP`, `P86_VERIFY_DMG`, `P87_VERIFY_MACHO`, `P88_VERIFY_IOS`, `P104_BUNDLE_ADHOC`, `P105_APP_INSPECT`, `P106_APP_SIGNATURE`, `P107_DMG_INSPECT`, `P109_BUNDLE_CERT`, `P110_CERT_INSPECT`, `P123_PAYLOAD_IDENTITY`, `P124_AUTODISCOVERY`, `P125_OVERRIDE`, `P126_FIXED_INSPECT` |
+| `campaign-02-mobile-release-kit-evidence` (rounds 1–19) | `SUMMARY.md`, `probes.tsv`, `probes.json`, per-probe logs: `P08_PLATFORMS`, `P08_METADATA`, `P09_TRIPLES`, `P10_MACOS*`, `P11_OBJC_*`, `P11_LINK_*`, `P24_LINK_IOS_CONTROL`, `P25_TBD_ARCH_TOKENS`, `P12_SWIFT_*`, `P26_LINKERS`, `P27/P28` minimal links, `P35_APP_LINK`, `P36_BINARY_FACTS`, `P37_EXEC_ON_LINUX`, `P38_TEST_LINK`, `P17_*`, `P19_PY_UNIT`, `P39_RELEASE_APP`, `P40_RELEASE_CLI`, `P41_RELEASE_FACTS`, `P42_RUNNER_LINKER`, `P43_BARE_LD64`, `P44_APP_LINK_DEFAULT`, `P45_LD64_PATH`, `P46_XTOOL_REV`, `P47_SIGNING_KEYS`, `P48_IOS_CONTROL`, `P49_CARGO_LINK_PATH`, `P50_PRODUCTS_TREE`, `P51_CARGO_LINK_FUSELD`, `P52_MACOS_TREE`, `P53_MACOS_PLIST`, `P54_MACOS_EXEC`, `P55_IOS_CONTROL`, `P56_BUNDLE_STRUCTURE`, `P60_TOOLS`, `P61_BUILD_APP`, `P63_ADHOC`, `P64_SELFSIGNED`, `P65_DMG`, `P66_DMG_VERIFY`, `P67_DMG_SIGN`, `P68_APP_BINARY`, `P69_IOS_SIGN`, `P71_ADHOC_SIGN`, `P72_SELFSIGNED_SIGN`, `P73_DMG`, `P74_APP_BINARY`, `P75_IOS`, `P83_VERIFY_ADHOC_APP`, `P84_VERIFY_SELFSIGNED`, `P85_VERIFY_TIMESTAMP`, `P86_VERIFY_DMG`, `P87_VERIFY_MACHO`, `P88_VERIFY_IOS`, `P104_BUNDLE_ADHOC`, `P105_APP_INSPECT`, `P106_APP_SIGNATURE`, `P107_DMG_INSPECT`, `P109_BUNDLE_CERT`, `P110_CERT_INSPECT`, `P123_PAYLOAD_IDENTITY`, `P124_AUTODISCOVERY`, `P125_OVERRIDE`, `P126_FIXED_INSPECT`, `P134_AUTODISCOVERY`, `P135_AUTO_INSPECT`, `P137_EXPLICIT_BINARY`, `P138_BIN_INSPECT` |
 | `qualify-02-ubuntu-tests` (p2pKit run 47727454909) | `node-desktop.log` (2,633 pass / 0 fail / 1 skip), `python-unit.log`, `python-macos-gated.log` |
 | `qualify-02-macos-boundary` (p2pKit run 47727454909) | no-store negative controls: tool matrix, ObjC-without-SDK, `-lSystem` failure, Swift stdlib failure, packaging matrix |
 | `qualify-02-xcode-store-audit` (p2pKit run [47745397200](https://github.com/p2pKit/fb3cbgcbnf/actions/runs/47745397200)) | independent store re-check against the re-sealed registry digest `…c60cb98b…`: archive member names, platform counts, xtool triple export, `xtool sdk install` log |
@@ -479,10 +480,10 @@ Key run links: [1](https://github.com/ios-linux/ios-linux-qualification/actions/
 
 ## 10. What would move this to PASS
 
-1. **Package/sign for this application:** the real `.app` and `.dmg` now assemble, sign and verify
-   on Ubuntu (§3.8); the only platform gap is the executable-name heuristic (#80), which an external
-   `--config` `mainBinaryName` works around. A signed `.pkg`, notarization and Developer ID assets
-   remain macOS/Apple-side, as does the app's own Ruby/CPython store-runtime build.
+1. **Package/sign for this application:** the real `.app` and `.dmg` assemble, sign and verify on
+   Ubuntu with the correct executable name and no overrides (§3.8, #80 fixed). A signed `.pkg`,
+   notarization and Developer ID assets remain macOS/Apple-side, as does the app's own
+   Ruby/CPython store-runtime build.
 2. **Link without a caveat** (`#32`): the runner now selects darwin-tools LLD 21, but the
    `PATH` shim is dangling and non-SwiftPM consumers still need a target-qualified clang
    driver (see §3.3b). Both need fixing before Cargo/Rust links work with no manual flags.
