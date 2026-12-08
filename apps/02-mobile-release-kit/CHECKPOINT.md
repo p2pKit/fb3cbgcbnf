@@ -1,6 +1,6 @@
 # CHECKPOINT — Agent 02: Mobile Release Kit (macOS on Ubuntu)
 
-Last updated: 2026-12-07 (round 16) · branch `agent-02-mobile-release-kit` ·
+Last updated: 2026-12-08 (round 18) · branch `agent-02-mobile-release-kit` ·
 overall verdict **PARTIAL**.
 
 ## 1. Pin and harness
@@ -9,7 +9,7 @@ overall verdict **PARTIAL**.
 | --- | --- |
 | Application | `Apdelrahman1911/mobile-release-kit@d0e72a06e565d689967f8839e026d40764ea881b` (MIT, public) |
 | Runner | `campaign-14app-runner.yml` @ `ios-linux/ios-linux-qualification` `main` (`1b55527` at round 15) |
-| xtool | `9944ec859ee5` (PR #71) — earlier rounds used `4af76c88`, `8687ca425`, `eeb1eba1`, `d3a10c399`, `01c30fb46`, `f2b975aa7388` |
+| xtool | `4ce75f63` (PR #78, `xtool tauri bundle`) — earlier rounds used `4af76c88`, `8687ca425`, `eeb1eba1`, `d3a10c399`, `01c30fb46`, `f2b975aa7388`, `9944ec859ee5` |
 | Store | encrypted Xcode 27.2 (27B52), `extract_macos_sdk=true`; `MacOSX.sdk` `macosx27.2` |
 | Script | `apps/02-mobile-release-kit/run-qualification.sh` |
 | Helpers | `verify-dmg.py` (UDIF/koly/CRC-32/blkx), `verify-codesign.py` (SuperBlob/CodeDirectory) |
@@ -31,8 +31,11 @@ overall verdict **PARTIAL**.
 | `xtool sign --verify` — ad-hoc `.app` / Mach-O / iOS `.app` | ✅ exit 0 (structural) | §3.6 (PR #71) |
 | `xtool sign --verify` — `.dmg` | ✅ exit 0 (UDIF-aware) | §3.6 (PR #71) |
 | `xtool dmg` zero-root UDIF | ✅ koly + CRC-32 + blkx + `/Applications` symlink | §3.7 |
-| `.pkg` / notarization / stapling | ❌ macOS-only tools | §3.4 |
-| Application's Tauri `.app` | ❌ needs a macOS bundler | §3.4 |
+| **Real `Mobile Release Kit.app`** | ✅ assembled from the cross-compiled binary (`xtool tauri bundle`) | §3.8 |
+| **Real `Mobile Release Kit.dmg`** | ✅ 239.5 MB, valid UDIF, app + `/Applications`, signs + verifies | §3.8 |
+| App `.app` executable naming | ⚠️ wrong name without an override (`mrk-macos-xcode-setup`) | #80; workaround `--config mainBinaryName` |
+| `.pkg` / notarization / stapling | ❌ macOS-only tools / Apple assets | §3.4 |
+| Application's Tauri `.app` | ✅ on Ubuntu with the `#80` name override | §3.8 |
 | Node desktop suite on Ubuntu | ✅ 2,633 pass / 0 fail / 1 skip | §5 |
 | Python unit suite on Ubuntu | ⚠️ runs; not adjudicable outside the project harness | §5 |
 | XCUITest / installed-app / Vault journeys | ❌ macOS-only | §5 |
@@ -44,19 +47,21 @@ overall verdict **PARTIAL**.
 | Build — compile | **PASS** |
 | Build — link | **PASS** (Debug + Release, with darwin-tools LLD 21) |
 | Build — package/sign (platform) | **PASS** — `.app`, signing (adhoc/PEM/hardened/TSA) and `.dmg` work and verify |
-| Build — package/sign (this app) | **FAIL** — Tauri `.app`, `.pkg`, notarization need macOS |
+| Build — package/sign (this app) | **PARTIAL** — `.app` + `.dmg` assemble/sign/verify on Ubuntu (name override needed, #80); `.pkg`/notarization need macOS |
 | Runtime | **N/A** (macOS-only assignment; binary not executable on Linux) |
 | Automated tests | **PARTIAL** |
 | **Overall** | **PARTIAL** |
 
 ## 4. Open items
 
-1. **#32** residual — clang `-fuse-ld=lld` resolves its own LLD 20; consumers still need
+1. **#80** — `xtool tauri bundle` takes the executable name from the first `[[bin]]` for multi-bin
+   crates; auto-discovery fails. Workaround: external `--config` `{"mainBinaryName": "..."}`.
+2. **#32** residual — clang `-fuse-ld=lld` resolves its own LLD 20; consumers still need
    `--ld-path`/`-B` (the wrapper itself is fixed and verified).
-2. This application's Tauri `.app`/`.pkg`/notarization remain macOS-only; no Linux-hosted
-   Tauri macOS bundler.
-3. Observation only: `--p12` rejects an OpenSSL 3 default-encoded PKCS#12 ("incorrect password");
-   the PEM `--signing-cert/--signing-key` path is verified working.
+3. `.pkg` + notarization + Developer ID assets, and the app's Ruby/CPython store-runtime build,
+   remain macOS/Apple-side.
+4. Observations only: the Tauri bundler omits `CFBundleSupportedPlatforms`; `--p12` rejects an
+   OpenSSL 3 default-encoded PKCS#12 ("incorrect password") while the PEM path works.
 
 ## 5. Closed items (verified fixed)
 
@@ -67,6 +72,7 @@ overall verdict **PARTIAL**.
 | #39 `Debug-iphoneos` product path | xtool `eeb1eba1` | round 10 |
 | #44 iOS-shaped macOS bundle | xtool `d3a10c399` | round 11 |
 | #70 ad-hoc / DMG `--verify` | xtool `9944ec859ee5` (PR #71) | round 16 |
+| #78 general Tauri `.app`/`.dmg` bundler | xtool `4ce75f63` | rounds 17–18 (one naming defect: #80) |
 
 ## 6. Reproduction
 

@@ -170,11 +170,11 @@
     }
   ],
   "verdicts": {
-    "build": "PARTIAL (compile/link/xtool .app/sign/dmg+verify all PASS on Ubuntu; this app's Tauri .app/.pkg/notarization remain macOS-only)",
+    "build": "PARTIAL (compile/link PASS; real .app+.dmg assemble/sign/verify on Ubuntu with the #80 name override; .pkg/notarization/UI execution remain macOS-only)",
     "runtime": "N/A (macOS-only assignment; binary not executable on Linux; no macOS runner, no simulator phase)",
     "automated_tests": "PARTIAL (Node suite PASS on Ubuntu; Rust macOS test binary builds but cannot run; macOS-native suites unavailable)",
     "overall": "PARTIAL",
-    "reported_at": "2026-12-07T21:05:00Z"
+    "reported_at": "2026-12-08T01:10:00Z"
   },
   "execution": {
     "central_runner": {
@@ -273,6 +273,16 @@
         "round": 16,
         "run_id": 47915332402,
         "purpose": "verify PR #71 (#70): ad-hoc and DMG --verify"
+      },
+      {
+        "round": 17,
+        "run_id": 47954418827,
+        "purpose": "real Tauri .app/.dmg assembled, signed, verified (PR #78)"
+      },
+      {
+        "round": 18,
+        "run_id": 47957483627,
+        "purpose": "Tauri bundler executable naming; auto-discovery; --config workaround"
       }
     ]
   },
@@ -434,6 +444,29 @@
         "Applications -> /Applications"
       ],
       "signing": "321 B SuperBlob appended between XML plist and koly trailer"
+    },
+    "tauri_bundling": {
+      "app_bundle": "Mobile Release Kit.app assembled on Ubuntu (Contents/MacOS, Info.plist, PkgInfo APPL????, Resources/icon.icns 2814 B)",
+      "plist": {
+        "CFBundleIdentifier": "dev.mobile-release-kit.desktop",
+        "CFBundleShortVersionString": "0.2.13",
+        "LSMinimumSystemVersion": "26.0",
+        "CFBundleIconFile": "icon.icns",
+        "CFBundlePackageType": "APPL",
+        "CFBundleSupportedPlatforms": null
+      },
+      "signing": {
+        "adhoc": "flags=0x2, verify exit 0",
+        "pem_hardened_tsa": "flags=0x10000, CMS, verify exit 0"
+      },
+      "dmg": {
+        "bytes": 239511339,
+        "koly": "v4",
+        "crc32": "matches",
+        "applications_symlink": true,
+        "verify": "exit 0"
+      },
+      "naming_defect": "#80: Contents/MacOS/mrk-macos-xcode-setup instead of mobile-release-kit-desktop; auto-discovery fails; --config mainBinaryName fixes it"
     }
   },
   "issues_filed": [
@@ -466,6 +499,12 @@
       "number": 70,
       "title": "xtool sign --verify still fails for ad-hoc signatures (.app/.dmg/Mach-O) and for .dmg entirely",
       "status": "verified fixed in xtool 9944ec859ee5 (PR #71)"
+    },
+    {
+      "repo": "ios-linux/xtool",
+      "number": 80,
+      "title": "xtool tauri bundle: main executable name comes from the first [[bin]] when mainBinaryName/default-run are absent",
+      "status": "open \u2014 workaround: external --config mainBinaryName"
     }
   ]
 }
