@@ -283,6 +283,45 @@
       },
       "recommended_fix": "emit _IntentValueRepresentable (allIntentValueTypes/asIntentValue) for @AppEntity types",
       "next": "one VLC run on the x86sim.4 pin (17 min) to confirm link + stage 13"
+    },
+    "appentity_trigger_matrix": {
+      "run": 47977981042,
+      "matrix": {
+        "v1_full": {
+          "rc": 1,
+          "errors": 2
+        },
+        "v1_emit_module": {
+          "rc": 1,
+          "errors": 2
+        },
+        "v2_no_mediaimport": {
+          "rc": 1,
+          "errors": 2
+        },
+        "v3_no_unionvalue": {
+          "rc": 0,
+          "errors": 0
+        },
+        "v4_artist_first": {
+          "rc": 1,
+          "errors": 2
+        }
+      },
+      "trigger": "@UnionValue enum referencing the entities in the same file",
+      "innocent": [
+        "import MediaIntents",
+        "IndexedEntity",
+        "@Property(indexingKey:)",
+        "custom inits",
+        "-emit-module",
+        "declaration order"
+      ],
+      "union_expansion": "extension AudioItem: _IntentValueRepresentable { allIntentValueTypes = [SongEntity.self,\u2026]; asIntentValue { return value } }",
+      "diagnosis": "union's asIntentValue requires entities to be _IntentValue while entities derive it via AppEntity\u2192AppValue; the cycle also breaks EntityProperty in @AppEntity",
+      "fix": "emit direct _IntentValueRepresentable (allIntentValueTypes/asIntentValue) for each @AppEntity type",
+      "repro_file": "evidence/repro-AppIntents-union-appentity.swift",
+      "media_intents_interface": "MediaIntents / _MediaIntents_AppIntents swiftinterfaces declare 0 macro AppEntity, 0 EntityProperty, 0 _IntentValue, 0 audio schema symbols"
     }
   },
   "positive_capabilities": [
