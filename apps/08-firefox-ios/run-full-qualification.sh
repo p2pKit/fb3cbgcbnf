@@ -386,28 +386,6 @@ else
     } > "$EVIDENCE_DIR/runtime/install-launch.txt" 2>&1
     tail -20 "$EVIDENCE_DIR/runtime/install-launch.txt"
 
-    # Probe: can the app be driven to a URL at all, and is the fixture reachable?
-    HOSTIP=$(hostname -I 2>/dev/null | awk '{print $1}')
-    {
-      echo "# openurl probe"
-      echo
-      echo "## plain http via 127.0.0.1"
-      "$X86SIM" --phone "$DEV" openurl "http://127.0.0.1:8765/index.html" 2>&1; echo "rc=$?"
-      sleep 8
-      "$X86SIM" --phone "$DEV" snapshot 2>&1 | head -8
-      echo
-      echo "## app scheme firefox://open-url"
-      "$X86SIM" --phone "$DEV" openurl "firefox://open-url?url=http://127.0.0.1:8765/index.html" 2>&1; echo "rc=$?"
-      sleep 8
-      "$X86SIM" --phone "$DEV" snapshot 2>&1 | head -8
-      echo
-      echo "## host IP variant ($HOSTIP)"
-      "$X86SIM" --phone "$DEV" openurl "firefox://open-url?url=http://$HOSTIP:8765/index.html" 2>&1; echo "rc=$?"
-      sleep 8
-      "$X86SIM" --phone "$DEV" snapshot 2>&1 | head -8
-    } > "$EVIDENCE_DIR/runtime/openurl-probe.txt" 2>&1
-    cat "$EVIDENCE_DIR/runtime/openurl-probe.txt"
-
     python3 "$APP_DIR/fixtures/serve_fixtures.py" --host 0.0.0.0 --port 8765 \
       > "$EVIDENCE_DIR/runtime/fixtures.log" 2>&1 &
     FX=$!

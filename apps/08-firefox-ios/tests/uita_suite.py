@@ -229,7 +229,15 @@ class App:
 
     # -- interaction -----------------------------------------------------
     def click_ref(self, ref: str):
-        self.live.click(ref=ref)
+        """Activate an element; prefer the accessibility action over a coordinate tap.
+
+        The onboarding/ToS buttons are hosted in a container where coordinate taps
+        can be swallowed, so `element.click` (AX activation) is tried first.
+        """
+        try:
+            self.live.action("element.click", {"ref": ref})
+        except Exception:  # noqa: BLE001
+            self.live.click(ref=ref)
         self.settle()
 
     def click_identifier(self, identifier: str) -> bool:
@@ -285,8 +293,6 @@ class App:
         for scheme in ("firefox", "fennec"):
             link = f"{scheme}://open-url?url={url}"
             try:
-                subprocess.run([x86sim, "--phone", device, "launch", self.bundle],
-                               capture_output=True, timeout=60)
                 subprocess.run([x86sim, "--phone", device, "openurl", link],
                                check=True, capture_output=True, timeout=60)
             except Exception:  # noqa: BLE001
@@ -385,9 +391,10 @@ def dismiss_onboarding(app: App) -> str:
            snapshot.ref_for_role("textfield") or snapshot.ref_for_role("searchfield"):
             return ",".join(seen) if seen else "already-ready"
         clicked = False
+        on_tos = snapshot.ref_for_identifier("TermsOfService.OnboardingTitleLabel") is not None
         for ident in ids:
             if app.click_identifier(ident):
-                seen.append(ident)
+                seen.append(("tos:" if on_tos else "") + ident)
                 clicked = True
                 break
         if not clicked:
