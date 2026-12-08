@@ -1,0 +1,3 @@
+3279:MetalLink /mnt/c/work/dd-debug/Build/Products/Debug-iphonesimulator/shaders_metal.metallib (in target 'shaders_metal' from project 'shaders')
+14132:/mnt/c/work/organicmaps/iphone/Maps/UI/BottomMenu/Menu/Cells/BottomMenuLayersCell.xib: error: the constraint Thu-MY-dQm's customClass isn't something SweetPad's ibtool compiles yet
+14160:** BUILD FAILED **

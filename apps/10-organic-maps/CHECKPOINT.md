@@ -24,8 +24,9 @@ pinned xtool/x86sim/actool/UITA and decrypted Xcode 27.2 store, unsets secrets, 
 - Metal/PR #104 run: **<https://github.com/ios-linux/ios-linux-qualification/actions/runs/47964655915>**
 - Earlier OOM drops: `47990635296`, `47999543411` (bounded concurrency applied afterwards)
 - Latest attempt `48023936996` aborted in runner provisioning (pin/guard mismatch; fixed upstream).
-- Run `48024627256` (main@9c086bc, PR #116): **Metal PASS** (metallib linked); build stops at
-  `MWMOpeningHoursTimeSelectorTableViewCell.xib` (`<datePicker>`/`<locale>` unsupported).
+- Run `48024627256` (PR #116): color fixed; stopped at `<datePicker>`/`<locale>`.
+- Run `48039038106` (main@9e4faf7, PR #117): **Metal PASS** (metallib); `<datePicker>` fixed;
+  build stops at `BottomMenuLayersCell.xib` constraint `customClass`.
 - Artifact: `campaign-10-organic-maps-evidence` (7-day retention)
 
 ## Empirical results

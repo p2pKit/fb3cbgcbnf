@@ -169,6 +169,21 @@ removed):
 So the color-space fix worked; the next unsupported Interface Builder element is `<datePicker>` /
 `<locale>`. This remains a resource-compiler gap, not an app or Metal issue.
 
+### 4.5 Latest ibtool gap after PR #117 (run 48039038106)
+
+Run **<https://github.com/ios-linux/ios-linux-qualification/actions/runs/48039038106>**
+(`main@9e4faf7`, x86sim PR #117, `phase=all`, `-jobs 2`, app copied to `/mnt/c`):
+
+- `MetalLink` still succeeds (`shaders_metal.metallib`, log line 3279).
+- `<datePicker>`/`<locale>` from PR #117 now pass.
+- The build stops at
+  `BottomMenuLayersCell.xib: error: the constraint Thu-MY-dQm's customClass isn't something
+  SweetPad's ibtool compiles yet` (`** BUILD FAILED **`).
+- Partial `.app` again lacks `Info.plist`; install/launch rejected.
+
+Next interface-builder gap: **`customClass` on a layout constraint**. Metal and all earlier
+resource fixes remain green.
+
 ### 4.4 Artifacts that were therefore not produced
 
 Organic Maps Debug/Release simulator `.app`, ARM64 device `.ipa`/`.dSYM`, C++ unit test binaries and
