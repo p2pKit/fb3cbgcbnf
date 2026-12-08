@@ -213,18 +213,16 @@ def main() -> int:
             except Exception:  # noqa: BLE001
                 pass
         time.sleep(1)
+        # The SpringBoard alert interaction can leave the app backgrounded or
+        # terminated. Relaunch deterministically before driving the UI.
         try:
-            reply(ui, "app.foreground", {"id": args.bundle})
-        except Exception:  # noqa: BLE001
-            try:
-                launch_app(ui, args.bundle)
-            except Exception:  # noqa: BLE001
-                pass
-        try:
-            wait_element(ui, selectors({"label": "Settings"}, {"label": "Add"},
-                                       {"label_contains": "Settings"}), timeout_ms=60000)
+            reply(ui, "app.terminate", {"id": args.bundle})
         except Exception:  # noqa: BLE001
             pass
+        time.sleep(1)
+        launch_app(ui, args.bundle)
+        wait_element(ui, selectors({"label": "Settings"}, {"label": "Add"},
+                                   {"label_contains": "Settings"}), timeout_ms=60000)
         screenshot(ui, evidence, "01b-after-alert")
 
         # -- add the local HTTP RSS feed -------------------------------------------
