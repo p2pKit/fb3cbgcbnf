@@ -81,14 +81,17 @@ if [[ -f "$APP/.diag-mode" ]]; then
   cat > "$R/Repro.swift" <<'SWIFT'
 import AppIntents
 
+@available(iOS 27, *)
 struct ArtistQuery: EntityQuery {
     func entities(for identifiers: [Int]) async throws -> [ArtistEntity] { [] }
 }
 
+@available(iOS 27, *)
 struct AlbumQuery: EntityQuery {
     func entities(for identifiers: [Int]) async throws -> [AlbumEntity] { [] }
 }
 
+@available(iOS 27, *)
 struct SongQuery: EntityQuery {
     func entities(for identifiers: [Int]) async throws -> [SongEntity] { [] }
 }
@@ -102,6 +105,11 @@ struct ArtistEntity {
     var displayRepresentation: DisplayRepresentation {
         DisplayRepresentation(title: "\(name)")
     }
+
+    init(name: String) {
+        self.id = name.hashValue
+        self.name = name
+    }
 }
 
 @available(iOS 27, *)
@@ -113,6 +121,12 @@ struct AlbumEntity {
     var artists: [ArtistEntity]
     var displayRepresentation: DisplayRepresentation {
         DisplayRepresentation(title: "\(title)")
+    }
+
+    init(title: String) {
+        self.id = title.hashValue
+        self.title = title
+        self.artists = []
     }
 }
 
@@ -126,6 +140,13 @@ struct SongEntity {
     var album: AlbumEntity?
     var displayRepresentation: DisplayRepresentation {
         DisplayRepresentation(title: "\(title)")
+    }
+
+    init(title: String) {
+        self.id = title.hashValue
+        self.title = title
+        self.artists = []
+        self.album = nil
     }
 }
 SWIFT
