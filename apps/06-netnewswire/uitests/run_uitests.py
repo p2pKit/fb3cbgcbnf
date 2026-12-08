@@ -214,11 +214,15 @@ def main() -> int:
                 pass
         time.sleep(1)
         try:
-            state = reply(ui, "app.status", {"id": args.bundle})
-            if not state.get("running"):
+            reply(ui, "app.foreground", {"id": args.bundle})
+        except Exception:  # noqa: BLE001
+            try:
                 launch_app(ui, args.bundle)
-                wait_element(ui, selectors({"label": "Settings"}, {"label": "Add"},
-                                           {"label_contains": "Settings"}), timeout_ms=60000)
+            except Exception:  # noqa: BLE001
+                pass
+        try:
+            wait_element(ui, selectors({"label": "Settings"}, {"label": "Add"},
+                                       {"label_contains": "Settings"}), timeout_ms=60000)
         except Exception:  # noqa: BLE001
             pass
         screenshot(ui, evidence, "01b-after-alert")
