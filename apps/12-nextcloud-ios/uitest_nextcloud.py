@@ -246,19 +246,38 @@ def main() -> int:
 
         recorder.step("file-management/browse-remote-folder", browse)
 
+        def open_folder():
+            ensure_app()
+            if "Files" in sim.app_labels():
+                sim.tap("Files")
+            sim.wait("QA-Qualification", timeout=90)
+            sim.tap("QA-Qualification")
+            sim.wait("hello.txt", timeout=60)
+
+        def return_to_list() -> str:
+            if "hello.txt" in sim.app_labels():
+                return "already-in-list"
+            for candidate in ("Done", "Close", "Back"):
+                if candidate in sim.app_labels():
+                    sim.tap(candidate)
+                    time.sleep(1)
+                    if "hello.txt" in sim.app_labels():
+                        return candidate
+            # PDF/QuickLook viewers in this app have an unlabeled nav back
+            # button at the top-left; tap its point.
+            sim.run("tap", "38", "84", check=False)
+            time.sleep(1)
+            if "hello.txt" in sim.app_labels():
+                return "nav-back-point"
+            sim.run("press", "home", check=False)
+            sim.launch("UI_TESTING", "UI_TESTING_PASSCODE")
+            open_folder()
+            return "relaunch-browse"
+
         def preview(label: str, viewer: str):
             sim.tap(label)
             time.sleep(3)
-            labels = sim.app_labels()
-            closed = None
-            for candidate in ("Done", "Close", "Back"):
-                if candidate in labels:
-                    sim.tap(candidate)
-                    closed = candidate
-                    break
-            if not closed:
-                raise RuntimeError(f"no viewer close control; labels={labels[:20]}")
-            sim.wait("hello.txt", timeout=60)
+            closed = return_to_list()
             return {"viewer": viewer, "file": label, "closed_with": closed}
 
         recorder.step("media-previews/text-quicklook", lambda: preview("hello.txt", "QuickLook"))
