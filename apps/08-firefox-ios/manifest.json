@@ -16,7 +16,13 @@
     "product_channel_under_test": "Fennec (developer channel)",
     "bundle_id_under_test": "org.mozilla.ios.Fennec",
     "version": "163.0",
-    "schemes": ["Fennec", "Firefox", "FirefoxBeta", "FirefoxStaging", "Fennec_Enterprise"]
+    "schemes": [
+      "Fennec",
+      "Firefox",
+      "FirefoxBeta",
+      "FirefoxStaging",
+      "Fennec_Enterprise"
+    ]
   },
   "platform_baseline": {
     "xtool": {
@@ -40,12 +46,40 @@
     "xcode_object_version": "70",
     "native_targets": 22,
     "target_breakdown": {
-      "application": ["Client"],
-      "app_extensions": ["ShareTo", "ActionExtension", "CredentialProvider", "NotificationService", "WidgetKitExtension", "Sticker"],
-      "frameworks": ["Sync", "RustMozillaAppServices", "Localizations"],
-      "static_libraries": ["Account", "Storage"],
-      "unit_test_bundles": ["ClientTests", "AccountTests", "SharedTests", "StorageTests", "StoragePerfTests", "SyncTests", "SyncTelemetryTests", "UITests"],
-      "ui_test_bundles": ["XCUITests", "L10nSnapshotTests"]
+      "application": [
+        "Client"
+      ],
+      "app_extensions": [
+        "ShareTo",
+        "ActionExtension",
+        "CredentialProvider",
+        "NotificationService",
+        "WidgetKitExtension",
+        "Sticker"
+      ],
+      "frameworks": [
+        "Sync",
+        "RustMozillaAppServices",
+        "Localizations"
+      ],
+      "static_libraries": [
+        "Account",
+        "Storage"
+      ],
+      "unit_test_bundles": [
+        "ClientTests",
+        "AccountTests",
+        "SharedTests",
+        "StorageTests",
+        "StoragePerfTests",
+        "SyncTests",
+        "SyncTelemetryTests",
+        "UITests"
+      ],
+      "ui_test_bundles": [
+        "XCUITests",
+        "L10nSnapshotTests"
+      ]
     },
     "shell_script_build_phases": 17,
     "generated_code_build_phases": [
@@ -105,7 +139,10 @@
     ],
     "runtime_plan": {
       "install_launch": "x86sim install/launch with the pinned 24B8117 runtime",
-      "fidelity_modes": ["fast (1x)", "high (2x)"],
+      "fidelity_modes": [
+        "fast (1x)",
+        "high (2x)"
+      ],
       "ui_driver": "ui-test-actions ios-backend=x86sim",
       "fixtures": "apps/08-firefox-ios/fixtures (controlled local HTTP server, loopback)"
     }
@@ -132,5 +169,49 @@
     "inventory": "apps/08-firefox-ios/feature-inventory.md",
     "checkpoint": "apps/08-firefox-ios/CHECKPOINT.md",
     "report": "apps/08-firefox-ios/REPORT.md"
-  }
+  },
+  "qualification_status": {
+    "build": "PASS \u2014 Debug arm64 simulator .app (385 MB, 6 app extensions), xcodebuild rc=0",
+    "runtime_launch": "PASS \u2014 installed, launched, foreground, RSS ~857 MB, UI rendered, AX tree populated",
+    "performance": "1x launch p50 0.67-0.70 s; 2x p50 1.37 s (single cold sample 28.95 s)",
+    "feature_journeys": "NOT EXECUTED \u2014 harness could not advance the ToS onboarding; no fixture page loaded",
+    "release_device_ipa": "not attempted (runner time ceiling)"
+  },
+  "authoritative_runs": [
+    {
+      "id": 47964251421,
+      "result": "success",
+      "notes": "first full Client.app + launch; strip/PlistBuddy/actool verified"
+    },
+    {
+      "id": 48003186181,
+      "result": "success",
+      "notes": "build + launch + 1x launch perf p50 0.67 s"
+    },
+    {
+      "id": 48062846777,
+      "result": "success",
+      "notes": "build + launch + UITA (5/15 checks); DerivedData cleanup made the job fit"
+    }
+  ],
+  "platform_issues": {
+    "verified_fixed": {
+      "ios-linux/xtool#22": "actool/ibtool/momc staging",
+      "ios-linux/xtool#24": "AppImage LD_LIBRARY_PATH broke git HTTPS",
+      "ios-linux/xtool#25": "CopySwiftLibs --strip-bitcode",
+      "ios-linux/xtool#26": "v2 host Obj-C module maps",
+      "ios-linux/xtool#27": "slim SDK Messages stub / version.plist",
+      "ios-linux/xtool#46": "XCTest harness in SDK",
+      "ios-linux/xtool#55/#64": "actool .icon tags and --print-asset-tag-combinations",
+      "ios-linux/xtool#75": "llvm-strip LC_ATOM_INFO"
+    },
+    "closed_not_a_defect": {
+      "ios-linux/xtool#82": "empty AX tree \u2014 caused by the harness not unwrapping the UITA result envelope"
+    }
+  },
+  "known_limitations": [
+    "Feature journeys need one more harness iteration to advance Firefox's ToS onboarding screen.",
+    "Release and device IPA builds were not attempted within the runner's time ceiling.",
+    "Build must be serialised (-jobs 1) and DerivedData removed before simulator boot to fit 16 GB RAM / disk."
+  ]
 }

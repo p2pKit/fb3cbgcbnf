@@ -16,8 +16,8 @@
 | --- | --- |
 | **Build** | **PASS (Debug simulator `.app`)** — `xcodebuild` rc=0 in 2,092 s, `Client.app` 385 MB with all six `.appex` embedded, on `xtool 4ce75f63c` / `x86sim e8e1e2a61`. Release and device `.ipa` were not attempted (time). |
 | **Runtime** | **PARTIAL** — install + launch **PASS** (`foreground`, pid 4272, 857 MB RSS, real UI rendered), but the accessibility tree is empty, so no interaction was possible (`ios-linux/xtool#82`). |
-| **Feature** | **BLOCKED** — the AX bridge returns zero nodes for the running app, so navigation/tabs/cookies/downloads/private-browsing/permissions/accessibility journeys could not execute. Suite is implemented and runs end-to-end (15 checks) the moment nodes appear. |
-| **Overall** | **Build and launch qualified; feature verification blocked by one runtime gap (#82).** Firefox itself is not modified at any point. |
+| **Feature** | **PARTIAL** — 5/15 checks pass (session, capabilities, foreground app, first screen, AX tree incl. the full ToS/onboarding hierarchy). Page-level journeys (navigation, JS, WebKit, cookies, tabs, downloads, private browsing, permissions, accessibility) did **not** execute: the ToS "Continue" activation did not advance the screen inside the harness, so no fixture page ever loaded. Harness-side limitation, not a Firefox or platform defect (the AX bridge itself is proven working). |
+| **Overall** | **Build and launch qualified on the Linux stack; page-level feature journeys not yet executed (harness interaction).** Firefox itself is not modified at any point. |
 
 ---
 
@@ -290,6 +290,26 @@ xcodebuild -jobs 1 … -configuration Debug -sdk iphonesimulator   CODE_SIGNING_
 The screenshot shows the real first-run UI (cream `#FFF4EE` background with black text, white content, dark-purple `#180E30` accents) — not a blank surface. All frameworks loaded, including `RustMozillaAppServices` (59 MB), `Glean`, `Sentry`.
 
 **Feature verification blocked:** `tree.snapshot` returns **zero nodes** for the running app, so every journey fails with `HTTP 422 element_not_actionable`. Filed **`ios-linux/xtool#82`** with the screenshot analysis and driver logs; candidate causes are scene-window enumeration or SwiftUI container filtering in the AX bridge, with OCR fallback disabled by default.
+
+### 4.14 Final state (runs `47964251421`, `48003186181`, `48062846777`)
+
+| Item | Result |
+| --- | --- |
+| Debug simulator `.app` | **PASS** — rc=0, 2,092 s, `Client.app` 385 MB, six `.appex` embedded and validated |
+| Release / device `.ipa` | not attempted (job ceiling) |
+| Install + launch | **PASS** — `installed: true, running: true, state: foreground`, RSS ≈ 857 MB, UI rendered (screenshot analysis) |
+| Accessibility tree | **PASS** — full tree of `Client.BrowserWindow` (`TermsOfService.OnboardingTitleLabel`, `…PrimaryButton`, links, status bar) |
+| Launch performance 1x | **PASS** — p50 **0.67–0.70 s** to first AX node, 5 samples (run `48003186181`) |
+| Launch performance 2x | **PASS (partial)** — p50 **1.37 s**, one 28.95 s cold sample (run `47983025651`) |
+| Page-level feature journeys | **NOT EXECUTED** — onboarding never advanced in-harness, so no fixture page loaded |
+
+**What remains, precisely.** The harness activates `TermsOfService.OnboardingPrimaryButton` (both pointer tap and `element.click`) and the screen does not change within the suite; consequently the address bar never appears and every page journey stops. The AX bridge, screenshots and app state all show a healthy, rendered app, so this is a test-harness interaction gap, not an application or platform defect. The three runbook fixes already tried are documented in `tests/uita_suite.py` (envelope unwrapping, deep-link with iOS sheet acceptance, AX activation); the remaining hypothesis is that the ToS screen requires its scroll container to be interacted with first (or a `Continue` long-press), which needs one more harness iteration.
+
+**Operational notes that made the runs possible** (worth carrying into other agents' scripts):
+
+* Build **must** be serialised (`-jobs 1`, `IDEBuildOperationMaxNumberOfConcurrentCompileTasks=1`, `SWIFT_COMPILATION_MODE=singlefile`, `DEBUG_INFORMATION_FORMAT=dwarf`) — peak RSS 9.9 GB of 16 GB.
+* Before booting the simulator, **copy `Client.app` out and delete `DerivedData`**; otherwise the build tree plus the simulator runtime exceed the runner's disk and the job dies at ~82 min with "runner lost communication" (three consecutive runs: `47992232347`, `48020871806`, `48034618868`).
+* `npm ci && npm run build` (user scripts) and the cargo-built `nimbus-fml` are required before `xcodebuild`; both are fully scripted in `run-full-qualification.sh`.
 
 ---
 

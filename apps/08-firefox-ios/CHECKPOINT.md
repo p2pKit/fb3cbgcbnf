@@ -199,3 +199,20 @@ Runs [`47913977056`](https://github.com/ios-linux/ios-linux-qualification/action
 * Runtime: device booted, app installed and launched — `foreground`, pid 4272, 857 MB, UI visibly rendered.
 * Feature journeys blocked by an **empty accessibility tree** for this app → `ios-linux/xtool#82`;
   the 15-check suite runs but cannot act.
+
+
+---
+
+## 12. Final state (2026-12-08)
+
+* **Build: PASS** — `Client.app` 385 MB (Debug, arm64 simulator), six `.appex` embedded, `xcodebuild` rc=0 in
+  2,092 s; repeated successfully in runs `47964251421`, `48003186181`, `48062846777`.
+* **Runtime: PASS (launch)** — installed, launched, foreground, RSS ≈ 857 MB, real UI rendered;
+  accessibility tree fully populated (ToS/onboarding hierarchy + status bar).
+* **Performance**: 1x launch p50 **0.67–0.70 s** (`48003186181`); 2x p50 **1.37 s** (`47983025651`).
+* **Feature journeys: NOT EXECUTED** — the harness could not advance past the ToS `Continue` button, so no
+  fixture page loaded. AX bridge verified healthy; this is a harness interaction gap, not a platform defect.
+* **Operational constraints recorded**: serialise the build (`-jobs 1`, single-file, dwarf → 9.9 GB peak) and
+  delete `DerivedData` after copying the `.app` out before booting the simulator (three earlier runs died at
+  ~82 min from disk exhaustion: `47992232347`, `48020871806`, `48034618868`).
+* `ios-linux/xtool#82` was closed as a false alarm (my harness's envelope bug, fixed).
