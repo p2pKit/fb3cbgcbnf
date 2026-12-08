@@ -1,0 +1,45 @@
+{
+  "agent": "09",
+  "slug": "09-vlc-ios",
+  "application": "VLC for iOS",
+  "repository": "https://github.com/videolan/vlc-ios",
+  "pinned_commit": "7d44018ecc91962a4a46e0cdc0703bfe518b7ce5",
+  "license": "GPLv2-or-later / MPLv2 (dual), public",
+  "read_only": true,
+  "deliverables": {
+    "report": "REPORT.md",
+    "checkpoint": "checkpoint.json",
+    "feature_inventory": "PHASE-A-FEATURE-INVENTORY.md",
+    "build_system_audit": "BUILD-SYSTEM-AUDIT.md",
+    "external_manifest": "manifests/xtool-09-vlc-ios.yml",
+    "runner_script": "run-qualification.sh",
+    "probes": ["probe/", "probe-swiftpm/", "probe-swift/", "probe-infoplist/"],
+    "media_fixtures": "scripts/make-media-fixtures.sh",
+    "ui_driver": "scripts/uitest-vlc-ios.py",
+    "dependency_probe": "scripts/probe-vlckit.py",
+    "evidence": "evidence/",
+    "issue_bodies": "issues/"
+  },
+  "platform_fixes_found_and_verified": [
+    {"issue": "ios-linux/xtool#34", "subject": "genstrings missing", "state": "fixed, verified"},
+    {"issue": "ios-linux/xtool#38", "subject": "Info.plist $(...) expansion", "state": "fixed, verified"},
+    {"issue": "ios-linux/xtool#30", "subject": "ibtool displayP3 / userGuides", "state": "fixed, verified (IB green)"},
+    {"issue": "ios-linux/xtool#74", "subject": "actool crash on 8BPS-named-PNG", "state": "fixed, verified (assets green)"},
+    {"issue": "ios-linux/xtool#21", "subject": "silent unknown manifest keys", "state": "filed"},
+    {"issue": "ios-linux/xtool#26", "subject": "v2 ObjC -resource-dir", "state": "filed with root cause"}
+  ],
+  "open_blocker": {
+    "issue": "ios-linux/xtool#58",
+    "subject": "@AppEntity/@UnionValue expansion does not synthesise _IntentValue",
+    "status_after_v1.5.0-x86sim.2": "4 errors remain; SDK interface check proves both protocols/macros are declared",
+    "verification_target": "v1.5.0-x86sim.3 (xtool 488bc795, x86sim 1cb644c6, runner 3462441)"
+  },
+  "resource_policy_for_this_app": {
+    "reason": "hosted runner 16 GB / 4 vCPU; two runs died after ~66 min with runner loss",
+    "settings": ["xcodebuild -jobs 2", "SWIFT_DRIVER_JOBS=2",
+                 "IDEBuildOperationMaxNumberOfConcurrentCompileTasks=2",
+                 "ONLY_ACTIVE_ARCH=YES", "DEBUG_INFORMATION_FORMAT=dwarf",
+                 "SWIFT_ENABLE_EXPLICIT_MODULES=YES (required for the CocoaPods bridging-header PCH)"]
+  },
+  "phases": {"A": "complete", "B": "in progress (single macro codegen blocker)", "C-E": "armed, executed automatically once .app links"}
+}

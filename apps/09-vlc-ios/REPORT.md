@@ -172,7 +172,22 @@ Wi-Fi sharing server, App Intents/WidgetKit/CarPlay/AlarmKit. Matrix F-01…F-14
 
 ---
 
-## 7. Runner cleanup (fixed by device teardown)
+## 7. Resource envelope on the 16 GB runner
+
+Two consecutive runs (23:30Z, 00:40Z) died after ~66 min with **"The hosted runner lost
+communication with the server"** and no artifacts. The job now completes reliably (~17 min
+build) with:
+
+* `xcodebuild -jobs 2`, `SWIFT_DRIVER_JOBS=2`, `IDEBuildOperationMaxNumberOfConcurrentCompileTasks=2`
+* `ONLY_ACTIVE_ARCH=YES`, `DEBUG_INFORMATION_FORMAT=dwarf` (no `dsymutil` over the large bundle)
+* probe suite gated behind `QUAL_PROBES=1` (already established), so the run is clone → pods →
+  workspace build → stage 13
+* `SWIFT_ENABLE_EXPLICIT_MODULES=YES` **must stay on** for this project: with `NO`, the
+  CocoaPods bridging-header PCH imports `XKKeychain` from a module map that is not in the PCH
+  job's loaded set and the build fails with
+  `module 'XKKeychain' … is not defined in any loaded module map file`
+
+## 8. Runner cleanup (fixed by device teardown)
 
 The earlier `rm: cannot remove …/x86sim/cache/a64prefix-vlc09` failure at job exit is gone once
 the script deletes the device (`x86sim device delete vlc09 --stop`) — run 47785909863 finished
@@ -209,7 +224,7 @@ AppImage (that helper expects a type-2 little-endian ELF wrapper with an AppImag
 Runs: [47753843165], [47754386806]; last good run [47751364297]. Nothing in this agent's
 directory changes that step; it is a runner/baseline issue.
 
-## 8. Reproduce
+## 9. Reproduce
 
 ```bash
 gh workflow run campaign-14app-runner.yml -R ios-linux/ios-linux-qualification --ref main \
@@ -224,7 +239,7 @@ Latest: [run 47742725195](https://github.com/ios-linux/ios-linux-qualification/a
 
 ---
 
-## 9. Next steps
+## 10. Next steps
 
 1. **ios-linux/xtool#30** — two follow-ups after the first fix:
    (a) make the retry wrapper match the messages the binary actually emits

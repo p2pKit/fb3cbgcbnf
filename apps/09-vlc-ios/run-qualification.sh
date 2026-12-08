@@ -678,7 +678,7 @@ if [[ -x "${X86SIM_BIN:-}" ]]; then
            SWIFT_DRIVER_JOBS=2
            IDEBuildOperationMaxNumberOfConcurrentCompileTasks=2
            SWIFT_DRIVER_SWIFTSCAN_LIB_NOJOBS=1
-           SWIFT_ENABLE_EXPLICIT_MODULES=NO)
+           SWIFT_ENABLE_EXPLICIT_MODULES=YES)
   if [[ -n "${GENSTRINGS:-}" ]]; then
     XCB_ENV+=(PATH="$(dirname "$GENSTRINGS"):$PATH")
   fi
@@ -698,7 +698,7 @@ if [[ -x "${X86SIM_BIN:-}" ]]; then
     "$X86SIM_BIN" tool xcodebuild -workspace VLC.xcworkspace -scheme VLC-iOS-no-watch \
     -configuration Debug -sdk iphonesimulator -destination "generic/platform=iOS Simulator" \
     ENABLE_DEBUG_DYLIB=NO CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
-    -derivedDataPath "$WK/vlc-build/DerivedData" -jobs 2 ONLY_ACTIVE_ARCH=YES SWIFT_ENABLE_EXPLICIT_MODULES=NO DEBUG_INFORMATION_FORMAT=dwarf build \
+    -derivedDataPath "$WK/vlc-build/DerivedData" -jobs 2 ONLY_ACTIVE_ARCH=YES SWIFT_ENABLE_EXPLICIT_MODULES=YES DEBUG_INFORMATION_FORMAT=dwarf build \
     2>&1 | tee "$EV/logs/12d-xcodebuild-build.console.log"
   XCB_RC=$(rc_of 12d-xcodebuild-build)
   record xcodebuild_build_rc "$XCB_RC"
@@ -716,7 +716,7 @@ if [[ -x "${X86SIM_BIN:-}" ]]; then
       "ASSETCATALOG_COMPILER_APPICON_NAME=" \
       "EXCLUDED_SOURCE_FILE_NAMES=VLC26.icon VLC26-christmas.icon VLC26-dev-blue.icon" \
       ENABLE_DEBUG_DYLIB=NO CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
-      -derivedDataPath "$WK/vlc-build/DerivedData" -jobs 2 ONLY_ACTIVE_ARCH=YES SWIFT_ENABLE_EXPLICIT_MODULES=NO DEBUG_INFORMATION_FORMAT=dwarf build \
+      -derivedDataPath "$WK/vlc-build/DerivedData" -jobs 2 ONLY_ACTIVE_ARCH=YES SWIFT_ENABLE_EXPLICIT_MODULES=YES DEBUG_INFORMATION_FORMAT=dwarf build \
       2>&1 | tee "$EV/logs/12d2-xcodebuild-icon-fallback.console.log"
     XCB2_RC=$(rc_of 12d2-xcodebuild-icon-fallback)
     record xcodebuild_build_rc "$XCB2_RC"
@@ -733,7 +733,7 @@ if [[ -x "${X86SIM_BIN:-}" ]]; then
         "ASSETCATALOG_COMPILER_APPICON_NAME=" "ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME=" \
         "EXCLUDED_SOURCE_FILE_NAMES=*.icon" \
         ENABLE_DEBUG_DYLIB=NO CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
-        -derivedDataPath "$WK/vlc-build/DerivedData" -jobs 2 ONLY_ACTIVE_ARCH=YES SWIFT_ENABLE_EXPLICIT_MODULES=NO DEBUG_INFORMATION_FORMAT=dwarf build \
+        -derivedDataPath "$WK/vlc-build/DerivedData" -jobs 2 ONLY_ACTIVE_ARCH=YES SWIFT_ENABLE_EXPLICIT_MODULES=YES DEBUG_INFORMATION_FORMAT=dwarf build \
         2>&1 | tee "$EV/logs/12d3-xcodebuild-icon-off.console.log"
       XCB3_RC=$(rc_of 12d3-xcodebuild-icon-off)
       record xcodebuild_build_rc "$XCB3_RC"
