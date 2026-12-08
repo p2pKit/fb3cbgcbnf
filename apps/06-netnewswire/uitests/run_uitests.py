@@ -213,6 +213,14 @@ def main() -> int:
             except Exception:  # noqa: BLE001
                 pass
         time.sleep(1)
+        try:
+            state = reply(ui, "app.status", {"id": args.bundle})
+            if not state.get("running"):
+                launch_app(ui, args.bundle)
+                wait_element(ui, selectors({"label": "Settings"}, {"label": "Add"},
+                                           {"label_contains": "Settings"}), timeout_ms=60000)
+        except Exception:  # noqa: BLE001
+            pass
         screenshot(ui, evidence, "01b-after-alert")
 
         # -- add the local HTTP RSS feed -------------------------------------------
