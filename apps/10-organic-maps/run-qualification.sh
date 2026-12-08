@@ -394,8 +394,9 @@ if [ -d "$OM_DIR/xcode/omim.xcworkspace" ]; then
     DERIVED_DEBUG="$WORK_DIR/dd-debug"
     CAPTURE_TIMEOUT=3000 run_capture "xcodebuild Debug (workspace OMaps)" "$EVIDENCE_DIR/xcodebuild-debug.log" \
       xcodebuild build -workspace xcode/omim.xcworkspace -scheme OMaps -configuration Debug \
-        -sdk iphonesimulator -arch arm64 -derivedDataPath "$DERIVED_DEBUG" -jobs 2 \
-        CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= ONLY_ACTIVE_ARCH=YES
+        -sdk iphonesimulator -arch arm64 -derivedDataPath "$DERIVED_DEBUG" -jobs 1 \
+        CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= ONLY_ACTIVE_ARCH=YES \
+        COMPILER_INDEX_STORE_ENABLE=NO
     find "$DERIVED_DEBUG" -name '*.app' -type d -maxdepth 8 2>/dev/null | head -5 \
       > "$EVIDENCE_DIR/xcodebuild-debug-apps.txt"
   )
@@ -407,7 +408,8 @@ if [ -d "$OM_DIR/xcode/omim.xcworkspace" ]; then
       CAPTURE_TIMEOUT=2400 run_capture "xcodebuild Release (workspace OMaps)" "$EVIDENCE_DIR/xcodebuild-release.log" \
         xcodebuild build -workspace xcode/omim.xcworkspace -scheme OMaps -configuration Release \
           -sdk iphonesimulator -arch arm64 -derivedDataPath "$DERIVED_RELEASE" \
-          CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= ONLY_ACTIVE_ARCH=YES
+          CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= ONLY_ACTIVE_ARCH=YES \
+        COMPILER_INDEX_STORE_ENABLE=NO
       find "$DERIVED_RELEASE" -name '*.app' -type d -maxdepth 8 2>/dev/null | head -5 \
         > "$EVIDENCE_DIR/xcodebuild-release-apps.txt"
     )
