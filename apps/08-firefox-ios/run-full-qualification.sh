@@ -284,14 +284,18 @@ if command -v x86sim >/dev/null 2>&1; then
 fi
 xcodebuild -version 2>&1 | head -3 | tee "$EVIDENCE_DIR/07-xcodebuild-version.txt"
 
-attempt "08-xcodebuild-debug" 3200 "$FF" \
-  xcodebuild -project firefox-ios/Client.xcodeproj -scheme Fennec \
+export SWIFT_DRIVER_JOBS=2
+export IDEBuildOperationMaxNumberOfConcurrentCompileTasks=2
+export SWIFT_COMPILATION_MODE=singlefile
+attempt "08-xcodebuild-debug" 4200 "$FF" \
+  xcodebuild -jobs 2 -project firefox-ios/Client.xcodeproj -scheme Fennec \
     -configuration Debug -sdk iphonesimulator \
     -destination "generic/platform=iOS Simulator" \
     ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
     CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY= \
     ENABLE_DEBUG_DYLIB=NO COMPILER_INDEX_STORE_ENABLE=NO \
     COPY_PHASE_STRIP=NO STRIP_INSTALLED_PRODUCT=NO \
+    IDEBuildOperationMaxNumberOfConcurrentCompileTasks=2 \
     build
 
 APP=""
