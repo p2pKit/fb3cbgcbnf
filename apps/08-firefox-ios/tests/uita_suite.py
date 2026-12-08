@@ -288,7 +288,14 @@ class App:
         return False
 
     def navigate(self, url: str, *, timeout: float = 25.0) -> bool:
-        """Focus the address bar, replace its contents, submit, and wait for the fixture."""
+        """Open the URL through the app's own scheme first, then fall back to the toolbar.
+
+        The toolbar can be present in the accessibility tree yet not hittable
+        (overlay/keyboard), so the deep link is the primary path here; it still
+        exercises the app's real URL handling and page loading.
+        """
+        if self.deep_link(url) and self.wait_for_text("FIXTURE-READY", timeout=timeout):
+            return True
         for attempt in range(2):
             if not self.click_identifier("AddressToolbar.address"):
                 # Fallback: the address bar is the only text field in the toolbar.

@@ -425,8 +425,13 @@ except Exception: print(0)' 2>/dev/null || echo 0)
     dt=$(awk -v a="$t0" -v b="$t1" 'BEGIN{printf "%.2f",(b-a)/1000000000}')
     mem=$("$X86SIM" --phone "$dev" app-state "$BUNDLE_ID" --json 2>/dev/null | python3 -c 'import json,sys
 try:
-    d=json.load(sys.stdin); a=d["apps"][0]; print(a.get("memory_mb",""))
-except Exception: print("")' 2>/dev/null || echo "")
+    d = json.load(sys.stdin)
+    app = d["apps"][0]
+    procs = app.get("processes") or []
+    value = procs[0].get("memory_mb") if procs else app.get("memory_mb")
+    print("" if value is None else value)
+except Exception:
+    print("")' 2>/dev/null || echo "")
     printf '{"iteration":%d,"launch_to_ax_seconds":%s,"ax_nodes":%s,"memory_mb":%s}\n' \
       "$i" "${dt:-0}" "${nodes:-0}" "${mem:-null}" >> "$out"
     sleep 2
