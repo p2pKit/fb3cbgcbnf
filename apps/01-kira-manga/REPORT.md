@@ -111,6 +111,16 @@ first, so this is not startup code. The crash is identical in `1x` and `2x`, in 
 (`47884950842`, `47892190903`), and the process is gone before the first frame (the screenshot shows
 SpringBoard with the installed icon).
 
+**Golden-stack re-verification (2026-12-08):** with `xtool …bd6bdc57` (`9944ec859ee5`),
+`x86sim …5d8a2a70` (`620e978025`), x86sim/actool `eed7fa69`, `mesa-vulkan-drivers` + `vulkan-tools`
+installed (llvmpipe confirmed by `vulkaninfo --summary`), and
+`VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.x86_64.json`, `MESA_LOADER_DRIVER_OVERRIDE=llvmpipe`,
+`X86SIM_GPU=cpu`, the guest reports `GPU for phones: CPU (llvmpipe) (1 usable)` — but
+`MTLCreateSystemDefaultDevice()` still returns nil and the app aborts with the identical
+`MetalRedrawer requires MTLDevice` exception (run `47964912827`). The issue remains open with this
+evidence and a triage question about how the Metal shim is injected into an app launched via
+`x86sim --phone <dev> launch` when the Compose framework is statically linked.
+
 **Filed: [ios-linux/xtool#69](https://github.com/ios-linux/xtool/issues/69)** with the stack, the
 `x86sim check` graphics warning, the repro and the artifacts. Until `MTLDevice` exists in the guest (or
 a documented software/`metal2vulkan` configuration is provided for CI), every Compose iOS app aborts
