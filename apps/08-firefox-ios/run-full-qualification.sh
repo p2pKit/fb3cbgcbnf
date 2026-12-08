@@ -42,6 +42,7 @@ attempt() {
   t1=$(date +%s%N)
   wall=$(awk -v a="$t0" -v b="$t1" 'BEGIN{printf "%.2f",(b-a)/1000000000}')
   rc=$(rc_of "$id")
+  if [[ "$id" == 08-* ]]; then tail -40 "$log" | sed 's/^/[build] /'; fi
   printf 'wall_seconds=%s\nexit_code=%s\n' "$wall" "$rc" > "$EVIDENCE_DIR/$id.time"
   note "$id rc=${rc:-unknown} wall=${wall}s"
 }
@@ -284,18 +285,26 @@ if command -v x86sim >/dev/null 2>&1; then
 fi
 xcodebuild -version 2>&1 | head -3 | tee "$EVIDENCE_DIR/07-xcodebuild-version.txt"
 
-export SWIFT_DRIVER_JOBS=2
-export IDEBuildOperationMaxNumberOfConcurrentCompileTasks=2
+export SWIFT_DRIVER_JOBS=1
+export IDEBuildOperationMaxNumberOfConcurrentCompileTasks=1
 export SWIFT_COMPILATION_MODE=singlefile
+# Memory sampler: survives in the job log even if the runner is OOM-killed.
+( while true; do
+    printf '[mem %s] %s\n' "$(date -u +%T)" "$(free -m | awk '/Mem:/{printf "used=%dMB avail=%dMB", $3, $7}')"
+    sleep 30
+  done ) &
+MEMSAMPLER=$!
+trap 'kill $MEMSAMPLER 2>/dev/null' EXIT
 attempt "08-xcodebuild-debug" 4200 "$FF" \
-  xcodebuild -jobs 2 -project firefox-ios/Client.xcodeproj -scheme Fennec \
+  xcodebuild -jobs 1 -project firefox-ios/Client.xcodeproj -scheme Fennec \
     -configuration Debug -sdk iphonesimulator \
     -destination "generic/platform=iOS Simulator" \
     ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
     CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY= \
     ENABLE_DEBUG_DYLIB=NO COMPILER_INDEX_STORE_ENABLE=NO \
     COPY_PHASE_STRIP=NO STRIP_INSTALLED_PRODUCT=NO \
-    IDEBuildOperationMaxNumberOfConcurrentCompileTasks=2 \
+    IDEBuildOperationMaxNumberOfConcurrentCompileTasks=1 \
+    DEBUG_INFORMATION_FORMAT=dwarf \
     build
 
 APP=""
