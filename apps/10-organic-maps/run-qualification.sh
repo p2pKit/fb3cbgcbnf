@@ -431,7 +431,9 @@ if [ -z "${APP_PATH:-}" ]; then
   [ -n "${OM_APP:-}" ] && APP_PATH="$OM_APP"
 fi
 echo "candidate_app=${APP_PATH:-none}" | tee "$EVIDENCE_DIR/runtime.txt" >> "$LOG"
-if [ -n "${APP_PATH:-}" ] && [ -n "${X86SIM_BIN:-}" ]; then
+if [ "${QUAL_PHASE:-all}" = "build" ]; then
+  say "Phases C-E skipped: QUAL_PHASE=build (build-only run)"
+elif [ -n "${APP_PATH:-}" ] && [ -n "${X86SIM_BIN:-}" ]; then
   # Boot directly: the CI helper's AOT "prepare" step can exit before saving a
   # base device, while a plain create+start works with the pre-fetched runtime.
   CAPTURE_TIMEOUT=600 run_capture "device create" "$EVIDENCE_DIR/device.txt" \
