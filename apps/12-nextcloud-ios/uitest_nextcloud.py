@@ -248,10 +248,18 @@ def main() -> int:
 
         def preview(label: str, viewer: str):
             sim.tap(label)
-            sim.wait("Done", timeout=60)
-            result = {"viewer": viewer, "file": label}
-            sim.tap("Done")
-            return result
+            time.sleep(3)
+            labels = sim.app_labels()
+            closed = None
+            for candidate in ("Done", "Close", "Back"):
+                if candidate in labels:
+                    sim.tap(candidate)
+                    closed = candidate
+                    break
+            if not closed:
+                raise RuntimeError(f"no viewer close control; labels={labels[:20]}")
+            sim.wait("hello.txt", timeout=60)
+            return {"viewer": viewer, "file": label, "closed_with": closed}
 
         recorder.step("media-previews/text-quicklook", lambda: preview("hello.txt", "QuickLook"))
         recorder.step("media-previews/pdf", lambda: preview("document.pdf", "PDFKit"))
@@ -300,6 +308,8 @@ def main() -> int:
 
         def file_provider():
             sim.run("launch", "com.apple.DocumentsApp", timeout=60)
+            if "Browse" in sim.labels():
+                sim.tap("Browse")
             sim.wait("Nextcloud", timeout=60)
             sim.tap("Nextcloud")
             sim.wait("QA-Qualification", timeout=60)
