@@ -195,22 +195,35 @@ class Suite:
                 return node
         return None
 
-    def ensure_main_shell(self, *, timeout=90):
-        """From the wizard tail (Start Reading / Sources) reach the main tab shell."""
-        self.dismiss_system_alerts()
+    def ensure_main_shell(self, *, timeout=120):
+        """From the wizard tail / What's New sheet reach the main tab shell."""
+        ctas = ("Close", "Done", "Got it", "Continue to Library", L_CONTINUE,
+                "Skip", "Skip for now", L_START_READING, L_GET_STARTED)
+
+        def at_shell(tree):
+            if any(self.nodes(tree, label) for label in
+                   (L_HOME, L_SETTINGS, L_LIBRARY, L_HISTORY, L_UPDATES, L_SEARCH)):
+                return True
+            # Icon-only tab bars: at least three buttons in the bottom sixth of the screen.
+            height = (tree.get("screen") or [0, 874])[1]
+            bottom = [n for n in tree.get("nodes", [])
+                      if n.get("owner_app") == self.bundle_id and n.get("visible")
+                      and n.get("role") == "button" and n.get("bounds", {}).get("y", 0) > height * 0.84]
+            return len(bottom) >= 3
+
         deadline = monotonic() + timeout
         while monotonic() < deadline:
+            self.dismiss_system_alerts()
             tree = self.tree()
-            if self.nodes(tree, L_HOME) or self.nodes(tree, L_SETTINGS) or self.nodes(tree, L_LIBRARY):
+            if at_shell(tree):
                 return True
-            for cta in ("Continue to Library", L_CONTINUE, "Skip", "Skip for now", L_START_READING):
+            for cta in ctas:
                 if self.nodes(tree, cta):
                     try:
                         self.tap(cta, timeout=10)
                     except Exception:
                         pass
                     break
-            self.dismiss_system_alerts()
             sleep(1.5)
         self.dump_tree("no-main-shell")
         self.capture("no-main-shell")
@@ -311,7 +324,7 @@ class Suite:
             self.capture("02c-onboarding-stuck")
             raise Blocked("wizard did not advance past the theme step (tree + screenshot dumped)")
         self.capture("03-onboarding-landing")
-        self.results["onboarding"]["detail"] = f"wizard advanced to {landing!r}"
+        self.results.setdefault("onboarding", {})["detail"] = f"wizard advanced to {landing!r}"
 
     def theme(self):
         if not self.ensure_main_shell():
@@ -330,7 +343,7 @@ class Suite:
                           "through this selector); tree dumped")
         self.restart()
         after = self.capture("06-theme-after-restart")
-        self.results["theme"]["detail"] = (
+        self.results.setdefault("theme", {})["detail"] = (
             f"dark={dark['sha256'][:12]} light={light['sha256'][:12]} relaunch={after['sha256'][:12]}")
 
     def activation_invalid(self):
@@ -557,7 +570,7 @@ class Suite:
             raise AssertionError(f"rotation was not verified: {result}")
         if portrait["sha256"] == landscape["sha256"]:
             raise AssertionError("framebuffer identical after rotation")
-        self.results["rotation"]["detail"] = f"verified, viewport={result.get('viewport')}"
+        self.results.setdefault("rotation", {})["detail"] = f"verified, viewport={result.get('viewport')}"
 
     def lifecycle(self):
         cold_started = monotonic()
@@ -577,9 +590,9 @@ class Suite:
         resumed = self.action("app.status", {"id": self.bundle_id})
         if not resumed.get("running"):
             raise AssertionError("app did not return to running after terminate/launch")
-        self.results["lifecycle"]["detail"] = (
-            f"cold restart {cold_ms} ms; terminate/launch returned running")
-        self.results["lifecycle"]["cold_restart_ms"] = cold_ms
+        entry = self.results.setdefault("lifecycle", {})
+        entry["detail"] = f"cold restart {cold_ms} ms; terminate/launch returned running"
+        entry["cold_restart_ms"] = cold_ms
         _ = previous
 
     def persistence(self):
@@ -604,8 +617,9 @@ class Suite:
             self.action("keyboard.press", {"keys": ["escape"], "settle": "on"})
             sleep(1.0)
         samples.sort()
-        self.results["latency"]["samples_ms"] = samples
-        self.results["latency"]["detail"] = (
+        entry = self.results.setdefault("latency", {})
+        entry["samples_ms"] = samples
+        entry["detail"] = (
             f"tap→AX p50={samples[len(samples) // 2]:.0f} ms max={max(samples):.0f} ms "
             f"over {len(samples)} interactions")
 
