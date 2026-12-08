@@ -1,0 +1,2 @@
+/mnt/c/work/artifacts/OrganicMaps.app is not an app bundle (no Info.plist)
+[install attempt 3 failed]

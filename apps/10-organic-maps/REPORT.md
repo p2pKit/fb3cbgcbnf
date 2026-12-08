@@ -152,6 +152,23 @@ runner's *Provision pinned baseline tools* step, before `run-qualification.sh` w
 This is a CI pin inconsistency in the central runner, not an Organic Maps or Metal failure. The
 `ibtool` color fix (PR #116) could not be exercised until the guard matches the pinned OCI.
 
+### 4.4 Latest ibtool gap after PR #116 (run 48024627256)
+
+Run **<https://github.com/ios-linux/ios-linux-qualification/actions/runs/48024627256>**
+(`main@9c086bc`, x86sim PR #116, `phase=all`, `-jobs 2`, app copied to `/mnt/c` and DerivedData
+removed):
+
+- `xcodebuild` reached **`MetalLink`** and produced `shaders_metal.metallib` (line 3279).
+- It then failed in `ibtool` on
+  `MWMOpeningHoursTimeSelectorTableViewCell.xib`:
+  `error: <locale> ... isn't something SweetPad's ibtool compiles yet` and
+  `error: <datePicker> isn't a view SweetPad's ibtool compiles yet`.
+- Partial `.app` (no `Info.plist`) was copied to `/mnt/c/work/artifacts/OrganicMaps.app`; install
+  rejected it and launch failed (`FBSOpenApplicationServiceErrorDomain`).
+
+So the color-space fix worked; the next unsupported Interface Builder element is `<datePicker>` /
+`<locale>`. This remains a resource-compiler gap, not an app or Metal issue.
+
 ### 4.4 Artifacts that were therefore not produced
 
 Organic Maps Debug/Release simulator `.app`, ARM64 device `.ipa`/`.dSYM`, C++ unit test binaries and

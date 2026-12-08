@@ -1,0 +1,5 @@
+3279:MetalLink /mnt/c/work/dd-debug/Build/Products/Debug-iphonesimulator/shaders_metal.metallib (in target 'shaders_metal' from project 'shaders')
+14002:/mnt/c/tmp/x86sim-ibtool-strip-39010/MWMOpeningHoursTimeSelectorTableViewCell.xib: error: <locale> in <view> GQP-ns-cE1 isn't something SweetPad's ibtool compiles yet
+14004:/mnt/c/work/organicmaps/iphone/Maps/UI/Editor/OpeningHours/Cells/MWMOpeningHoursTimeSelectorTableViewCell.xib: error: <datePicker> isn't a view SweetPad's ibtool compiles yet
+14007:error: ibtool: unsupported subview <datePicker> in contentView (MWMOpeningHoursTimeSelectorTableViewCell.xib object #2)
+14038:** BUILD FAILED **
