@@ -208,7 +208,7 @@ class Suite:
         self.tap(self.app_selector(accessibility_id=TAB_PEOPLE_ID), timeout_ms=20000)
         self.find_text(LIST_TITLE, timeout_ms=20000)
         rows = []
-        deadline = monotonic() + 30000 / 1000.0
+        deadline = monotonic() + 60000 / 1000.0
         while monotonic() < deadline:
             snapshot = self.snapshot(interactive_only=False, limit=400)
             rows = [
@@ -220,9 +220,10 @@ class Suite:
                 break
             sleep(0.5)
         if not rows:
+            labels = self.visible_labels()[:40]
             raise AssertionError(
-                "No astronaut rows with accessibility ids personN appeared within 30 s; "
-                "the list is populated from the network on first launch"
+                "No astronaut rows with accessibility ids personN appeared within 60 s; "
+                f"visible labels: {labels}"
             )
         self.ok(
             "people_list",
@@ -416,7 +417,7 @@ class Suite:
         self.terminate()
         sleep(1.0)
         self.launch(restart=False, label="crash-repro")
-        self.try_wait(self.app_selector(accessibility_id="person0"), timeout_ms=30000)
+        self.try_wait(self.app_selector(accessibility_id="person0"), timeout_ms=60000)
         before = self.status()
         self.tap(self.app_selector(accessibility_id="person0"), timeout_ms=20000)
         crashed = False
