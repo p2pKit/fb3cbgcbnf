@@ -184,6 +184,22 @@ Run **<https://github.com/ios-linux/ios-linux-qualification/actions/runs/4803903
 Next interface-builder gap: **`customClass` on a layout constraint**. Metal and all earlier
 resource fixes remain green.
 
+### 4.6 Latest actool gap after PR #118 (run 48053356224)
+
+Run **<https://github.com/ios-linux/ios-linux-qualification/actions/runs/48053356224>**
+(`main@ff65d8f`, x86sim PR #118):
+
+- Constraint `customClass` fixed; `MetalLink` still succeeds (`shaders_metal.metallib`, line 3401).
+- The build now stops in `actool` compiling `Images.xcassets`:
+  `SVG asset 'ic_placepage_bus' ... has no usable width/height or viewBox; cannot determine
+  intrinsic size`.
+- Root cause: the asset is an Android-authored SVG with `width="24dp" height="24dp"` and
+  `viewportWidth="24" viewportHeight="24"` but **no `viewBox`**. Apple's `actool` tolerates the
+  `dp` units/viewport attributes; the Linux stand-in does not.
+- Partial `.app` still lacks `Info.plist`; install/launch rejected.
+
+Next gap: **SVG intrinsic size from `dp` units / `viewportWidth`+`viewportHeight` without `viewBox`**.
+
 ### 4.4 Artifacts that were therefore not produced
 
 Organic Maps Debug/Release simulator `.app`, ARM64 device `.ipa`/`.dSYM`, C++ unit test binaries and

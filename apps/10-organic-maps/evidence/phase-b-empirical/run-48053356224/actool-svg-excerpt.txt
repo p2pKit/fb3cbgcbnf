@@ -1,0 +1,3 @@
+3401:MetalLink /mnt/c/work/dd-debug/Build/Products/Debug-iphonesimulator/shaders_metal.metallib (in target 'shaders_metal' from project 'shaders')
+14200:Swift/ErrorType.swift:254: Fatal error: Error raised at top level: SVG asset 'ic_placepage_bus' file 'ic_placepage_bus.svg' has no usable width/height or viewBox; cannot determine intrinsic size
+14453:** BUILD FAILED **

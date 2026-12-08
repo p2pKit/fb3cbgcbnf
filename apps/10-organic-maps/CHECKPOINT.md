@@ -25,8 +25,9 @@ pinned xtool/x86sim/actool/UITA and decrypted Xcode 27.2 store, unsets secrets, 
 - Earlier OOM drops: `47990635296`, `47999543411` (bounded concurrency applied afterwards)
 - Latest attempt `48023936996` aborted in runner provisioning (pin/guard mismatch; fixed upstream).
 - Run `48024627256` (PR #116): color fixed; stopped at `<datePicker>`/`<locale>`.
-- Run `48039038106` (main@9e4faf7, PR #117): **Metal PASS** (metallib); `<datePicker>` fixed;
-  build stops at `BottomMenuLayersCell.xib` constraint `customClass`.
+- Run `48039038106` (PR #117): `<datePicker>` fixed; stopped at constraint `customClass`.
+- Run `48053356224` (main@ff65d8f, PR #118): constraint fixed; **Metal PASS**;
+  build stops in `actool` on `ic_placepage_bus.svg` (`24dp` + `viewportWidth`/`Height`, no `viewBox`).
 - Artifact: `campaign-10-organic-maps-evidence` (7-day retention)
 
 ## Empirical results
