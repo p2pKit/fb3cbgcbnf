@@ -212,7 +212,9 @@ cp "$source_dir/Shared/Article Rendering/core.css" \
 cp "$source_dir"/Shared/Resources/* "$res"/
 cp "$source_dir/Shared/Importers/DefaultFeeds.opml" "$res"/
 cp "$source_dir"/Shared/*.xcstrings "$res"/
-cp "$source_dir/iOS/Resources/About.rtf" "$source_dir/iOS/Resources/Dedication.rtf" "$res"/
+cp "$source_dir/iOS/Resources/About.rtf" "$source_dir/iOS/Resources/Dedication.rtf" \
+	"$source_dir/iOS/Resources/main_ios.js" "$source_dir/iOS/Resources/page.html" \
+	"$source_dir/iOS/Resources/Thanks.rtf" "$source_dir/iOS/Resources/PrivacyInfo.xcprivacy" "$res"/
 
 # SwiftPM resource bundles (for example ActivityLog_ActivityLog.bundle).
 while IFS= read -r bundle; do
