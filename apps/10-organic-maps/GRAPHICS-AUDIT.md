@@ -102,8 +102,11 @@ arm64 simulator Mach-O, and a CMake iOS build produces `libprobe.a`. Evidence:
 **Build-path confirmation (run `47735810792`).** `x86sim dev setup swiftbuild` + `xcodebuild
 -workspace xcode/omim.xcworkspace -scheme OMaps` compiled every target and stopped only at
 `CompileMetalFile`, with `error: unable to spawn process 'metal' (No such file or directory)`.
-This is the exact tool the Metal-library target needs; there is no Linux fallback in the pinned
-baseline. Logs: `evidence/phase-b-empirical/run-47735810792/xcodebuild-debug.log`.
+**This is now resolved and verified**: with `x86sim dev setup metal` + PR #104 prefix locking, the
+build compiled 13 `.air` files and linked `shaders_metal.metallib`
+(`evidence/phase-b-empirical/run-47964655915/metal-success-excerpt.txt`). The build now stops later in
+`ibtool` on a XIB color-space form, a resource-compiler gap. Earlier log:
+`evidence/phase-b-empirical/run-47735810792/`.
 
 ## 5. Runtime translation path (informational, untested)
 

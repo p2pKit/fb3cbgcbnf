@@ -178,8 +178,10 @@ No `p2pKit/fb3cbgcbnf` issue was opened: the 6-criterion rubric (`BASELINE.md §
 there is no reproduced runtime failure and the root cause is a toolchain capability gap, not a
 platform bug. Duplicate scan was empty. Two platform-fork capability requests track the gaps and are
 explicitly labelled non-runtime-bugs:
-- <https://github.com/ios-linux/xtool/issues/15> — reproducible Metal toolchain provisioning (the
-  only observed build blocker; exact `CompileMetalFile` log attached)
+- <https://github.com/ios-linux/xtool/issues/15> — **verified fixed**: 13 shader `.air` files and
+  `shaders_metal.metallib` built; comment with the empirical log attached
+- Remaining build blocker: `ibtool` XIB color-space parsing (resource compiler, reported to the
+  coordinator; no app-side issue)
 - <https://github.com/ios-linux/xtool/issues/16> — narrowed to the `xtool dev build` CLI gap and any
   residual Metal-library handling: `x86sim`'s `xcodebuild` already builds the workspace successfully
 
