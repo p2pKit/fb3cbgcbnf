@@ -105,6 +105,18 @@ fi
 [[ -n "$device" ]] || { echo "x86Sim did not return a device" >&2; exit 4; }
 printf 'device=%s\nfidelity=%s\n' "$device" "$fidelity" | tee -a "$evidence/fixture.txt"
 
+# Install once and capture the real launch console. The UITA driver cannot
+# surface a fatal Swift/ObjC exit reason, and the app is expected to be
+# long-lived; a 20 s attached launch is enough to catch an early crash.
+"$x86sim_bin" install "$device" "$app" > "$evidence/x86sim-install.log" 2>&1 || true
+set +e
+timeout 20 "$x86sim_bin" launch "$device" "$bundle" --console > "$evidence/x86sim-console.log" 2>&1
+console_status=$?
+set -e
+printf 'console_launch_status=%s\n' "$console_status" > "$evidence/x86sim-console-status.txt"
+timeout 20 "$x86sim_bin" --phone "$device" logs "$bundle" > "$evidence/x86sim-logs.txt" 2>&1 || true
+timeout 20 "$x86sim_bin" --phone "$device" app-state "$bundle" > "$evidence/x86sim-app-state.txt" 2>&1 || true
+
 # Start process sampling for CPU/RSS evidence.
 bash "$root/apps/06-netnewswire/scripts/sample-processes.sh" "$evidence/process-samples.csv" &
 sampler_pid=$!

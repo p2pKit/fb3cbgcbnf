@@ -172,8 +172,14 @@ def main() -> int:
         except Exception:  # noqa: BLE001
             pass
         launch_app(ui, args.bundle)
-        wait_element(ui, selectors({"label": "Settings"}, {"label": "Add"},
-                                   {"label_contains": "Settings"}), timeout_ms=90000)
+        wait_element(ui, selectors({"label": "Settings", "role": "button"},
+                                   {"label": "Add", "role": "button"},
+                                   {"label": "Today"},
+                                   {"label": "All Unread"},
+                                   {"label": "Feeds"}), timeout_ms=90000)
+        state = reply(ui, "app.status", {"id": args.bundle})
+        if not state.get("running"):
+            raise RuntimeError("NetNewsWire is not running after launch")
         report["measurements"]["cold_launch_ms"] = round((time.monotonic() - started) * 1000, 1)
         add("await first-run sidebar", "pass", started)
         screenshot(ui, evidence, "01-first-run")
