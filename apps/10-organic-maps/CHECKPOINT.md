@@ -27,8 +27,9 @@ pinned xtool/x86sim/actool/UITA and decrypted Xcode 27.2 store, unsets secrets, 
 - Run `48024627256` (PR #116): color fixed; stopped at `<datePicker>`/`<locale>`.
 - Run `48039038106` (PR #117): `<datePicker>` fixed; stopped at constraint `customClass`.
 - Run `48053356224` (PR #118): constraint fixed; SVG `dp`/viewport gap.
-- Run `48067725074` (main@c6d23ae, PR #120): runner's actool build fails to compile
-  (`ImageContainer == ImageContainer`); app script never ran.
+- Run `48067725074` (PR #120): runner actool build failed (fixed by PR #121).
+- Run `48083083562` (main@0268898, PR #121, build-only): actool/SVG pass; build stops with 20
+  missing Swift asset symbols (`ic20PxRoutePlanning*`).
 - Artifact: `campaign-10-organic-maps-evidence` (7-day retention)
 
 ## Empirical results

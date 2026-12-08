@@ -15,7 +15,7 @@
     "runtime": "NOT_RUN",
     "feature": "NOT_EXERCISED",
     "overall": "NOT_QUALIFIED",
-    "latest_attempt": "BLOCKED_RUNNER_ACTOOL_BUILD"
+    "latest_attempt": "BLOCKED_ACTOOL_ASSET_SYMBOLS"
   },
   "runs": {
     "final_build_only": "https://github.com/ios-linux/ios-linux-qualification/actions/runs/48009431415",
@@ -24,7 +24,8 @@
     "latest_pr116": "https://github.com/ios-linux/ios-linux-qualification/actions/runs/48024627256",
     "latest_pr117": "https://github.com/ios-linux/ios-linux-qualification/actions/runs/48039038106",
     "latest_pr118": "https://github.com/ios-linux/ios-linux-qualification/actions/runs/48053356224",
-    "pr120_attempt_blocked_by_actool_build": "https://github.com/ios-linux/ios-linux-qualification/actions/runs/48067725074"
+    "pr120_attempt_blocked_by_actool_build": "https://github.com/ios-linux/ios-linux-qualification/actions/runs/48067725074",
+    "build_only_pr121": "https://github.com/ios-linux/ios-linux-qualification/actions/runs/48083083562"
   },
   "evidence": {
     "metal_probe": "evidence/phase-b-empirical/metal-probe-build.txt",

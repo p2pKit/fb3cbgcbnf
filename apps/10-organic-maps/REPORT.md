@@ -215,6 +215,24 @@ error: Build failed
 The pinned `fe27cf05` actool package does not compile with the runner's Swift toolchain; no Organic
 Maps build occurred. This is a CI/toolchain-pin regression, not an app or Metal issue.
 
+### 4.8 Build-only result after PR #120/#121 (run 48083083562)
+
+Run **<https://github.com/ios-linux/ios-linux-qualification/actions/runs/48083083562>**
+(`main@0268898`, x86sim `fe27cf057b`, `phase=build`, no runtime fetch) completed without an OOM:
+
+- `actool` built successfully (PR #121 Swift 6 fix) and the SVG `dp`/viewport normalization worked.
+- The workspace compiled through asset catalogs and reached Swift compilation.
+- The build then failed because `GenerateAssetSymbols` did not emit symbols for **20 transport
+  icons**, e.g.
+  `TransportTransitTrain.swift:95: error: type 'UIImage' has no member 'ic20PxRoutePlanningTrain'`
+  (also Metro, Lightrail, Monorail, Tram, Ferry, Funicular, AirService, AerialLift, etc.).
+- `MetalLink` and all earlier stages remain green.
+
+This is a deterministic `actool` **Swift asset-symbol generation** gap (nested `Route Planning`
+imagesets), not the 16 GB OOM signature: the build-only job completed and uploaded evidence.
+The `-jobs 1`/index-store/disk changes are committed for the next run, but they cannot fix missing
+symbols.
+
 ### 4.4 Artifacts that were therefore not produced
 
 Organic Maps Debug/Release simulator `.app`, ARM64 device `.ipa`/`.dSYM`, C++ unit test binaries and
