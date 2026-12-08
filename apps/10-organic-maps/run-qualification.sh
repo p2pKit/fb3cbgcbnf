@@ -392,7 +392,7 @@ if [ -d "$OM_DIR/xcode/omim.xcworkspace" ]; then
     DERIVED_DEBUG="$WORK_DIR/dd-debug"
     CAPTURE_TIMEOUT=3000 run_capture "xcodebuild Debug (workspace OMaps)" "$EVIDENCE_DIR/xcodebuild-debug.log" \
       xcodebuild build -workspace xcode/omim.xcworkspace -scheme OMaps -configuration Debug \
-        -sdk iphonesimulator -arch arm64 -derivedDataPath "$DERIVED_DEBUG" -jobs 2 \
+        -sdk iphonesimulator -arch arm64 -derivedDataPath "$DERIVED_DEBUG" -jobs 1 \
         CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= ONLY_ACTIVE_ARCH=YES
     find "$DERIVED_DEBUG" -name '*.app' -type d -maxdepth 8 2>/dev/null | head -5 \
       > "$EVIDENCE_DIR/xcodebuild-debug-apps.txt"
