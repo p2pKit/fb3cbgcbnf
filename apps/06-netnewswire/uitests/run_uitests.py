@@ -221,8 +221,22 @@ def main() -> int:
             pass
         time.sleep(1)
         launch_app(ui, args.bundle)
-        wait_element(ui, selectors({"label": "Settings"}, {"label": "Add"},
-                                   {"label_contains": "Settings"}), timeout_ms=60000)
+        try:
+            wait_element(ui, selectors({"label": "Settings"}, {"label": "Add"},
+                                       {"label_contains": "Settings"}), timeout_ms=30000)
+        except Exception:  # noqa: BLE001
+            # If launch left SpringBoard frontmost, tap the installed app icon
+            # (1x reference: 340,225 on the home screen).
+            try:
+                info = reply(ui, "device.info", {})
+                width = float((info.get("viewport") or {}).get("width") or 402)
+                scale = width / 402.0
+                reply(ui, "pointer.click", {"x": round(340 * scale), "y": round(225 * scale)})
+                time.sleep(2)
+            except Exception:  # noqa: BLE001
+                pass
+            wait_element(ui, selectors({"label": "Settings"}, {"label": "Add"},
+                                       {"label_contains": "Settings"}), timeout_ms=60000)
         screenshot(ui, evidence, "01b-after-alert")
 
         # -- add the local HTTP RSS feed -------------------------------------------
