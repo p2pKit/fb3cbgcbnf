@@ -297,7 +297,11 @@ class App:
         if self.deep_link(url) and self.wait_for_text("FIXTURE-READY", timeout=timeout):
             return True
         for attempt in range(2):
-            if not self.click_identifier("AddressToolbar.address"):
+            try:
+                clicked = self.click_identifier("AddressToolbar.address")
+            except Exception:  # noqa: BLE001 - element_not_actionable and friends
+                clicked = False
+            if not clicked:
                 # Fallback: the address bar is the only text field in the toolbar.
                 self.click_label("Search or enter address", roles={"textfield", "searchfield", "text"})
             if self.snapshot().ref_for_identifier("AddressToolbar.address"):
