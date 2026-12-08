@@ -165,6 +165,12 @@ class Snapshot:
                         return node["ref"]
         return None
 
+    def ref_for_role(self, role: str):
+        for node in self.nodes:
+            if (node.get("role") or "").lower() == role and node.get("ref"):
+                return node["ref"]
+        return None
+
     def has_text(self, needle: str) -> bool:
         return needle.lower() in self.text().lower()
 
@@ -264,6 +270,23 @@ class App:
             return {"error": f"{type(error).__name__}: {error}"}
 
     # -- browser navigation ---------------------------------------------
+    def deep_link(self, url: str) -> bool:
+        """Ask the simulator to open a URL through the app's registered scheme."""
+        import subprocess
+        x86sim = os.environ.get("UI_TEST_IOS_X86SIM") or "x86sim"
+        device = os.environ.get("UI_TEST_DEVICE") or ""
+        if not device:
+            return False
+        for scheme in ("firefox", "fennec"):
+            link = f"{scheme}://open-url?url={url}"
+            try:
+                subprocess.run([x86sim, "--phone", device, "openurl", link],
+                               check=True, capture_output=True, timeout=60)
+                return True
+            except Exception:  # noqa: BLE001
+                continue
+        return False
+
     def navigate(self, url: str, *, timeout: float = 25.0) -> bool:
         """Focus the address bar, replace its contents, submit, and wait for the fixture."""
         for attempt in range(2):
@@ -278,6 +301,9 @@ class App:
             if self.wait_for_text("FIXTURE-READY", timeout=timeout):
                 return True
             self.settle(2.0)
+        # Last resort: hand the URL to the app through its own URL scheme.
+        if self.deep_link(url):
+            return self.wait_for_text("FIXTURE-READY", timeout=timeout)
         return False
 
 
@@ -293,6 +319,7 @@ def dismiss_onboarding(app: App) -> str:
     """
     ids = [
         "TermsOfService.OnboardingPrimaryButton",
+        "CloseButton",
         "OnboardingViewController.primaryButton",
         "OnboardingViewController.secondaryButton",
         "IntroViewController.startBrowsingButton",
@@ -315,11 +342,12 @@ def dismiss_onboarding(app: App) -> str:
         "Allow",
     ]
     seen: list[str] = []
-    for _ in range(14):
+    for _ in range(20):
         snapshot = app.snapshot()
         if snapshot.ref_for_identifier("AddressToolbar.address") or \
            snapshot.ref_for_identifier("TabToolbar.tabsButton") or \
-           snapshot.ref_for_identifier("TabToolbar.menuButton"):
+           snapshot.ref_for_identifier("TabToolbar.menuButton") or \
+           snapshot.ref_for_role("textfield") or snapshot.ref_for_role("searchfield"):
             return ",".join(seen) if seen else "already-ready"
         clicked = False
         for ident in ids:
