@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
-# Agent 02 — Mobile Release Kit: round 16 — verify PR #71 (#70 fix) on
-# xtool 9944ec859ee5: structural `xtool sign --verify` for ad-hoc signatures and
-# UDIF `.dmg` signatures.
+# Agent 02 — Mobile Release Kit: round 17 — real Tauri .app/.dmg on Ubuntu.
 #
-# Cases (each prints the exact exit code and the verifier output):
-#   A  .app  ad-hoc            (was: CMS error)
-#   B  .app  self-signed + hardened runtime   (regression guard, passed in #67)
-#   C  .dmg  ad-hoc            (was: "only works on Mach-O binaries")
-#   D  bare Mach-O ad-hoc      (was: CMS error)
-#   E  iOS .app ad-hoc         (was: CMS error)
+# xtool 4ce75f63 (PR #78) adds `xtool tauri bundle`: assemble a LaunchServices-valid
+# macOS .app from a cross-compiled Cargo binary plus tauri.conf.json, sign it, and
+# wrap it in a zero-root .dmg — with zero application-source edits.
+#
+# This round builds the REAL `mobile-release-kit-desktop` for aarch64-apple-darwin,
+# bundles it twice (ad-hoc and certificate-backed + hardened runtime), and asserts
+# the bundle/plist/icon/dmg facts the platform claims.
 
 set -uo pipefail
 
@@ -18,7 +17,11 @@ set -uo pipefail
 : "${SWIFT_SDK_BUNDLE:?SWIFT_SDK_BUNDLE is required}"
 : "${APP_DIR:?APP_DIR is required}"
 
+APP_REPO="https://github.com/Apdelrahman1911/mobile-release-kit.git"
+APP_SHA="d0e72a06e565d689967f8839e026d40764ea881b"
+LLVM_HOME="${LLVM_HOME:-/usr/lib/llvm-20}"
 START_EPOCH=$(date +%s)
+
 mkdir -p "$EVIDENCE_DIR" "$WORK_DIR"
 PROBES="$EVIDENCE_DIR/probes.tsv"; : > "$PROBES"
 SUMMARY="$EVIDENCE_DIR/SUMMARY.md"; : > "$SUMMARY"; : > "$SUMMARY.probes"
@@ -27,7 +30,7 @@ probe_sh() {
     local id=$1 desc=$2 tmo=$3 script=$4
     local log="$EVIDENCE_DIR/$id.log" start end rc
     start=$(date +%s)
-    timeout --signal=TERM --kill-after=30 "$tmo" bash -c "$script" >"$log" 2>&1
+    timeout --signal=TERM --kill-after=60 "$tmo" bash -c "$script" >"$log" 2>&1
     rc=$?; end=$(date +%s)
     printf '%s\t%s\t%s\t%s\n' "$id" "$rc" "$(( end - start ))" "$desc" >> "$PROBES"
     printf '| `%s` | %s | %ss | %s |\n' "$id" "$rc" "$(( end - start ))" "$desc" >> "$SUMMARY.probes"
@@ -36,149 +39,196 @@ probe_sh() {
 last_lines() { tail -n "${2:-12}" "$EVIDENCE_DIR/$1.log" 2>/dev/null || true; }
 rc_of() { awk -F'\t' -v k="$1" '$1==k{print $2}' "$PROBES" | tail -1; }
 
+platforms="$XCODE_APP_DIR/Contents/Developer/Platforms"
+macos_sdk=$(find "$platforms" -maxdepth 5 -type d -name 'MacOSX*.sdk' 2>/dev/null | sort | head -1)
 CERT="$WORK_DIR/signer"; mkdir -p "$CERT"
 VERIFY="$APP_DIR/verify-codesign.py"
 
-say "# Agent 02 — round 16: PR #71 (#70) verification — ad-hoc + DMG verify"
+say "# Agent 02 — round 17: real Tauri .app/.dmg on Ubuntu (xtool 4ce75f63)"
 say ""
 
-probe_sh P90_TOOLS "xtool revision" 60 'xtool --version; rcodesign --version 2>&1 | head -1'
-
-probe_sh P91_BUILD "build the macOS probe .app" 900 '
-    d="$WORK_DIR/probeapp"; rm -rf "$d"; mkdir -p "$d/Sources/ProbeKit"
-    cat > "$d/Package.swift" <<SWIFT
-// swift-tools-version: 6.0
-import PackageDescription
-let package = Package(
-    name: "ProbeKit",
-    products: [.library(name: "ProbeKit", targets: ["ProbeKit"])],
-    targets: [.target(name: "ProbeKit", path: "Sources/ProbeKit")]
-)
-SWIFT
-    cat > "$d/Sources/ProbeKit/Probe.swift" <<SWIFT
-import Foundation
-
-@main
-struct ProbeApp {
-    static func main() { print("probe") }
-}
-SWIFT
-    cat > "$d/Info.plist" <<'PLIST'
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>com.example.probekit</string>
-<key>CFBundleName</key><string>ProbeKit</string>
-<key>CFBundleVersion</key><string>1</string>
-<key>CFBundleShortVersionString</key><string>1.0</string>
-<key>LSMinimumSystemVersion</key><string>26.0</string>
-</dict></plist>
-PLIST
-    printf "version: 1\nbundleID: com.example.probekit\nproduct: ProbeKit\ninfoPath: Info.plist\n" > "$d/xtool.yml"
-    cd "$d"
-    xtool dev build --triple arm64-apple-macosx26.0 --configuration debug
-    find . -maxdepth 4 -name "*.app" -print
-'
-APP_BUNDLE="$WORK_DIR/probeapp/xtool/ProbeKit.app"
-
-probe_sh P92_A_ADHOC_APP "A: .app ad-hoc sign + --verify" 300 '
-    app="'"$APP_BUNDLE"'"
-    xtool sign "$app" --adhoc --verify; rc=$?
-    echo "verify_exit=$rc"
-    echo "--- independent inspection ---"
-    python3 "'"$VERIFY"'" "$app" | tail -3
-    exit $rc
+###############################################################################
+probe_sh P100_TOOLS "tool inventory" 120 '
+    xtool --version
+    echo "rcodesign=$(command -v rcodesign) $(rcodesign --version 2>&1 | head -1)"
+    echo "xorriso=$(command -v xorriso) $(xorriso --version 2>&1 | head -1)"
+    openssl version
+    xtool tauri bundle --help 2>&1 | head -25
 '
 
-probe_sh P93_B_SELFSIGNED "B: .app self-signed + hardened runtime + --verify (regression)" 600 '
-    app="'"$APP_BUNDLE"'"
+probe_sh P101_CLONE "clone the application at the pinned SHA (read-only)" 600 '
+    set -eu
+    rm -rf "$WORK_DIR/app"; git init -q "$WORK_DIR/app"
+    git -C "$WORK_DIR/app" remote add origin "'"$APP_REPO"'"
+    git -C "$WORK_DIR/app" -c protocol.version=2 fetch -q --depth 1 origin "'"$APP_SHA"'"
+    git -C "$WORK_DIR/app" checkout -q --detach FETCH_HEAD
+    echo "head=$(git -C "$WORK_DIR/app" rev-parse HEAD)"
+    echo "dirty=$(git -C "$WORK_DIR/app" status --porcelain | wc -l)"
+'
+APP="$WORK_DIR/app"
+
+probe_sh P102_TOOLCHAIN "rustc 1.98.1 + Darwin target + frontend build" 1200 '
+    set -eu
+    rustup toolchain install 1.98.1 --profile minimal --no-self-update
+    rustup target add --toolchain 1.98.1 aarch64-apple-darwin
+    cd "'"$APP"'/desktop"
+    npm ci --ignore-scripts --no-audit --no-fund
+    npm run build
+    test -f dist/index.html && echo dist-ok
+'
+
+probe_sh P103_CARGO_BUILD "cross-compile mobile-release-kit-desktop (aarch64-apple-darwin, debug)" 2400 '
+    set -eu
+    cat > "$WORK_DIR/clang-darwin" <<EOF
+#!/usr/bin/env bash
+exec $LLVM_HOME/bin/clang --target=arm64-apple-macosx26.0 -isysroot "$macos_sdk" \\
+     -fuse-ld=lld --ld-path="'"$SWIFT_SDK_BUNDLE"'/toolset/bin/ld64.lld" "\$@"
+EOF
+    chmod +x "$WORK_DIR/clang-darwin"
+    cd "'"$APP"'/desktop/src-tauri"
+    export SDKROOT="$macos_sdk" CC=$LLVM_HOME/bin/clang CXX=$LLVM_HOME/bin/clang++
+    export CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER=$WORK_DIR/clang-darwin
+    RUSTUP_TOOLCHAIN=1.98.1 cargo build --locked \
+        --bin mobile-release-kit-desktop --no-default-features \
+        --features desktop-shell,custom-protocol --target aarch64-apple-darwin
+    bin=target/aarch64-apple-darwin/debug/mobile-release-kit-desktop
+    ls -l "$bin"; file "$bin"
+'
+
+BIN="$APP/desktop/src-tauri/target/aarch64-apple-darwin/debug/mobile-release-kit-desktop"
+
+probe_sh P104_BUNDLE_ADHOC "xtool tauri bundle --dmg --adhoc --verify" 900 '
+    set -u
+    bin="'"$BIN"'"
+    [ -f "$bin" ] || { echo "binary=absent"; exit 1; }
+    out="'"$WORK_DIR"'/out-adhoc"; rm -rf "$out"; mkdir -p "$out"
+    cd "'"$APP"'/desktop"
+    xtool tauri bundle src-tauri --binary "$bin" --target aarch64-apple-darwin \
+        --configuration debug --output "$out" --dmg --volume-name "Mobile Release Kit" \
+        --adhoc --verify
+    echo "--- output ---"
+    ls -la "$out"
+'
+
+probe_sh P105_APP_INSPECT "assembled .app structure, plist, icon, executable" 300 '
+    app="'"$WORK_DIR"'/out-adhoc/Mobile Release Kit.app"
+    [ -d "$app" ] || { echo "app=absent"; find "'"$WORK_DIR"'/out-adhoc" -maxdepth 2; exit 1; }
+    echo "--- tree ---"
+    find "$app" -maxdepth 3 | sed "s|$app|.|" | sort | head -30
+    echo "--- executable ---"
+    exe=$(find "$app/Contents/MacOS" -maxdepth 1 -type f | head -1)
+    echo "exe=${exe#$app}"
+    stat -c "mode=%a size=%s" "$exe"
+    file "$exe"
+    echo "--- Info.plist ---"
+    python3 - "$app/Contents/Info.plist" <<PY
+import plistlib,sys
+d=plistlib.load(open(sys.argv[1],"rb"))
+for k in ("CFBundleIdentifier","CFBundleShortVersionString","CFBundleVersion",
+          "LSMinimumSystemVersion","CFBundleIconFile","CFBundlePackageType",
+          "CFBundleExecutable","CFBundleName","CFBundleSupportedPlatforms"):
+    print(f"{k} = {d.get(k)!r}")
+PY
+    echo "--- PkgInfo ---"
+    [ -f "$app/Contents/PkgInfo" ] && { printf "pkg_info=%s hex=%s\n" "$(cat "$app/Contents/PkgInfo")" "$(od -An -tx1 "$app/Contents/PkgInfo" | tr -d " \n")"; } || echo "pkg_info=absent"
+    echo "--- Resources ---"
+    ls -l "$app/Contents/Resources" 2>/dev/null | head
+    icns="$app/Contents/Resources/icon.icns"
+    if [ -f "$icns" ]; then
+        echo "icns_bytes=$(stat -c %s "$icns")"
+        python3 - "$icns" <<PY
+import struct,sys
+d=open(sys.argv[1],"rb").read()
+print("icns_magic=",d[0:4])
+print("icns_declared_length=",struct.unpack(">I",d[4:8])[0],"actual=",len(d))
+PY
+    else
+        echo "icon.icns=absent"
+    fi
+'
+
+probe_sh P106_APP_SIGNATURE "independent signature inspection of the .app" 300 '
+    app="'"$WORK_DIR"'/out-adhoc/Mobile Release Kit.app"
+    python3 "'"$VERIFY"'" "$app"
+    echo "--- explicit xtool sign --verify ---"
+    xtool sign "$app" --verify; echo "verify_exit=$?"
+'
+
+probe_sh P107_DMG_INSPECT "assembled .dmg: koly, contents, /Applications, verify" 600 '
+    dmg="'"$WORK_DIR"'/out-adhoc/Mobile Release Kit.dmg"
+    [ -f "$dmg" ] || { echo "dmg=absent"; ls -la "'"$WORK_DIR"'/out-adhoc"; exit 1; }
+    ls -l "$dmg"
+    python3 "'"$APP_DIR"'/verify-dmg.py" "$dmg" "'"$WORK_DIR"'/dmg-app.img" | tail -14
+    echo "--- volume contents ---"
+    xorriso -indev "'"$WORK_DIR"'/dmg-app.img" -find / -exec lsdl 2>&1 | grep -E "Applications|Mobile Release Kit|Contents/MacOS" | head -12
+    echo "--- xtool sign --verify (dmg) ---"
+    xtool sign "$dmg" --verify; echo "verify_exit=$?"
+'
+
+probe_sh P108_CERT_IDENTITY "ephemeral self-signed identity" 300 '
+    set -eu
     cd "'"$CERT"'"
-    [ -f cert.pem ] || openssl req -x509 -newkey rsa:2048 -keyout key.pem -out cert.pem -days 2 -nodes \
+    openssl req -x509 -newkey rsa:2048 -keyout key.pem -out cert.pem -days 2 -nodes \
         -subj "/CN=MRK Qualification Test Signer/O=Qualification/C=US" \
         -addext "basicConstraints=critical,CA:false" \
         -addext "keyUsage=critical,digitalSignature" \
         -addext "extendedKeyUsage=critical,codeSigning" 2>/dev/null
-    xtool sign "$app" --signing-cert cert.pem --signing-key key.pem --hardened-runtime --verify; rc=$?
-    echo "verify_exit=$rc"
-    exit $rc
+    echo "cert_subject=$(openssl x509 -in cert.pem -noout -subject | sed "s/^subject=//")"
+    echo "cert_sha256=$(openssl x509 -in cert.pem -noout -fingerprint -sha256 | cut -d= -f2)"
 '
 
-probe_sh P94_C_ADHOC_DMG "C: .dmg ad-hoc sign + --verify" 600 '
-    app="'"$APP_BUNDLE"'"
-    dmg="'"$WORK_DIR"'/ProbeKit.dmg"
-    cd "'"$WORK_DIR"'"
-    xtool dmg "$app" --output "$dmg" --volume-name "ProbeKit" >/dev/null
-    before=$(stat -c %s "$dmg")
-    xtool sign "$dmg" --adhoc --verify; rc=$?
-    after=$(stat -c %s "$dmg")
-    echo "verify_exit=$rc dmg_delta=$((after - before))"
-    echo "--- independent inspection ---"
-    python3 "'"$VERIFY"'" "$dmg" | tail -4
-    exit $rc
+probe_sh P109_BUNDLE_CERT "bundle + sign with identity, hardened runtime, TSA, --verify" 900 '
+    set -u
+    bin="'"$BIN"'"
+    out="'"$WORK_DIR"'/out-cert"; rm -rf "$out"; mkdir -p "$out"
+    cd "'"$APP"'/desktop"
+    xtool tauri bundle src-tauri --binary "$bin" --target aarch64-apple-darwin \
+        --configuration debug --output "$out" --dmg --volume-name "Mobile Release Kit" \
+        --signing-cert "'"$CERT"'/cert.pem" --signing-key "'"$CERT"'/key.pem" \
+        --hardened-runtime --timestamp --verify
+    echo "bundler_exit=$?"
+    ls -la "$out"
 '
 
-probe_sh P95_D_ADHOC_MACHO "D: bare Mach-O ad-hoc sign + --verify" 300 '
-    bin="'"$APP_BUNDLE"'/Contents/MacOS/ProbeKit"
-    xtool sign "$bin" --adhoc --verify; rc=$?
-    echo "verify_exit=$rc"
-    python3 "'"$VERIFY"'" "$bin" | grep -E "flags|adhoc|verdict"
-    exit $rc
+probe_sh P110_CERT_INSPECT "certificate-backed .app/.dmg inspection and verify" 600 '
+    app="'"$WORK_DIR"'/out-cert/Mobile Release Kit.app"
+    dmg="'"$WORK_DIR"'/out-cert/Mobile Release Kit.dmg"
+    [ -d "$app" ] || { echo "app=absent"; exit 1; }
+    echo "--- app signature ---"
+    python3 "'"$VERIFY"'" "$app" | grep -E "identifier|flags|adhoc|hardened|cms|cdhash|verdict"
+    echo "--- explicit verify (app) ---"
+    xtool sign "$app" --verify; echo "app_verify_exit=$?"
+    if [ -f "$dmg" ]; then
+        echo "--- dmg ---"
+        ls -l "$dmg"
+        python3 "'"$APP_DIR"'/verify-dmg.py" "$dmg" "'"$WORK_DIR"'/dmg-cert.img" | tail -8
+        xtool sign "$dmg" --verify; echo "dmg_verify_exit=$?"
+    else
+        echo "dmg=absent"
+    fi
 '
 
-probe_sh P96_E_IOS "E: iOS .app ad-hoc sign + --verify" 900 '
-    d="$WORK_DIR/probeios"; rm -rf "$d"; mkdir -p "$d/Sources/ProbeKit"
-    cat > "$d/Package.swift" <<SWIFT
-// swift-tools-version: 6.0
-import PackageDescription
-let package = Package(
-    name: "ProbeKit",
-    products: [.library(name: "ProbeKit", targets: ["ProbeKit"])],
-    targets: [.target(name: "ProbeKit", path: "Sources/ProbeKit")]
-)
-SWIFT
-    cat > "$d/Sources/ProbeKit/Probe.swift" <<SWIFT
-import Foundation
-
-@main
-struct ProbeApp {
-    static func main() { print("probe") }
-}
-SWIFT
-    cat > "$d/Info.plist" <<'PLIST'
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>com.example.probeios</string>
-<key>CFBundleName</key><string>ProbeIOS</string>
-<key>CFBundleVersion</key><string>1</string>
-<key>CFBundleShortVersionString</key><string>1.0</string>
-</dict></plist>
-PLIST
-    printf "version: 1\nbundleID: com.example.probeios\nproduct: ProbeKit\ninfoPath: Info.plist\n" > "$d/xtool.yml"
-    cd "$d"
-    xtool dev build --triple arm64-apple-ios --configuration debug >/dev/null
-    app=$(find . -maxdepth 4 -name "*.app" | head -1)
-    xtool sign "$app" --adhoc --verify; rc=$?
-    echo "verify_exit=$rc"
-    exit $rc
-'
-
-say "## Matrix (exit codes)"
-say ""
-say "| case | probe | exit |"
-say "| --- | --- | --- |"
-for pair in "A .app ad-hoc:P92_A_ADHOC_APP" "B .app self-signed+hardened:P93_B_SELFSIGNED" "C .dmg ad-hoc:P94_C_ADHOC_DMG" "D Mach-O ad-hoc:P95_D_ADHOC_MACHO" "E iOS .app ad-hoc:P96_E_IOS"; do
-    label=${pair%%:*}; id=${pair##*:}
-    say "| $label | \`$id\` | $(rc_of "$id") |"
-done
-say ""
-for id in P92_A_ADHOC_APP P93_B_SELFSIGNED P94_C_ADHOC_DMG P95_D_ADHOC_MACHO P96_E_IOS; do
-    say "### $id (exit $(rc_of "$id"))"
-    say '```'
-    cat "$EVIDENCE_DIR/$id.log" 2>/dev/null
-    say '```'
-    say ""
-done
+say "## Tool inventory"
+say '```'; last_lines P100_TOOLS 16; say '```'; say ""
+say "## Build"
+say "**P101** (exit $(rc_of P101_CLONE)):"
+say '```'; cat "$EVIDENCE_DIR/P101_CLONE.log" 2>/dev/null; say '```'; say ""
+say "**P103 cargo** (exit $(rc_of P103_CARGO_BUILD)):"
+say '```'; last_lines P103_CARGO_BUILD 6; say '```'; say ""
+say "## Ad-hoc bundle"
+say "**P104** (exit $(rc_of P104_BUNDLE_ADHOC)):"
+say '```'; cat "$EVIDENCE_DIR/P104_BUNDLE_ADHOC.log" 2>/dev/null; say '```'; say ""
+say "**P105 app inspect**:"
+say '```'; cat "$EVIDENCE_DIR/P105_APP_INSPECT.log" 2>/dev/null; say '```'; say ""
+say "**P106 signature**:"
+say '```'; cat "$EVIDENCE_DIR/P106_APP_SIGNATURE.log" 2>/dev/null; say '```'; say ""
+say "**P107 dmg**:"
+say '```'; cat "$EVIDENCE_DIR/P107_DMG_INSPECT.log" 2>/dev/null; say '```'; say ""
+say "## Certificate-backed bundle"
+say "**P109** (exit $(rc_of P109_BUNDLE_CERT)):"
+say '```'; cat "$EVIDENCE_DIR/P109_BUNDLE_CERT.log" 2>/dev/null; say '```'; say ""
+say "**P110 inspect**:"
+say '```'; cat "$EVIDENCE_DIR/P110_CERT_INSPECT.log" 2>/dev/null; say '```'; say ""
 
 {
     echo ""
@@ -190,5 +240,5 @@ done
     echo "Total wall clock: $(( $(date +%s) - START_EPOCH ))s."
 } >> "$SUMMARY"
 
-echo "round 16 complete: $(wc -l < "$PROBES") probes"
+echo "round 17 complete: $(wc -l < "$PROBES") probes"
 exit 0
