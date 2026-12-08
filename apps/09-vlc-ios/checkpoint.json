@@ -258,6 +258,31 @@
       },
       "diagnosis": "@AppEntity does not synthesise _IntentValue/_IntentValueRepresentable for the entity type itself; Array/Optional conditional conformances then fail",
       "verification_comment": "ios-linux/xtool#58#issuecomment-7503711245"
+    },
+    "appentity_ground_truth": {
+      "diag_runs": [
+        47975477400,
+        47976290210,
+        47977048638
+      ],
+      "sdk_facts": {
+        "AppValue": "PersistentlyIdentifiable, TypeDisplayRepresentable, _IntentValue, Sendable",
+        "AppEntity": "AppValue, DisplayRepresentable, Identifiable; Self == ValueType",
+        "_IntentValueRepresentable": "inherits _IntentValue; allIntentValueTypes, asIntentValue",
+        "EntityProperty_constraint": "Value.ValueType : _IntentValueRepresentable"
+      },
+      "expansion_emits": [
+        "extension X: AppEntity {}",
+        "extension X: AssistantSchemaEntity { __appSchemaEntity }"
+      ],
+      "expansion_missing": "_IntentValueRepresentable for the entity type",
+      "repro_matrix": {
+        "plain": "pass",
+        "with_defaultQuery": "pass",
+        "with_custom_init": "pass"
+      },
+      "recommended_fix": "emit _IntentValueRepresentable (allIntentValueTypes/asIntentValue) for @AppEntity types",
+      "next": "one VLC run on the x86sim.4 pin (17 min) to confirm link + stage 13"
     }
   },
   "positive_capabilities": [
