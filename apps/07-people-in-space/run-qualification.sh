@@ -238,6 +238,9 @@ prepare_host_inputs() {
 
 prepare_host_inputs
 
+# Gradle bridge for the artifactKind: swiftExport manifest (xtool invokes it as the wrapper).
+install -m755 "$APP_DIR/scripts/gradle-bridge" "$app/.option-a/gradle-bridge"
+
 log "stage: xtool dev build (Debug, simulator)"
 ( cd "$app" && SDKROOT="$SDKROOT_SIM" xtool dev build --configuration debug \
     --triple arm64-apple-ios-simulator --receipt "$b/receipt-debug-sim.json" ) \
@@ -551,7 +554,7 @@ fi
 # ---------------------------------------------------------------------- 7. verdict
 build_status=$([[ -n ${sim_app:-} ]] && echo built || echo blocked)
 python3 - "$b" "$ev" "$build_status" "$existing_compile" "$device_status" "$sim_verdict" \
-  "$perf_verdict" "$runtime_detail" <<'PY'
+  "$perf_verdict" "$runtime_detail" "${swexport_status:-not-attempted}" <<'PY'
 import json, sys
 from pathlib import Path
 
