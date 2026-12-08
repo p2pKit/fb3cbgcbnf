@@ -180,6 +180,148 @@ SWIFT
   echo "--- expansions mentioning _IntentValue or EntityProperty ---"
   grep -n -B3 -A6 "_IntentValue\|EntityProperty" "$D/03-repro-typecheck.log" | head -60 || true
 
+  # ---------------- Round 4: closest-possible repro + bisect ------------------
+  say "DIAG round 4: MediaIntents + UnionValue + VLC ordering"
+  D4="$D/round4"; mkdir -p "$D4"
+
+  {
+    echo "=== MediaIntents / cross-import overlays in the SDK ==="
+    find "$SDKROOT_SIM/System/Library/Frameworks" -maxdepth 1 -iname "*MediaIntents*" 2>/dev/null
+    find "$SDKROOT_SIM/System/Library/Frameworks" -maxdepth 4 -iname "*_MediaIntents_*" 2>/dev/null | head -10
+    for f in $(find "$SDKROOT_SIM/System/Library/Frameworks" -path "*MediaIntents*" -name "*.swiftinterface" 2>/dev/null | head -3); do
+      echo "----- $f"
+      echo "macro AppEntity: $(grep -c 'macro AppEntity' "$f")"
+      echo "EntityProperty: $(grep -c 'EntityProperty' "$f")"
+      echo "_IntentValue: $(grep -c '_IntentValue' "$f")"
+      echo "audio schema refs: $(grep -c 'audio' "$f")"
+      grep -m3 -n "macro \|protocol AppEntity" "$f" | cut -c1-220
+    done
+  } 2>&1 | tee "$D4/00-mediaintents.txt"
+
+  cat > "$D4/Repro4.swift" <<'SWIFT'
+import AppIntents
+import MediaIntents
+
+@available(iOS 27, *)
+@UnionValue
+enum AudioItem {
+    case song(SongEntity)
+    case album(AlbumEntity)
+    case artist(ArtistEntity)
+}
+
+@available(iOS 27, *)
+@AppEntity(schema: .audio.song)
+struct SongEntity: IndexedEntity {
+    static let defaultQuery = SongEntityQuery()
+    let id: Int
+    @Property(indexingKey: \.title) var title: String
+    var artists: [ArtistEntity]
+    var album: AlbumEntity?
+    var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(title)") }
+    init(title: String) {
+        self.id = title.hashValue
+        self.title = title
+        self.artists = []
+        self.album = nil
+    }
+}
+
+@available(iOS 27, *)
+@AppEntity(schema: .audio.album)
+struct AlbumEntity {
+    static let defaultQuery = AlbumEntityQuery()
+    let id: Int
+    var title: String
+    var artists: [ArtistEntity]
+    var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(title)") }
+    init(title: String) {
+        self.id = title.hashValue
+        self.title = title
+        self.artists = []
+    }
+}
+
+@available(iOS 27, *)
+@AppEntity(schema: .audio.artist)
+struct ArtistEntity {
+    static let defaultQuery = ArtistEntityQuery()
+    let id: Int
+    var name: String
+    var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
+    init(name: String) {
+        self.id = name.hashValue
+        self.name = name
+    }
+}
+
+@available(iOS 27, *)
+struct SongEntityQuery: EntityQuery {
+    func entities(for identifiers: [Int]) async throws -> [SongEntity] { [] }
+}
+@available(iOS 27, *)
+struct AlbumEntityQuery: EntityQuery {
+    func entities(for identifiers: [Int]) async throws -> [AlbumEntity] { [] }
+}
+@available(iOS 27, *)
+struct ArtistEntityQuery: EntityQuery {
+    func entities(for identifiers: [Int]) async throws -> [ArtistEntity] { [] }
+}
+SWIFT
+
+  # variants: (a) no MediaIntents, (b) no UnionValue enum, (c) reversed order
+  sed '/^import MediaIntents$/d' "$D4/Repro4.swift" > "$D4/Repro4_nomedia.swift"
+  awk 'BEGIN{skip=0} /^@UnionValue$/{skip=1; next} skip==1 && /^enum AudioItem/{skip=2; next} skip==2 && /^\}$/{skip=0; next} skip==0{print}' \
+    "$D4/Repro4.swift" > "$D4/Repro4_nounion.swift"
+  python3 - "$D4/Repro4.swift" "$D4/Repro4_order.swift" <<'PYORD'
+import sys
+src, dst = sys.argv[1:3]
+text = open(src).read()
+# move the ArtistEntity block (declared last) above SongEntity
+marker_song = "@available(iOS 27, *)\n@AppEntity(schema: .audio.song)"
+marker_artist = "@available(iOS 27, *)\n@AppEntity(schema: .audio.artist)"
+i_song = text.index(marker_song); i_album = text.index("@available(iOS 27, *)\n@AppEntity(schema: .audio.album)")
+i_artist = text.index(marker_artist)
+head = text[:i_song]
+song = text[i_song:i_album]
+album = text[i_album:i_artist]
+artist = text[i_artist:]
+# artist block includes trailing queries; keep queries separate by splitting at first "struct SongEntityQuery"
+q = artist.find("@available(iOS 27, *)\nstruct SongEntityQuery")
+artist_decl, queries = (artist[:q], artist[q:]) if q > 0 else (artist, "")
+open(dst, "w").write(head + artist_decl + album + song + queries)
+PYORD
+
+  SWIFTC=/usr/share/swift/usr/bin/swiftc
+  SWIFT_RD="${SWIFT_SDK_BUNDLE:-}/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift"
+  CLANG_RD="${SWIFT_SDK_BUNDLE:-}/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/clang"
+  PLUGIN="${SWIFT_SDK_BUNDLE:-}/OpenAppleMacrosServer#AppIntentsMacros"
+
+  run_variant() { # run_variant <name> <file> <extra args...>
+    local name=$1 file=$2; shift 2
+    timeout 300 "$SWIFTC" -typecheck \
+      -sdk "$SDKROOT_SIM" -target arm64-apple-ios15.0-simulator -swift-version 5 \
+      -module-name Repro4 -resource-dir "$SWIFT_RD" \
+      -Xcc -resource-dir -Xcc "$CLANG_RD" \
+      -load-plugin-executable "$PLUGIN" \
+      -Xfrontend -enable-cross-import-overlays \
+      -Xfrontend -dump-macro-expansions \
+      "$@" "$file" > "$D4/$name.log" 2>&1
+    echo "$name rc=$? errors=$(grep -c ': error:' "$D4/$name.log")"
+  }
+
+  {
+    run_variant v1_full            "$D4/Repro4.swift"
+    run_variant v1_emit_module     "$D4/Repro4.swift" -emit-module -emit-module-path "$D4/Repro4.swiftmodule" -Xfrontend -experimental-skip-non-inlinable-function-bodies-without-types
+    run_variant v2_no_mediaimport  "$D4/Repro4_nomedia.swift"
+    run_variant v3_no_unionvalue   "$D4/Repro4_nounion.swift"
+    run_variant v4_artist_first    "$D4/Repro4_order.swift"
+  } 2>&1 | tee "$D4/01-matrix.txt"
+
+  echo "--- v1 error lines ---"; grep -E ": error:" "$D4/v1_full.log" | head -8 || true
+  echo "--- expansions mentioning _IntentValue/EntityProperty (v1) ---"
+  grep -n -B2 -A6 "_IntentValue\|EntityProperty" "$D4/v1_full.log" | head -40 || true
+
   say "DIAG done: see $D/"
   exit 0
 fi
