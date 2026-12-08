@@ -67,9 +67,10 @@ if [[ -f "$APP/.diag-mode" ]]; then
   }
 
   : > "$D/01-interface-decls.txt"
-  for pat in "macro AppEntity" "protocol AppEntity" "protocol TransientAppEntity" \
-             "protocol IndexedEntity" "protocol AssistantSchemaEntity" "class EntityProperty" \
-             "protocol _IntentValue" "protocol _IntentValueRepresentable" "macro AppEnum"; do
+  for pat in "macro AppEntity" "protocol AppEntity" "protocol AppValue" "protocol TransientAppEntity" \
+             "protocol IndexedEntity" "protocol AssistantSchemaEntity" "struct EntityProperty" \
+             "class EntityProperty" "protocol _IntentValue" "protocol _IntentValueRepresentable" \
+             "macro AppEnum" "protocol AppUnionValue"; do
     dump_decl "$pat" "$D/01-interface-decls.txt"
   done
   wc -l "$D/01-interface-decls.txt"
@@ -80,9 +81,22 @@ if [[ -f "$APP/.diag-mode" ]]; then
   cat > "$R/Repro.swift" <<'SWIFT'
 import AppIntents
 
+struct ArtistQuery: EntityQuery {
+    func entities(for identifiers: [Int]) async throws -> [ArtistEntity] { [] }
+}
+
+struct AlbumQuery: EntityQuery {
+    func entities(for identifiers: [Int]) async throws -> [AlbumEntity] { [] }
+}
+
+struct SongQuery: EntityQuery {
+    func entities(for identifiers: [Int]) async throws -> [SongEntity] { [] }
+}
+
 @available(iOS 27, *)
 @AppEntity(schema: .audio.artist)
 struct ArtistEntity {
+    static var defaultQuery = ArtistQuery()
     let id: Int
     var name: String
     var displayRepresentation: DisplayRepresentation {
@@ -93,6 +107,7 @@ struct ArtistEntity {
 @available(iOS 27, *)
 @AppEntity(schema: .audio.album)
 struct AlbumEntity {
+    static var defaultQuery = AlbumQuery()
     let id: Int
     var title: String
     var artists: [ArtistEntity]
@@ -104,6 +119,7 @@ struct AlbumEntity {
 @available(iOS 27, *)
 @AppEntity(schema: .audio.song)
 struct SongEntity {
+    static var defaultQuery = SongQuery()
     let id: Int
     var title: String
     var artists: [ArtistEntity]
