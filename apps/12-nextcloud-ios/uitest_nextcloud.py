@@ -200,10 +200,19 @@ def main() -> int:
     try:
         def ensure_app():
             if sim.front() != BUNDLE:
-                sim.launch("UI_TESTING", "UI_TESTING_PASSCODE")
-                deadline = time.time() + 60
+                try:
+                    sim.launch("UI_TESTING", "UI_TESTING_PASSCODE")
+                except Exception:
+                    pass
+                deadline = time.time() + 45
                 while time.time() < deadline and sim.front() != BUNDLE:
                     time.sleep(1)
+            if sim.front() != BUNDLE:
+                state = sim.run("app-state", BUNDLE, check=False, timeout=30)
+                raise RuntimeError(
+                    f"Nextcloud is not in front after launch: front={sim.front()} "
+                    f"state={(state.stdout or state.stderr).strip()[:400]}"
+                )
             sim.dismiss_open_alert()
 
         def login():

@@ -150,7 +150,7 @@ printf '%s\n' "$TOKEN" > "$TOKEN_FILE"
 chmod 600 "$TOKEN_FILE"
 TOKEN_SHA=$(printf '%s' "$TOKEN" | openssl dgst -sha256 | awk '{print $NF}')
 
-LAUNCH_CMD="$X86SIM_BIN --phone $DEVICE install '$APP_BUNDLE'; $X86SIM_BIN --phone $DEVICE launch --env UI_TESTING_PASSCODE_SERVER=http://localhost:8080 --env UI_TESTING_PASSCODE_USERNAME=admin --env UI_TESTING_PASSCODE_PASSWORD=admin $BUNDLE_ID UI_TESTING UI_TESTING_PASSCODE"
+LAUNCH_CMD="$X86SIM_BIN --phone $DEVICE install '$APP_BUNDLE'; $X86SIM_BIN --phone $DEVICE launch --stdout '$RUNTIME_EVIDENCE/logs/app-stdout.log' --stderr '$RUNTIME_EVIDENCE/logs/app-stderr.log' --env UI_TESTING_PASSCODE_SERVER=http://localhost:8080 --env UI_TESTING_PASSCODE_USERNAME=admin --env UI_TESTING_PASSCODE_PASSWORD=admin $BUNDLE_ID UI_TESTING UI_TESTING_PASSCODE"
 READY_CMD="$X86SIM_BIN --phone $DEVICE pidof $BUNDLE_ID"
 
 export UI_TEST_ACTION_PATH="$UITA_DIR"
@@ -208,8 +208,9 @@ set -e
 "$X86SIM_BIN" --phone "$DEVICE" screenshot "$RUNTIME_EVIDENCE/screenshots/final.png" >/dev/null 2>&1 || true
 "$X86SIM_BIN" --phone "$DEVICE" snapshot > "$RUNTIME_EVIDENCE/logs/final-snapshot.txt" 2>&1 || true
 "$X86SIM_BIN" app-state "$BUNDLE_ID" > "$RUNTIME_EVIDENCE/logs/app-state.txt" 2>&1 || true
-"$X86SIM_BIN" logs "$BUNDLE_ID" > "$RUNTIME_EVIDENCE/logs/app.log" 2>&1 || true
-"$X86SIM_BIN" capture "$DEVICE" --out "$RUNTIME_EVIDENCE/capture" --label qualification-end \
+"$X86SIM_BIN" --phone "$DEVICE" logs "$BUNDLE_ID" --lines 300 > "$RUNTIME_EVIDENCE/logs/app.log" 2>&1 || true
+"$X86SIM_BIN" --phone "$DEVICE" app-state "$BUNDLE_ID" > "$RUNTIME_EVIDENCE/logs/app-state-final.txt" 2>&1 || true
+"$X86SIM_BIN" capture "$DEVICE" --out "$RUNTIME_EVIDENCE/capture" --app "$BUNDLE_ID" --label qualification-end \
   >/dev/null 2>&1 || true
 
 # --------------------------------------------------------- 2x smoke + metrics
