@@ -47,6 +47,22 @@ def snapshot_text(ui: LiveUI) -> str:
     return "\n".join(texts)
 
 
+def launch_app(ui, bundle, attempts=4):
+    last = None
+    for _ in range(attempts):
+        try:
+            reply(ui, "app.launch", {"id": bundle})
+            return
+        except Exception as error:  # noqa: BLE001
+            last = error
+            try:
+                reply(ui, "app.terminate", {"id": bundle})
+            except Exception:  # noqa: BLE001
+                pass
+            time.sleep(3)
+    raise last or RuntimeError("app.launch failed")
+
+
 def selectors(*candidates):
     return list(candidates)
 
@@ -155,7 +171,7 @@ def main() -> int:
             reply(ui, "app.terminate", {"id": args.bundle})
         except Exception:  # noqa: BLE001
             pass
-        reply(ui, "app.launch", {"id": args.bundle})
+        launch_app(ui, args.bundle)
         wait_element(ui, selectors({"label": "Settings"}, {"label": "Add"},
                                    {"label_contains": "Settings"}), timeout_ms=90000)
         report["measurements"]["cold_launch_ms"] = round((time.monotonic() - started) * 1000, 1)
@@ -346,7 +362,7 @@ def main() -> int:
         try:
             reply(ui, "app.terminate", {"id": args.bundle})
             time.sleep(1)
-            reply(ui, "app.launch", {"id": args.bundle})
+            launch_app(ui, args.bundle)
             wait_element(ui, selectors({"label_contains": "Local HTTP Feed"}), timeout_ms=60000)
             add("feed persists across relaunch", "pass", started)
             try:
@@ -383,7 +399,7 @@ def main() -> int:
                 try:
                     reply(ui, "app.terminate", {"id": args.bundle})
                     time.sleep(0.5)
-                    reply(ui, "app.launch", {"id": args.bundle})
+                    launch_app(ui, args.bundle)
                     wait_element(ui, selectors({"label": "Settings"}, {"label_contains": "Settings"}),
                                  timeout_ms=60000)
                     cycle["relaunch_ms"] = round((time.monotonic() - cycle_start) * 1000, 1)
