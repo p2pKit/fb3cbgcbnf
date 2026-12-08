@@ -339,6 +339,38 @@
         "AppValue-based asIntentValue",
         "macro emission order"
       ]
+    },
+    "round6_fix": {
+      "run": 47981358649,
+      "matrix": {
+        "R6a_at_property": {
+          "rc": 0,
+          "errors": 0
+        },
+        "R6b_explicit_ep": {
+          "rc": 1,
+          "errors": 2
+        },
+        "R6c_no_ep_on_entity_refs": {
+          "rc": 0,
+          "errors": 0
+        },
+        "R6d_no_ep_anywhere": {
+          "rc": 0,
+          "errors": 0
+        },
+        "R6e_sendable_only": {
+          "rc": 1,
+          "errors": 3
+        },
+        "R6f_property_only_on_refs": {
+          "rc": 1,
+          "errors": 1
+        }
+      },
+      "fix": "AppEntityMacro.providingAttributesFor must not inject @EntityProperty on properties whose type is/composes an @AppEntity type",
+      "evidence": "VLC reads no projected values; its @Property uses are on primitives",
+      "next": "verify on x86sim.4 with one VLC build run"
     }
   },
   "positive_capabilities": [
