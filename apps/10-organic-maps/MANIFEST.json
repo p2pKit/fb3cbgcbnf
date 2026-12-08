@@ -14,11 +14,13 @@
     "metal_shaders": "PASS",
     "runtime": "NOT_RUN",
     "feature": "NOT_EXERCISED",
-    "overall": "NOT_QUALIFIED"
+    "overall": "NOT_QUALIFIED",
+    "latest_attempt": "BLOCKED_RUNNER_PIN_GUARD_MISMATCH"
   },
   "runs": {
     "final_build_only": "https://github.com/ios-linux/ios-linux-qualification/actions/runs/48009431415",
-    "metal_pr104": "https://github.com/ios-linux/ios-linux-qualification/actions/runs/47964655915"
+    "metal_pr104": "https://github.com/ios-linux/ios-linux-qualification/actions/runs/47964655915",
+    "pr116_attempt_blocked_by_pin_guard": "https://github.com/ios-linux/ios-linux-qualification/actions/runs/48023936996"
   },
   "evidence": {
     "metal_probe": "evidence/phase-b-empirical/metal-probe-build.txt",

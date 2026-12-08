@@ -23,6 +23,8 @@ pinned xtool/x86sim/actool/UITA and decrypted Xcode 27.2 store, unsets secrets, 
 - Final build-only run: **<https://github.com/ios-linux/ios-linux-qualification/actions/runs/48009431415>**
 - Metal/PR #104 run: **<https://github.com/ios-linux/ios-linux-qualification/actions/runs/47964655915>**
 - Earlier OOM drops: `47990635296`, `47999543411` (bounded concurrency applied afterwards)
+- Latest attempt `48023936996` (main@07d5527, PR #116) aborted in runner provisioning:
+  OCI `3032994b…` (`288dc228fa`) vs guard `0c490fe537…`; app script never ran.
 - Artifact: `campaign-10-organic-maps-evidence` (7-day retention)
 
 ## Empirical results

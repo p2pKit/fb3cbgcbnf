@@ -139,6 +139,19 @@ stops later, in the XIB resource compiler, on a color-space form the Linux `ibto
 **Build verdict: BLOCKED at `ibtool`.** Metal, C++/ObjC++/Swift compilation, linking and shader
 library production are all verified.
 
+### 4.4 Latest platform attempt: runner pin/guard mismatch (blocked before the app script)
+
+Attempt **<https://github.com/ios-linux/ios-linux-qualification/actions/runs/48023936996>**
+(`main@07d5527`, `phase=all`, `fetch_ios_runtime=true`, `extract_macos_sdk=true`) failed inside the
+runner's *Provision pinned baseline tools* step, before `run-qualification.sh` was invoked:
+
+- image: `ghcr.io/ios-linux/qualification-x86sim-ci@sha256:3032994b…` (PR #116, revision `288dc228fa`)
+- guard: `[[ "$x86sim_rev" == "0c490fe537b249482d05ed5f51e04d5bdd54bcf2" ]]`
+- result: exit 1, evidence directory never created; no app build occurred.
+
+This is a CI pin inconsistency in the central runner, not an Organic Maps or Metal failure. The
+`ibtool` color fix (PR #116) could not be exercised until the guard matches the pinned OCI.
+
 ### 4.4 Artifacts that were therefore not produced
 
 Organic Maps Debug/Release simulator `.app`, ARM64 device `.ipa`/`.dSYM`, C++ unit test binaries and
