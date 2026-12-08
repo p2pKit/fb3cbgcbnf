@@ -266,18 +266,18 @@ def main() -> int:
             {"label": "Add", "within": {"role": "NavigationBar"}},
             {"label": "Add"},
         ))
-        wait_element(ui, selectors({"label_contains": "Local HTTP Feed"}), timeout_ms=45000)
+        wait_element(ui, selectors({"label_contains": "Local HTTP Feed", "index": 0}), timeout_ms=45000)
         add("add local HTTP RSS feed", "pass", started, detail=args.feed_url)
         screenshot(ui, evidence, "02-feed-added")
 
         # -- open feed and article, verify WebKit rendering ------------------------
         started = time.monotonic()
-        click_first(ui, selectors({"label_contains": "Local HTTP Feed"}))
-        wait_element(ui, selectors({"label_contains": "Local Article One"}), timeout_ms=30000)
+        click_first(ui, selectors({"label_contains": "Local HTTP Feed", "index": 0}))
+        wait_element(ui, selectors({"label_contains": "Local Article One", "index": 0}), timeout_ms=30000)
         add("feed timeline lists parsed articles", "pass", started)
 
         started = time.monotonic()
-        click_first(ui, selectors({"label_contains": "Local Article One"}))
+        click_first(ui, selectors({"label_contains": "Local Article One", "index": 0}))
         marker = "NNW-WEBKIT-OK-2026"
         webkit_seen = False
         for _ in range(20):
@@ -338,7 +338,7 @@ def main() -> int:
                 {"label_contains": "Search Articles"},
             ))
             reply(ui, "text.replace", {"text": "Swift Concurrency"})
-            wait_element(ui, selectors({"label_contains": "Swift Concurrency Notes"}), timeout_ms=20000)
+            wait_element(ui, selectors({"label_contains": "Swift Concurrency Notes", "index": 0}), timeout_ms=20000)
             add("timeline search", "pass", started)
         except Exception as error:  # noqa: BLE001
             add("timeline search", "fail", started, error=str(error)[:300])
@@ -393,11 +393,11 @@ def main() -> int:
             reply(ui, "app.terminate", {"id": args.bundle})
             time.sleep(1)
             launch_app(ui, args.bundle)
-            wait_element(ui, selectors({"label_contains": "Local HTTP Feed"}), timeout_ms=60000)
+            wait_element(ui, selectors({"label_contains": "Local HTTP Feed", "index": 0}), timeout_ms=60000)
             add("feed persists across relaunch", "pass", started)
             try:
-                click_first(ui, selectors({"label_contains": "Starred"}))
-                wait_element(ui, selectors({"label_contains": "Local Article One"}), timeout_ms=30000)
+                click_first(ui, selectors({"label_contains": "Starred", "index": 0}))
+                wait_element(ui, selectors({"label_contains": "Local Article One", "index": 0}), timeout_ms=30000)
                 add("starred state persists across relaunch", "pass", started)
             except Exception as error:  # noqa: BLE001
                 add("starred state persists across relaunch", "fail", started, error=str(error)[:300])
