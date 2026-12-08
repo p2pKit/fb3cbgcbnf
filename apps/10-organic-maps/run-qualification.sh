@@ -286,9 +286,6 @@ CAPTURE_TIMEOUT=1800 run_capture "x86sim dev setup metal" "$EVIDENCE_DIR/metal-s
 METAL_BIN="$WORK_DIR/metal-bin"
 mkdir -p "$METAL_BIN"
 DARLING_BIN="$(command -v darling 2>/dev/null || true)"
-# Swift Build runs the SDK metal shim with a restricted environment; x86sim's
-# darling lookup checks /usr/local/bin/darling before PATH.
-if [ -n "$DARLING_BIN" ]; then sudo ln -sfn "$DARLING_BIN" /usr/local/bin/darling 2>/dev/null || true; fi
 for tool in metal metallib; do
   {
     echo '#!/bin/sh'
