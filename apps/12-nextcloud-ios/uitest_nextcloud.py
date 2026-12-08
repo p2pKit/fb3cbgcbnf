@@ -121,9 +121,15 @@ class Sim:
     def snapshot(self) -> dict:
         return json.loads(self.run("snapshot", "--json", timeout=30).stdout)
 
+    def elements(self) -> list[dict]:
+        return self.snapshot().get("elements", [])
+
     def labels(self) -> list[str]:
-        snap = self.snapshot()
-        return [element.get("label") or "" for element in snap.get("elements", [])]
+        return [element.get("label") or "" for element in self.elements()]
+
+    def app_labels(self) -> list[str]:
+        return [element.get("label") or "" for element in self.elements()
+                if element.get("app") == BUNDLE]
 
     def front(self) -> str:
         snap = self.snapshot()
@@ -136,12 +142,12 @@ class Sim:
     def wait_any(self, labels: list[str], timeout: int = 60) -> str:
         deadline = time.time() + timeout
         while time.time() < deadline:
-            present = self.labels()
+            present = self.app_labels()
             for label in labels:
                 if any(label in item for item in present):
                     return label
             time.sleep(1)
-        raise TimeoutError(f"none of {labels} appeared")
+        raise TimeoutError(f"none of {labels} appeared in {BUNDLE}; front={self.front()}")
 
     def tap(self, label: str, timeout: int = 30):
         self.run("tap", label, timeout=timeout + 10)
@@ -192,17 +198,26 @@ def main() -> int:
 
     ui = LiveUI.open(args.connection, args.token_file) if LiveUI else None
     try:
+        def ensure_app():
+            if sim.front() != BUNDLE:
+                sim.launch("UI_TESTING", "UI_TESTING_PASSCODE")
+                deadline = time.time() + 60
+                while time.time() < deadline and sim.front() != BUNDLE:
+                    time.sleep(1)
+            sim.dismiss_open_alert()
+
         def login():
             # The Debug launch environment provisions an app password; the app
             # may show onboarding "Continue" first.
+            ensure_app()
             deadline = time.time() + 120
             while time.time() < deadline:
                 sim.dismiss_open_alert()
-                labels = sim.labels()
+                labels = sim.app_labels()
                 if any("Files" == item or "Personal files" in item or "Continue" == item for item in labels):
                     break
                 time.sleep(2)
-            if any("Continue" == item for item in sim.labels()):
+            if any("Continue" == item for item in sim.app_labels()):
                 sim.tap("Continue")
             landed = sim.wait_any(["Files", "Personal files", "All files"], timeout=120)
             return {"landed": landed, "front": sim.front()}
@@ -210,10 +225,10 @@ def main() -> int:
         recorder.step("authentication/debug-app-password-login", login)
 
         def browse():
-            sim.dismiss_open_alert()
-            if "Files" in sim.labels():
+            ensure_app()
+            if "Files" in sim.app_labels():
                 sim.tap("Files")
-            sim.wait("QA-Qualification", timeout=60)
+            sim.wait("QA-Qualification", timeout=90)
             sim.tap("QA-Qualification")
             sim.wait("hello.txt", timeout=60)
             for name in ("hello.txt", "document.pdf", "preview.jpg"):

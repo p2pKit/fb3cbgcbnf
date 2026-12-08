@@ -50,6 +50,7 @@ draw = ImageDraw.Draw(image)
 draw.rectangle((80, 80, 1120, 720), outline=(255, 255, 255), width=12)
 draw.text((160, 360), "Nextcloud iOS qualification preview", fill=(255, 255, 255))
 image.save(root / "preview.jpg", quality=88)
+(root / "hello.txt").write_text("Nextcloud iOS qualification\n", encoding="utf-8")
 pdf = b"""%PDF-1.4
 1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
