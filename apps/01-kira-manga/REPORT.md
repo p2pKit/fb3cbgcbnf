@@ -17,7 +17,7 @@
 |---|---|---|
 | **Build** | **PASS with documented deviations** (external manifest, isolated branch) | Real arm64 iOS-Simulator `Kira.app` built and verified on `ubuntu-24.04`: 620 files, 139,243,040-byte `MH_EXECUTE` arm64 binary, platform 7 (iOS Simulator), minOS 15.0, bundle `me.manga.kira.debug`. |
 | **Runtime** | **PASS (launch + render), verified visually** | The app installs, launches, stays running and renders its Compose UI (`Welcome to Kira Manga` / `Get Started` screenshot at 402×874, `app-state.running: true`, no Metal abort). Root cause of the earlier abort was the runner: manual Vulkan ICD overrides + AppArmor userns blocking Darling; both fixed. Issue **ios-linux/xtool#69 closed** with evidence. |
-| **Feature** | **PARTIAL** | First screen verified from the rendered frame and the app-owned AX tree; the remaining 18 journeys are not yet automated — the harness's `pointer.click` is rejected by the driver (`invalid_arguments`), so navigation stops at the Welcome screen. No app-side failure observed. |
+| **Feature** | **PARTIAL — 4/19 journeys pass** | Verified on the rendered UI: `startup`, `onboarding` (Welcome → Theme → Start Reading), `lifecycle` (cold restart 3.6 s, terminate/launch returns running) and `persistence` (earlier run). The remaining journeys are harness-limited: the app's main tab bar is icon-only, so `selector 'Home'/'Settings'/'Library'` cannot resolve and the suite cannot navigate after onboarding. AX tree dumps are captured for the next iteration. |
 | **Overall** | **PARTIAL (build PASS, runtime PASS, journeys pending)** | Build and launch/render are empirically qualified; feature journeys still need harness work. |
 
 ## 2. Build qualification — PASS (lane b: documented external manifest)
@@ -102,10 +102,12 @@ Two runner-side requirements had to be satisfied (both now in the workflow):
 
 `ios-linux/xtool#69` was closed with this evidence (runs `47986709701`, `47994037688`).
 
-**Journeys:** `startup` passes; the 18 navigation journeys fail in the harness, not the app — the
-x86sim UITA driver rejects the suite's `pointer.click` payload (`invalid_arguments`, HTTP 400), so the
-suite never leaves the Welcome screen. Fixing the pointer payload is the only remaining work for full
-feature coverage; the app itself is running and foreground throughout.
+**Journeys (latest run `48034742497`):** `startup`, `onboarding` and `lifecycle` **pass** (plus
+`persistence` in the previous run). The wizard completes end-to-end (Welcome → Theme → Start Reading,
+screenshots `02`, `02b`, `03`). The remaining journeys stop at the main tab bar: it is icon-only in the
+AX tree, so `Home`/`Settings`/`Library` labels do not resolve and the suite cannot navigate further.
+`tree-no-main-shell.json` plus the landing screenshot are captured in the artifact for the next
+iteration (tab-by-index or contentDescription selectors).
 
 ## 4. Functional feature verdicts
 

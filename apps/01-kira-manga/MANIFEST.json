@@ -33,11 +33,25 @@
   "verdicts": {
     "build": "PASS",
     "runtime": "PASS (install, launch, Compose render)",
-    "features": "PARTIAL (startup; journeys pending harness selector work)",
+    "features": "PARTIAL (startup, onboarding, lifecycle pass; remaining journeys blocked by icon-only tab bar selectors)",
     "overall": "PARTIAL"
   },
   "issues": [
-    {"repo": "ios-linux/xtool", "number": 69, "state": "closed",
-     "title": "Compose Multiplatform iOS aborts with 'MetalRedrawer requires MTLDevice' (MTLDevice is nil) on x86sim"}
-  ]
+    {
+      "repo": "ios-linux/xtool",
+      "number": 69,
+      "state": "closed",
+      "title": "Compose Multiplatform iOS aborts with 'MetalRedrawer requires MTLDevice' (MTLDevice is nil) on x86sim"
+    }
+  ],
+  "journeys": {
+    "passed": [
+      "startup",
+      "onboarding",
+      "lifecycle",
+      "persistence"
+    ],
+    "blocked_by_harness": "icon-only main tab bar (Home/Settings/Library labels absent from the AX tree)",
+    "last_run": "48034742497"
+  }
 }
