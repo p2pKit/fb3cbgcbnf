@@ -467,9 +467,14 @@ elif [ -n "${APP_PATH:-}" ] && [ -n "${X86SIM_BIN:-}" ]; then
       sleep 15
     done
     "${X86SIM_BIN}" --phone "$DEV" location set 48.8584,2.2945 > "$EVIDENCE_DIR/location.txt" 2>&1 || true
+    "${X86SIM_BIN}" --phone "$DEV" env --grant location=app.organicmaps.debug \
+      > "$EVIDENCE_DIR/privacy-grant.txt" 2>&1 || true
     CAPTURE_TIMEOUT=180 run_capture "launch (1x)" "$EVIDENCE_DIR/launch-1x.txt" \
       "${X86SIM_BIN}" --phone "$DEV" launch app.organicmaps.debug
     sleep 25
+    # Dismiss the location dialog if the grant above did not pre-authorize it (1x points).
+    "${X86SIM_BIN}" --phone "$DEV" tap 201 600 > /dev/null 2>&1 || true
+    sleep 3
     "${X86SIM_BIN}" --phone "$DEV" screenshot "$EVIDENCE_DIR/1x-map.png" > /dev/null 2>&1 || true
     "${X86SIM_BIN}" --phone "$DEV" app-state app.organicmaps.debug > "$EVIDENCE_DIR/1x-app-state.txt" 2>&1 || true
     "${X86SIM_BIN}" --phone "$DEV" logs app.organicmaps.debug > "$EVIDENCE_DIR/1x-app.log" 2>&1 || true
