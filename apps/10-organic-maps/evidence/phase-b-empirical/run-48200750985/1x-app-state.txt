@@ -1,0 +1,1 @@
+app.organicmaps.debug (Organic Maps (Debug)): running, pid 7127 foreground, 542 MB, 217% CPU, up 30 s

@@ -15,9 +15,9 @@
 | Dimension | Verdict | Basis |
 |---|---|---|
 | **Build** | **PASS (empirically)** | Full Debug simulator `.app` built (`** BUILD SUCCEEDED **`), with `Info.plist`, 596 KB `shaders_metal.metallib`, widget extension; installed on x86sim. |
-| **Runtime** | **FAIL — startup crash** | App installs and launches, then exits `SIGTRAP` in `GeneratedAssetSymbols.swift:2451` (nil unwrap); no map frame. |
-| **Feature** | **NOT EXERCISED** | App crashes before the map UI; gestures/search/routing/offline maps/simulated location unverified. |
-| **Overall** | **NOT QUALIFIED — startup crash** | Build and install succeed; the app terminates at launch in generated asset symbols. |
+| **Runtime** | **PASS — map rendering and gestures verified** | App installs, launches, renders the vector map at 1x and 2x, follows the simulated Paris location, and responds to pan/zoom. |
+| **Feature** | **PARTIAL** | Map rendering, simulated location, pan/zoom verified; search/routing/download flows not exercised. |
+| **Overall** | **QUALIFIED (core map scope)** | Build, install, launch, Metal map rendering, location and gestures pass; search/routing remain unexercised. |
 
 No `p2pKit/fb3cbgcbnf` platform defect was filed: the blockers are toolchain capability gaps, not
 reproducible platform bugs that pass the 6-criterion rubric. Two platform-fork capability requests track
@@ -248,6 +248,22 @@ Run **<https://github.com/ios-linux/ios-linux-qualification/actions/runs/4811987
 
 This is an **actool symbol/catalog mismatch**: a generated asset symbol resolves to an image that is
 absent from `Assets.car`. Metal, compilation, linking and installation are all verified.
+
+### 4.10 Runtime verification (run 48200750985)
+
+Run **<https://github.com/ios-linux/ios-linux-qualification/actions/runs/48200750985>**
+(`main@8411302`, x86sim actool/AssetKit fix, `phase=all`, `-jobs 1`):
+
+- `** BUILD SUCCEEDED **`, full `.app` with `Info.plist` + `shaders_metal.metallib`.
+- `x86sim install` ok; `x86sim env --grant location=app.organicmaps.debug` → `ok`.
+- **1x**: app running (pid 7127, 542 MB, 217% CPU during map build), map at
+  `Scale: 13 / FPS: 11`, centred on the simulated Paris location (48.8584, 2.2945).
+- **Gestures**: pan + pinch changed the view to `Scale: 2 / FPS: 9` — working.
+- **2x**: app running (pid 7940, 351 MB), world map at `Scale: 2 / FPS: 19 (PAUSED)`.
+- No fatal errors; only non-fatal AppIntents/CoreSpotlight XPC donation errors
+  (`com.apple.SetStoreUpdateService`) on the simulator.
+
+Screenshots: `evidence/phase-b-empirical/run-48200750985/{1x-map,1x-after-gestures,2x-map}.png`.
 
 ### 4.4 Artifacts that were therefore not produced
 

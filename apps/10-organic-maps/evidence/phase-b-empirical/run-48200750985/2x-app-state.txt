@@ -1,0 +1,2 @@
+app.organicmaps.debug (Organic Maps (Debug)): running, pid 7940 foreground, 351 MB, 0% CPU, up 27 s
+  last exit: SIGKILL at 2026-12-09 01:50:47.879719
